@@ -1,0 +1,311 @@
+import sql from "mssql";
+import { poolManager } from "./pool-manager";
+import {
+  ExternalDbTarget,
+  QueryOptions,
+  QueryResult,
+  SqlParams,
+  SqlParamValue,
+} from "./types";
+
+/**
+ * Automatically bind parameters to an MSSQL request.
+ * Supports auto-inferred JavaScript types or explicit { type, value } objects.
+ */
+export function bindParameters(request: sql.Request, params?: SqlParams): void {
+  if (!params) return;
+
+  for (const [key, rawValue] of Object.entries(params)) {
+    if (rawValue === undefined || rawValue === null) {
+      request.input(key, sql.NVarChar, null);
+      continue;
+    }
+
+    // Explicitly typed parameter: { type: sql.ISqlType, value: any }
+    if (
+      typeof rawValue === "object" &&
+      "type" in rawValue &&
+      "value" in rawValue
+    ) {
+      const type =
+        typeof rawValue.type === "function" ? rawValue.type() : rawValue.type;
+      request.input(key, type, rawValue.value);
+      continue;
+    }
+
+    // Auto-infer type from value
+    if (typeof rawValue === "string") {
+      request.input(key, sql.NVarChar, rawValue);
+    } else if (typeof rawValue === "number") {
+      if (Number.isInteger(rawValue)) {
+        if (rawValue > 2147483647 || rawValue < -2147483648) {
+          request.input(key, sql.BigInt, rawValue);
+        } else {
+          request.input(key, sql.Int, rawValue);
+        }
+      } else {
+        request.input(key, sql.Float, rawValue);
+      }
+    } else if (typeof rawValue === "boolean") {
+      request.input(key, sql.Bit, rawValue);
+    } else if (rawValue instanceof Date) {
+      request.input(key, sql.DateTime2, rawValue);
+    } else if (Buffer.isBuffer(rawValue)) {
+      request.input(key, sql.VarBinary, rawValue);
+    } else {
+      // Fallback for complex objects: JSON string
+      request.input(key, sql.NVarChar, JSON.stringify(rawValue));
+    }
+  }
+}
+
+/**
+ * Core query executor for external MSSQL queries.
+ */
+export class ExternalMssqlExecutor {
+  /**
+   * Execute a parameterized SQL query and return results.
+   */
+  public static async query<T = any>(
+    targetDb: ExternalDbTarget,
+    queryText: string,
+    params?: SqlParams,
+    options?: QueryOptions
+  ): Promise<QueryResult<T>> {
+    const startTime = Date.now();
+    const pool = await poolManager.getPool(targetDb);
+    const request = pool.request();
+
+    if (options?.timeoutMs) {
+      (request as any).timeout = options.timeoutMs;
+    }
+
+    bindParameters(request, params);
+
+    const result = await request.query<T>(queryText);
+    const executionTimeMs = Date.now() - startTime;
+
+    return {
+      recordset: result.recordset || [],
+      rows: result.recordset || [],
+      rowsAffected: result.rowsAffected || [],
+      executionTimeMs,
+    };
+  }
+
+  /**
+   * Execute a query and return only the first row (or null if not found).
+   */
+  public static async queryOne<T = any>(
+    targetDb: ExternalDbTarget,
+    queryText: string,
+    params?: SqlParams,
+    options?: QueryOptions
+  ): Promise<T | null> {
+    const result = await this.query<T>(targetDb, queryText, params, options);
+    return result.rows.length > 0 ? result.rows[0] : null;
+  }
+
+  /**
+   * Execute a stored procedure.
+   */
+  public static async executeProcedure<T = any>(
+    targetDb: ExternalDbTarget,
+    procedureName: string,
+    params?: SqlParams,
+    options?: QueryOptions
+  ): Promise<QueryResult<T>> {
+    const startTime = Date.now();
+    const pool = await poolManager.getPool(targetDb);
+    const request = pool.request();
+
+    if (options?.timeoutMs) {
+      (request as any).timeout = options.timeoutMs;
+    }
+
+    bindParameters(request, params);
+
+    const result = await request.execute<T>(procedureName);
+    const executionTimeMs = Date.now() - startTime;
+
+    return {
+      recordset: result.recordset || [],
+      rows: result.recordset || [],
+      rowsAffected: result.rowsAffected || [],
+      executionTimeMs,
+    };
+  }
+
+  /**
+   * High-performance stream processing for large datasets.
+   * Emits rows one-by-one without buffering everything in Node.js memory.
+   */
+  public static async streamQuery<T = any>(
+    targetDb: ExternalDbTarget,
+    queryText: string,
+    params?: SqlParams,
+    onRow?: (row: T) => void | Promise<void>,
+    options?: QueryOptions
+  ): Promise<{ totalRows: number; executionTimeMs: number }> {
+    const startTime = Date.now();
+    const pool = await poolManager.getPool(targetDb);
+    const request = pool.request();
+    request.stream = true;
+
+    if (options?.timeoutMs) {
+      (request as any).timeout = options.timeoutMs;
+    }
+
+    bindParameters(request, params);
+
+    return new Promise<{ totalRows: number; executionTimeMs: number }>(
+      (resolve, reject) => {
+        let totalRows = 0;
+        let isPaused = false;
+
+        request.on("row", async (row: T) => {
+          totalRows++;
+          if (onRow) {
+            try {
+              const res = onRow(row);
+              if (res && typeof (res as any).then === "function") {
+                // Handle async backpressure if callback is slow
+                if (!isPaused) {
+                  request.pause();
+                  isPaused = true;
+                }
+                await res;
+                if (isPaused) {
+                  request.resume();
+                  isPaused = false;
+                }
+              }
+            } catch (cbErr) {
+              request.cancel();
+              reject(cbErr);
+            }
+          }
+        });
+
+        request.on("error", (err: any) => {
+          reject(err);
+        });
+
+        request.on("done", () => {
+          const executionTimeMs = Date.now() - startTime;
+          resolve({ totalRows, executionTimeMs });
+        });
+
+        // Trigger query execution
+        request.query(queryText).catch((err) => {
+          reject(err);
+        });
+      }
+    );
+  }
+
+  /**
+   * Run operations inside a dedicated MSSQL transaction.
+   * Automatically commits on success and rolls back on error.
+   */
+  public static async transaction<T>(
+    targetDb: ExternalDbTarget,
+    callback: (txRequest: sql.Request, transaction: sql.Transaction) => Promise<T>
+  ): Promise<T> {
+    const pool = await poolManager.getPool(targetDb);
+    const transaction = new sql.Transaction(pool);
+
+    await transaction.begin();
+
+    try {
+      const txRequest = new sql.Request(transaction);
+      const result = await callback(txRequest, transaction);
+      await transaction.commit();
+      return result;
+    } catch (error) {
+      try {
+        await transaction.rollback();
+      } catch (rbErr) {
+        console.warn("[External MSSQL] Error during transaction rollback:", rbErr);
+      }
+      throw error;
+    }
+  }
+}
+
+/**
+ * Pre-bound database client wrapper for convenient querying.
+ */
+export class BoundExternalDatabaseClient {
+  constructor(private readonly defaultDb: string) {}
+
+  public get databaseName(): string {
+    return this.defaultDb;
+  }
+
+  public async getPool(): Promise<sql.ConnectionPool> {
+    return poolManager.getPool(this.defaultDb);
+  }
+
+  public async query<T = any>(
+    queryText: string,
+    params?: SqlParams,
+    options?: QueryOptions
+  ): Promise<QueryResult<T>> {
+    return ExternalMssqlExecutor.query<T>(this.defaultDb, queryText, params, options);
+  }
+
+  public async queryOne<T = any>(
+    queryText: string,
+    params?: SqlParams,
+    options?: QueryOptions
+  ): Promise<T | null> {
+    return ExternalMssqlExecutor.queryOne<T>(this.defaultDb, queryText, params, options);
+  }
+
+  public async executeProcedure<T = any>(
+    procedureName: string,
+    params?: SqlParams,
+    options?: QueryOptions
+  ): Promise<QueryResult<T>> {
+    return ExternalMssqlExecutor.executeProcedure<T>(
+      this.defaultDb,
+      procedureName,
+      params,
+      options
+    );
+  }
+
+  public async stream<T = any>(
+    queryText: string,
+    onRow: (row: T) => void | Promise<void>,
+    params?: SqlParams,
+    options?: QueryOptions
+  ): Promise<{ totalRows: number; executionTimeMs: number }> {
+    return ExternalMssqlExecutor.streamQuery<T>(
+      this.defaultDb,
+      queryText,
+      params,
+      onRow,
+      options
+    );
+  }
+
+  public async transaction<T>(
+    callback: (txRequest: sql.Request, transaction: sql.Transaction) => Promise<T>
+  ): Promise<T> {
+    return ExternalMssqlExecutor.transaction<T>(this.defaultDb, callback);
+  }
+
+  public async ping() {
+    return poolManager.ping(this.defaultDb);
+  }
+
+  public getStats() {
+    return poolManager.getPoolStats(this.defaultDb);
+  }
+
+  public async close(): Promise<void> {
+    return poolManager.closePool(this.defaultDb);
+  }
+}

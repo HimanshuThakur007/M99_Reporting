@@ -1,0 +1,117 @@
+import { Router } from "express";
+import multer from "multer";
+import { 
+  getBranchMaster,
+  getSchemeReport,
+  getDropdownOptions,
+  getAllSubcategories,
+  getDashboardSummary,
+  queryChatbot,
+  exportReportExcel,
+  getColumnVisibility,
+  saveColumnVisibility,
+  getTargetAchievement,
+  saveTargetConfigController,
+  getDayWiseStoreSale,
+  syncDayWiseStoreSale,
+} from "../controllers/report.controller";
+import {
+  uploadStoreTargetsHandler,
+  saveStoreTargetHandler,
+  getStoreTargetsHandler,
+  deleteStoreTargetHandler,
+  getStoreBranchesHandler,
+  downloadStoreTargetTemplateHandler,
+  debugRawLogicQueryHandler,
+  syncStoreAchievementsHandler,
+  getTargetVsAchievementJoinedHandler,
+  getStoreAchievementsListHandler,
+} from "../controllers/store-target.controller";
+import {
+  getItemMarginComparisonHandler,
+  getItemMarginComparisonFiltersHandler,
+  exportItemMarginComparisonExcelHandler,
+} from "../controllers/item-margin-comparison.controller";
+import { getDailyMarginReportHandler } from "../controllers/daily-margin.controller";
+import { getDailyImportLocalSaleContHandler } from "../controllers/daily-import-local-sale-cont.controller";
+import {
+  getDayWiseStockSaleHandler,
+  exportDayWiseStockSaleExcelHandler,
+  getDayWiseStockSaleStoresSummaryHandler,
+} from "../controllers/day-wise-stock-sale.controller";
+import {
+  getBranchWiseClosingStockHandler,
+  getBranchItemWiseClosingStockHandler,
+  exportBranchClosingStockExcelHandler,
+  getClosingStockDimensionHandler,
+  getClosingStockDimensionItemsHandler,
+  exportClosingStockDimensionExcelHandler,
+} from "../controllers/branch-closing-stock.controller";
+import {
+  getMonthlyDcsiAsonHandler,
+  exportMonthlyDcsiAsonExcelHandler,
+} from "../controllers/monthly-dcsi-ason.controller";
+
+const router = Router();
+const upload = multer({ dest: "uploads/" });
+
+router.get("/branch-master", getBranchMaster);
+router.get("/scheme-report", getSchemeReport);
+router.get("/dropdown-options", getDropdownOptions);
+router.get("/subcategories", getAllSubcategories);
+router.get("/dashboard-summary", getDashboardSummary);
+router.get("/export-excel", exportReportExcel);
+router.post("/chatbot", queryChatbot);
+router.get("/column-visibility", getColumnVisibility);
+router.post("/column-visibility", saveColumnVisibility);
+router.get("/target-achievement", getTargetAchievement);
+router.post("/target-config", saveTargetConfigController);
+router.get("/day-wise-store-sale", getDayWiseStoreSale);
+router.post("/day-wise-store-sale/sync", syncDayWiseStoreSale);
+
+// Store Targets & Store Achievements routes
+router.get("/store-targets", getStoreTargetsHandler);
+router.post("/store-achievements/sync", syncStoreAchievementsHandler);
+router.get("/store-achievements", getStoreAchievementsListHandler);
+router.get("/store-target-vs-ach-data", getTargetVsAchievementJoinedHandler);
+router.get("/debug-raw-logic-query", debugRawLogicQueryHandler);
+router.post("/store-targets", saveStoreTargetHandler);
+router.post("/upload-store-targets", upload.single("file"), uploadStoreTargetsHandler);
+router.delete("/store-targets/:id", deleteStoreTargetHandler);
+router.get("/store-targets/branches", getStoreBranchesHandler);
+router.get("/store-targets/template", downloadStoreTargetTemplateHandler);
+
+// Item Margin Comparison routes (Real data from items and agg_sale_month)
+router.get("/item-margin-comparison", getItemMarginComparisonHandler);
+router.get("/item-margin-comparison/filters", getItemMarginComparisonFiltersHandler);
+router.get("/item-margin-comparison/export-excel", exportItemMarginComparisonExcelHandler);
+
+// Daily Margin Report route (Real data from agg_sale_day joined with items and branch_master)
+router.get("/daily-margin", getDailyMarginReportHandler);
+
+// Daily Import-Local Sale Cont% route (Real data from agg_sale_day joined with items and branch_master)
+router.get("/daily-import-local-sale-cont", getDailyImportLocalSaleContHandler);
+
+// Day Wise Opening Stock and Sale Report Store Wise route (Real data from agg_sale_day joined with items and branch_master)
+router.get("/day-wise-stock-sale/export-excel", exportDayWiseStockSaleExcelHandler);
+router.get("/day-wise-stock-sale/stores-summary", getDayWiseStockSaleStoresSummaryHandler);
+router.get("/day-wise-stock-sale", getDayWiseStockSaleHandler);
+
+// Branch-Wise Monthly Closing Stock Drill-Down Report (monthly_closing_stock joined with branch_master & items)
+router.get("/branch-closing-stock/export-excel", exportBranchClosingStockExcelHandler);
+router.get("/branch-closing-stock/:branchCode/items", getBranchItemWiseClosingStockHandler);
+router.get("/branch-closing-stock", getBranchWiseClosingStockHandler);
+
+// Department / Subcategory / Scheme Wise Monthly Closing Stock Drill-Down Reports
+router.get("/closing-stock/:dimension/export-excel", exportClosingStockDimensionExcelHandler);
+router.get("/closing-stock/:dimension/items", getClosingStockDimensionItemsHandler);
+router.get("/closing-stock/:dimension", getClosingStockDimensionHandler);
+
+// Monthly DCSI Ason Report (Internal DB: monthly_closing_stock, agg_sale_month, agg_sale_day, branch_master, items)
+router.get("/monthly-dcsi-ason/export-excel", exportMonthlyDcsiAsonExcelHandler);
+router.get("/monthly-dcsi-ason", getMonthlyDcsiAsonHandler);
+
+export default router;
+
+
+

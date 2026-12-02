@@ -1,0 +1,22 @@
+import { Router } from "express";
+import authRoutes from "./modules/auth/routes/auth.route";
+import reportRoutes from "./modules/report/routes/report.route";
+import syncRoutes from "./modules/sync/routes/sync.route";
+import stockRoutes from "./modules/stock/routes/stock.route";
+import serverStatusRoutes from "./modules/server-status/routes/server-status.route";
+import aggSaleMonthRoutes from "./modules/agg-sale-month/routes/agg-sale-month.route";
+import aggSaleDayRoutes from "./modules/agg-sale-day/routes/agg-sale-day.route";
+import apiCatalogRoutes from "./modules/api-catalog/routes/api-catalog.route";
+
+const router = Router();
+
+router.use("/auth", authRoutes);
+router.use("/reports", reportRoutes);
+router.use("/sync", syncRoutes);
+router.use("/stock", stockRoutes);
+router.use("/external-server", serverStatusRoutes);
+router.use("/agg-sale-month", aggSaleMonthRoutes);
+router.use("/agg-sale-day", aggSaleDayRoutes);
+router.use("/api-catalog", apiCatalogRoutes);
+
+export default router;

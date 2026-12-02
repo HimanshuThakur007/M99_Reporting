@@ -1,0 +1,1425 @@
+/* Modern Premium AG Grid Stylesheet */
+
+/* Card wrapper for all reporting tables */
+.table-responsive {
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 12px !important;
+  overflow: hidden !important;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.03), 0 2px 4px -1px rgba(0, 0, 0, 0.02) !important;
+  background: #ffffff !important;
+}
+
+/* 1. Standard Theme Quartz */
+.ag-theme-quartz {
+  --ag-border-color: #e2e8f0 !important;
+  --ag-row-border-color: #f1f5f9 !important;
+  --ag-header-background-color: var(--color-primary) !important;
+  --ag-header-foreground-color: #ffffff !important;
+  --ag-row-background-color: #ffffff !important;
+  --ag-odd-row-background-color: #fafbfd !important;
+  --ag-row-hover-color: var(--color-accent-light, rgba(38, 71, 150, 0.04)) !important;
+  --ag-selected-row-background-color: var(--color-accent-light) !important;
+  --ag-header-column-resize-handle-color: rgba(255, 255, 255, 0.35) !important;
+  --ag-header-cell-hover-background-color: transparent !important;
+  --ag-header-cell-moving-background-color: transparent !important;
+  --ag-font-family: var(--font-sans, "Plus Jakarta Sans", sans-serif) !important;
+  --ag-row-height: var(--app-ag-row-height, 48px) !important;
+  --ag-header-height: var(--grid-header-height, var(--app-ag-header-height, 44px)) !important;
+  --ag-grid-size: 6px !important;
+  --ag-font-size: var(--app-ag-font-size, 12px) !important;
+}
+
+/* Standard Header cell styling */
+.ag-theme-quartz .ag-header {
+  border-bottom: 2px solid rgba(0, 0, 0, 0.15) !important;
+  background: var(--color-primary) !important;
+}
+
+.ag-theme-quartz .ag-header-cell {
+  border-right: none !important;
+}
+
+.ag-theme-quartz .ag-header-cell-label,
+.ag-theme-quartz .ag-header-group-cell-label {
+  font-weight: 800 !important;
+  font-size: 10px !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.02em !important;
+  white-space: normal !important;
+  word-break: normal !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+.ag-theme-quartz .ag-header-cell-text,
+.ag-theme-quartz .ag-header-group-cell-text {
+  white-space: normal !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  word-break: normal !important;
+}
+
+/* Ensure pinned left/right headers & cell containers have opaque background to prevent overlay bleed */
+.ag-theme-quartz .ag-pinned-left-header,
+.ag-theme-quartz .ag-pinned-right-header,
+.ag-theme-erp-compact .ag-pinned-left-header,
+.ag-theme-erp-compact .ag-pinned-right-header {
+  background-color: var(--color-primary) !important;
+  z-index: 10 !important;
+}
+
+.ag-theme-quartz .ag-pinned-left-cols-container,
+.ag-theme-quartz .ag-pinned-right-cols-container,
+.ag-theme-erp-compact .ag-pinned-left-cols-container,
+.ag-theme-erp-compact .ag-pinned-right-cols-container {
+  background-color: #ffffff !important;
+  z-index: 5 !important;
+}
+
+.dark .ag-theme-quartz .ag-pinned-left-cols-container,
+.dark .ag-theme-quartz .ag-pinned-right-cols-container,
+.dark .ag-theme-erp-compact .ag-pinned-left-cols-container,
+.dark .ag-theme-erp-compact .ag-pinned-right-cols-container {
+  background-color: #0d1424 !important;
+}
+
+.ag-header-cell.ag-header-cell-nowrap .ag-header-cell-text,
+.ag-header-cell.ag-header-cell-nowrap .ag-header-cell-label,
+.ag-header-cell.ag-header-cell-nowrap span,
+.ag-header-group-cell.ag-header-cell-nowrap .ag-header-group-cell-text,
+.ag-header-group-cell.ag-header-cell-nowrap .ag-header-group-cell-label,
+.ag-header-group-cell.ag-header-cell-nowrap span {
+  white-space: nowrap !important;
+  word-break: keep-all !important;
+}
+
+.ag-header-cell.text-center .ag-header-cell-label,
+.ag-header-group-cell.text-center .ag-header-group-cell-label {
+  justify-content: center !important;
+  text-align: center !important;
+}
+
+.ag-header-cell.text-center .ag-header-cell-text,
+.ag-header-group-cell.text-center .ag-header-group-cell-text {
+  text-align: center !important;
+  width: 100% !important;
+}
+
+.ag-header-cell.text-right .ag-header-cell-label,
+.ag-header-group-cell.text-right .ag-header-group-cell-label {
+  justify-content: flex-end !important;
+  text-align: right !important;
+}
+
+.ag-header-cell.text-right .ag-header-cell-text,
+.ag-header-group-cell.text-right .ag-header-group-cell-text {
+  text-align: right !important;
+  width: 100% !important;
+}
+
+.ag-header-cell.text-left .ag-header-cell-label,
+.ag-header-group-cell.text-left .ag-header-group-cell-label {
+  justify-content: flex-start !important;
+  text-align: left !important;
+}
+
+.ag-header-cell.text-left .ag-header-cell-text,
+.ag-header-group-cell.text-left .ag-header-group-cell-text {
+  text-align: left !important;
+  width: 100% !important;
+}
+
+.ag-header-cell.ag-header-cell-wrap .ag-header-cell-text {
+  white-space: normal !important;
+  line-height: 1.25 !important;
+  display: block !important;
+  text-overflow: clip !important;
+}
+
+/* 1.1 Complete disable of header hover color change & hover effects */
+.ag-theme-quartz .ag-header-cell:hover,
+.ag-theme-quartz .ag-header-group-cell:hover,
+.ag-theme-quartz-dark .ag-header-cell:hover,
+.ag-theme-quartz-dark .ag-header-group-cell:hover,
+.ag-theme-erp-compact .ag-header-cell:hover,
+.ag-theme-erp-compact .ag-header-group-cell:hover,
+.ag-header-cell:hover,
+.ag-header-group-cell:hover,
+.ag-header-cell:focus,
+.ag-header-group-cell:focus,
+.ag-header-cell:active,
+.ag-header-group-cell:active {
+  background-image: none !important;
+  box-shadow: none !important;
+  filter: none !important;
+  outline: none !important;
+}
+
+.ag-header-cell,
+.ag-header-group-cell,
+.ag-header-cell-label,
+.ag-header-group-cell-label,
+.ag-header-cell-text,
+.ag-header-group-cell-text {
+  cursor: default !important;
+}
+
+/* Column resize handle: Ensure solid col-resize cursor with zero flickering */
+.ag-header-cell-resize,
+.ag-header-group-cell-resize,
+.ag-header-cell-resize::after,
+.ag-header-group-cell-resize::after,
+.ag-header-cell .ag-header-cell-resize,
+.ag-header-group-cell .ag-header-group-cell-resize,
+.ag-header-cell:hover .ag-header-cell-resize,
+.ag-header-group-cell:hover .ag-header-group-cell-resize,
+.ag-theme-quartz .ag-header-cell-resize,
+.ag-theme-quartz .ag-header-group-cell-resize,
+.ag-theme-erp-compact .ag-header-cell-resize,
+.ag-theme-erp-compact .ag-header-group-cell-resize {
+  cursor: col-resize !important;
+}
+
+/* Header expand / action icons */
+.ag-header-expand-icon,
+.ag-header-cell-menu-button,
+.ag-header-icon {
+  cursor: pointer !important;
+}
+
+/* Explicit color locks for all header backgrounds on hover */
+.ag-header-cell.bg-primary:hover,
+.ag-header-group-cell.bg-primary:hover {
+  background-color: var(--color-primary) !important;
+}
+
+.ag-header-cell.bg-\[\#86D2F3\]:hover,
+.ag-header-group-cell.bg-\[\#86D2F3\]:hover {
+  background-color: #86D2F3 !important;
+}
+
+.ag-header-cell.bg-\[\#83CCEB\]:hover,
+.ag-header-group-cell.bg-\[\#83CCEB\]:hover {
+  background-color: #83CCEB !important;
+}
+
+.ag-header-cell.bg-\[\#156082\]:hover,
+.ag-header-group-cell.bg-\[\#156082\]:hover {
+  background-color: #156082 !important;
+}
+
+.ag-header-cell.bg-\[\#F8A055\]:hover,
+.ag-header-group-cell.bg-\[\#F8A055\]:hover {
+  background-color: #F8A055 !important;
+}
+
+.ag-header-cell.bg-\[\#F7C7AC\]:hover,
+.ag-header-group-cell.bg-\[\#F7C7AC\]:hover {
+  background-color: #F7C7AC !important;
+}
+
+.ag-header-cell.bg-\[\#92CDDC\]:hover,
+.ag-header-group-cell.bg-\[\#92CDDC\]:hover {
+  background-color: #92CDDC !important;
+}
+
+.ag-header-cell.bg-\[\#BDD7EE\]:hover,
+.ag-header-group-cell.bg-\[\#BDD7EE\]:hover {
+  background-color: #BDD7EE !important;
+}
+
+.ag-header-cell.bg-\[\#FFFF00\]:hover,
+.ag-header-group-cell.bg-\[\#FFFF00\]:hover {
+  background-color: #FFFF00 !important;
+}
+
+.ag-header-cell.bg-\[\#44B3E1\]:hover,
+.ag-header-group-cell.bg-\[\#44B3E1\]:hover {
+  background-color: #44B3E1 !important;
+}
+
+.ag-header-cell.bg-\[\#3B3B3B\]:hover,
+.ag-header-group-cell.bg-\[\#3B3B3B\]:hover {
+  background-color: #3B3B3B !important;
+}
+
+.ag-header-cell.bg-\[\#F8CBAD\]:hover,
+.ag-header-group-cell.bg-\[\#F8CBAD\]:hover {
+  background-color: #F8CBAD !important;
+}
+
+.ag-header-cell.bg-\[\#E2EFDA\]:hover,
+.ag-header-group-cell.bg-\[\#E2EFDA\]:hover {
+  background-color: #E2EFDA !important;
+}
+
+.ag-header-cell.bg-\[\#FCE4D6\]:hover,
+.ag-header-group-cell.bg-\[\#FCE4D6\]:hover {
+  background-color: #FCE4D6 !important;
+}
+
+.ag-header-cell.bg-\[\#F4B084\]:hover,
+.ag-header-group-cell.bg-\[\#F4B084\]:hover {
+  background-color: #F4B084 !important;
+}
+
+.ag-header-cell.bg-emerald-600:hover,
+.ag-header-group-cell.bg-emerald-600:hover {
+  background-color: rgb(5 150 105) !important;
+}
+
+.ag-header-cell.bg-sky-600:hover,
+.ag-header-group-cell.bg-sky-600:hover {
+  background-color: rgb(2 132 199) !important;
+}
+
+.ag-header-cell.bg-slate-100:hover,
+.ag-header-group-cell.bg-slate-100:hover {
+  background-color: rgb(241 245 249) !important;
+}
+
+.ag-header-cell.bg-purple-700:hover,
+.ag-header-group-cell.bg-purple-700:hover {
+  background-color: rgb(126 34 206) !important;
+}
+
+.ag-header-cell.bg-\[\#92D050\]:hover,
+.ag-header-group-cell.bg-\[\#92D050\]:hover {
+  background-color: #92D050 !important;
+}
+
+.ag-header-cell.bg-\[\#00B050\]:hover,
+.ag-header-group-cell.bg-\[\#00B050\]:hover {
+  background-color: #00B050 !important;
+}
+
+.ag-header-cell.bg-\[\#00B0F0\]:hover,
+.ag-header-group-cell.bg-\[\#00B0F0\]:hover {
+  background-color: #00B0F0 !important;
+}
+
+.ag-header-cell.bg-\[\#404040\]:hover,
+.ag-header-group-cell.bg-\[\#404040\]:hover {
+  background-color: #404040 !important;
+}
+
+.ag-header-cell.bg-\[\#FF0000\]:hover,
+.ag-header-group-cell.bg-\[\#FF0000\]:hover {
+  background-color: #FF0000 !important;
+}
+
+.ag-header-cell.bg-white:hover,
+.ag-header-group-cell.bg-white:hover {
+  background-color: #ffffff !important;
+}
+
+.ag-header-cell.bg-\[\#5B9BD5\]:hover,
+.ag-header-group-cell.bg-\[\#5B9BD5\]:hover {
+  background-color: #5B9BD5 !important;
+}
+
+.ag-header-cell.bg-\[\#ED7D31\]:hover,
+.ag-header-group-cell.bg-\[\#ED7D31\]:hover {
+  background-color: #ED7D31 !important;
+}
+
+.ag-header-cell.bg-\[\#1F4E78\]:hover,
+.ag-header-group-cell.bg-\[\#1F4E78\]:hover {
+  background-color: #1F4E78 !important;
+}
+
+.ag-header-cell.bg-\[\#C65911\]:hover,
+.ag-header-group-cell.bg-\[\#C65911\]:hover {
+  background-color: #C65911 !important;
+}
+
+.ag-header-cell.bg-\[\#2E75B6\]:hover,
+.ag-header-group-cell.bg-\[\#2E75B6\]:hover {
+  background-color: #2E75B6 !important;
+}
+
+.ag-header-cell.bg-\[\#C00000\]:hover,
+.ag-header-group-cell.bg-\[\#C00000\]:hover {
+  background-color: #C00000 !important;
+}
+
+/* Excel Sheet Style Data Cells */
+.ag-theme-quartz .ag-cell.excel-cell-yellow,
+.ag-theme-erp-compact .ag-cell.excel-cell-yellow {
+  background-color: #FFFF00 !important;
+  color: #000000 !important;
+  font-weight: 700 !important;
+}
+
+.ag-theme-quartz .ag-cell.excel-cell-green,
+.ag-theme-erp-compact .ag-cell.excel-cell-green {
+  background-color: #00B050 !important;
+  color: #000000 !important;
+  font-weight: 700 !important;
+}
+
+.ag-theme-quartz .ag-cell.excel-cell-peach,
+.ag-theme-erp-compact .ag-cell.excel-cell-peach {
+  background-color: #FCE4D6 !important;
+  color: #000000 !important;
+}
+
+/* Excel Sheet Style AG Grid Header & Cell Borders */
+.excel-ag-grid .ag-header-cell,
+.excel-ag-grid .ag-header-group-cell {
+  border-right: 1px solid #cbd5e1 !important;
+  border-bottom: 1px solid #cbd5e1 !important;
+  padding-left: 6px !important;
+  padding-right: 6px !important;
+}
+
+.excel-ag-grid .ag-header-group-cell-no-group {
+  border-right: 1px solid #cbd5e1 !important;
+}
+
+.dark .excel-ag-grid .ag-header-cell,
+.dark .excel-ag-grid .ag-header-group-cell {
+  border-right: 1px solid #334155 !important;
+  border-bottom: 1px solid #334155 !important;
+}
+
+.excel-ag-grid .ag-header-cell-label,
+.excel-ag-grid .ag-header-group-cell-label {
+  font-size: 11px !important;
+  font-weight: 800 !important;
+}
+
+.excel-ag-grid .ag-header-group-cell.bg-white,
+.excel-ag-grid .ag-header-cell.bg-white {
+  background-color: #ffffff !important;
+}
+
+.dark .excel-ag-grid .ag-header-group-cell.bg-white,
+.dark .excel-ag-grid .ag-header-cell.bg-white {
+  background-color: #0d1424 !important;
+}
+
+.dark .ag-theme-quartz .ag-cell.excel-cell-yellow,
+.dark .ag-theme-erp-compact .ag-cell.excel-cell-yellow {
+  background-color: #736e00 !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+}
+
+.dark .ag-theme-quartz .ag-cell.excel-cell-green,
+.dark .ag-theme-erp-compact .ag-cell.excel-cell-green {
+  background-color: #006028 !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+}
+
+.dark .ag-theme-quartz .ag-cell.excel-cell-peach,
+.dark .ag-theme-erp-compact .ag-cell.excel-cell-peach {
+  background-color: #4a2215 !important;
+  color: #ffffff !important;
+}
+
+/* Pinned Top Summary Rows in AG Grid */
+.ag-theme-quartz .ag-floating-top,
+.ag-theme-erp-compact .ag-floating-top {
+  border-bottom: 2px solid #94a3b8 !important;
+  background-color: #ffffff !important;
+  z-index: 10 !important;
+}
+
+.dark .ag-theme-quartz .ag-floating-top,
+.dark .ag-theme-erp-compact .ag-floating-top {
+  border-bottom: 2px solid #334155 !important;
+  background-color: #0d1424 !important;
+}
+
+.ag-theme-quartz .ag-floating-top .ag-cell,
+.ag-theme-erp-compact .ag-floating-top .ag-cell {
+  border-right: 1px solid #cbd5e1 !important;
+  border-bottom: 1px solid #cbd5e1 !important;
+  display: flex !important;
+  align-items: center !important;
+}
+
+.dark .ag-theme-quartz .ag-floating-top .ag-cell,
+.dark .ag-theme-erp-compact .ag-floating-top .ag-cell {
+  border-right: 1px solid #334155 !important;
+  border-bottom: 1px solid #1e293b !important;
+}
+
+/* Dark mode header background hover locks */
+.dark .ag-header-cell.bg-\[\#86D2F3\]:hover,
+.dark .ag-header-group-cell.bg-\[\#86D2F3\]:hover,
+.dark .ag-header-cell.dark\:bg-\[\#1a4a63\]:hover,
+.dark .ag-header-group-cell.dark\:bg-\[\#1a4a63\]:hover {
+  background-color: #1a4a63 !important;
+}
+
+.dark .ag-header-cell.bg-\[\#83CCEB\]:hover,
+.dark .ag-header-group-cell.bg-\[\#83CCEB\]:hover {
+  background-color: #1a4a63 !important;
+}
+
+.dark .ag-header-cell.bg-\[\#156082\]:hover,
+.dark .ag-header-group-cell.bg-\[\#156082\]:hover,
+.dark .ag-header-cell.dark\:bg-\[\#0e3e54\]:hover,
+.dark .ag-header-group-cell.dark\:bg-\[\#0e3e54\]:hover {
+  background-color: #0e3e54 !important;
+}
+
+.dark .ag-header-cell.bg-\[\#F8A055\]:hover,
+.dark .ag-header-group-cell.bg-\[\#F8A055\]:hover,
+.dark .ag-header-cell.bg-\[\#F7C7AC\]:hover,
+.dark .ag-header-group-cell.bg-\[\#F7C7AC\]:hover,
+.dark .ag-header-cell.dark\:bg-\[\#6e3713\]:hover,
+.dark .ag-header-group-cell.dark\:bg-\[\#6e3713\]:hover {
+  background-color: #6e3713 !important;
+}
+
+.dark .ag-header-cell.bg-\[\#92CDDC\]:hover,
+.dark .ag-header-group-cell.bg-\[\#92CDDC\]:hover,
+.dark .ag-header-cell.dark\:bg-\[\#204953\]:hover,
+.dark .ag-header-group-cell.dark\:bg-\[\#204953\]:hover {
+  background-color: #204953 !important;
+}
+
+.dark .ag-header-cell.bg-\[\#E2EFDA\]:hover,
+.dark .ag-header-group-cell.bg-\[\#E2EFDA\]:hover,
+.dark .ag-header-cell.dark\:bg-\[\#152e1c\]:hover,
+.dark .ag-header-group-cell.dark\:bg-\[\#152e1c\]:hover {
+  background-color: #152e1c !important;
+}
+
+.dark .ag-header-cell.bg-\[\#FCE4D6\]:hover,
+.dark .ag-header-group-cell.bg-\[\#FCE4D6\]:hover,
+.dark .ag-header-cell.dark\:bg-\[\#381a17\]:hover,
+.dark .ag-header-group-cell.dark\:bg-\[\#381a17\]:hover,
+.dark .ag-header-cell.dark\:bg-\[\#3d2013\]:hover,
+.dark .ag-header-group-cell.dark\:bg-\[\#3d2013\]:hover {
+  background-color: #381a17 !important;
+}
+
+.dark .ag-header-cell.bg-\[\#F4B084\]:hover,
+.dark .ag-header-group-cell.bg-\[\#F4B084\]:hover,
+.dark .ag-header-cell.dark\:bg-\[\#80421d\]:hover,
+.dark .ag-header-group-cell.dark\:bg-\[\#80421d\]:hover {
+  background-color: #80421d !important;
+}
+
+.dark .ag-header-cell.bg-\[\#BDD7EE\]:hover,
+.dark .ag-header-group-cell.bg-\[\#BDD7EE\]:hover,
+.dark .ag-header-cell.dark\:bg-\[\#1e3a5f\]:hover,
+.dark .ag-header-group-cell.dark\:bg-\[\#1e3a5f\]:hover {
+  background-color: #1e3a5f !important;
+}
+
+.dark .ag-header-cell.bg-\[\#FFFF00\]:hover,
+.dark .ag-header-group-cell.bg-\[\#FFFF00\]:hover,
+.dark .ag-header-cell.dark\:bg-\[\#b8b000\]:hover,
+.dark .ag-header-group-cell.dark\:bg-\[\#b8b000\]:hover {
+  background-color: #b8b000 !important;
+}
+
+.dark .ag-header-cell.bg-\[\#44B3E1\]:hover,
+.dark .ag-header-group-cell.bg-\[\#44B3E1\]:hover,
+.dark .ag-header-cell.dark\:bg-\[\#1a4f68\]:hover,
+.dark .ag-header-group-cell.dark\:bg-\[\#1a4f68\]:hover {
+  background-color: #1a4f68 !important;
+}
+
+.dark .ag-header-cell.bg-\[\#3B3B3B\]:hover,
+.dark .ag-header-group-cell.bg-\[\#3B3B3B\]:hover,
+.dark .ag-header-cell.dark\:bg-\[\#252525\]:hover,
+.dark .ag-header-group-cell.dark\:bg-\[\#252525\]:hover {
+  background-color: #252525 !important;
+}
+
+.dark .ag-header-cell.dark\:bg-\[\#783c16\]:hover,
+.dark .ag-header-group-cell.dark\:bg-\[\#783c16\]:hover {
+  background-color: #783c16 !important;
+}
+
+.dark .ag-header-cell.bg-\[\#F8CBAD\]:hover,
+.dark .ag-header-group-cell.bg-\[\#F8CBAD\]:hover,
+.dark .ag-header-cell.dark\:bg-\[\#5c341b\]:hover,
+.dark .ag-header-group-cell.dark\:bg-\[\#5c341b\]:hover {
+  background-color: #5c341b !important;
+}
+
+.dark .ag-header-cell.dark\:bg-emerald-800:hover,
+.dark .ag-header-group-cell.dark\:bg-emerald-800:hover {
+  background-color: rgb(6 95 70) !important;
+}
+
+.dark .ag-header-cell.dark\:bg-sky-800:hover,
+.dark .ag-header-group-cell.dark\:bg-sky-800:hover {
+  background-color: rgb(7 89 133) !important;
+}
+
+.dark .ag-header-cell.dark\:bg-slate-800:hover,
+.dark .ag-header-group-cell.dark\:bg-slate-800:hover {
+  background-color: rgb(30 41 59) !important;
+}
+
+.dark .ag-header-cell.dark\:bg-purple-900:hover,
+.dark .ag-header-group-cell.dark\:bg-purple-900:hover {
+  background-color: rgb(88 28 135) !important;
+}
+
+/* Maintain exact font color on hover for all header text */
+.ag-header-cell.text-\[\#1F4E78\],
+.ag-header-group-cell.text-\[\#1F4E78\],
+.ag-header-cell.text-\[\#1F4E78\] *,
+.ag-header-group-cell.text-\[\#1F4E78\] *,
+.ag-header-cell.text-\[\#1F4E78\]:hover,
+.ag-header-group-cell.text-\[\#1F4E78\]:hover,
+.ag-header-cell.text-\[\#1F4E78\]:hover *,
+.ag-header-group-cell.text-\[\#1F4E78\]:hover * {
+  color: #1F4E78 !important;
+}
+
+.ag-header-cell.text-slate-900,
+.ag-header-group-cell.text-slate-900,
+.ag-header-cell.text-slate-900 *,
+.ag-header-group-cell.text-slate-900 *,
+.ag-header-cell.text-slate-900:hover,
+.ag-header-group-cell.text-slate-900:hover,
+.ag-header-cell.text-slate-900:hover *,
+.ag-header-group-cell.text-slate-900:hover * {
+  color: #0f172a !important;
+}
+
+.ag-header-cell.text-slate-800,
+.ag-header-group-cell.text-slate-800,
+.ag-header-cell.text-slate-800 *,
+.ag-header-group-cell.text-slate-800 *,
+.ag-header-cell.text-slate-800:hover,
+.ag-header-group-cell.text-slate-800:hover,
+.ag-header-cell.text-slate-800:hover *,
+.ag-header-group-cell.text-slate-800:hover * {
+  color: #1e293b !important;
+}
+
+.ag-header-cell.text-white,
+.ag-header-group-cell.text-white,
+.ag-header-cell.text-white *,
+.ag-header-group-cell.text-white *,
+.ag-header-cell.text-white:hover,
+.ag-header-group-cell.text-white:hover,
+.ag-header-cell.text-white:hover *,
+.ag-header-group-cell.text-white:hover * {
+  color: #ffffff !important;
+}
+
+.ag-header-cell.text-slate-950,
+.ag-header-group-cell.text-slate-950,
+.ag-header-cell.text-slate-950 *,
+.ag-header-group-cell.text-slate-950 *,
+.ag-header-cell.text-slate-950:hover,
+.ag-header-group-cell.text-slate-950:hover,
+.ag-header-cell.text-slate-950:hover *,
+.ag-header-group-cell.text-slate-950:hover * {
+  color: #020617 !important;
+}
+
+.dark .ag-header-cell.dark\:text-sky-100,
+.dark .ag-header-group-cell.dark\:text-sky-100,
+.dark .ag-header-cell.dark\:text-sky-100 *,
+.dark .ag-header-group-cell.dark\:text-sky-100 *,
+.dark .ag-header-cell.dark\:text-sky-100:hover,
+.dark .ag-header-group-cell.dark\:text-sky-100:hover,
+.dark .ag-header-cell.dark\:text-sky-100:hover *,
+.dark .ag-header-group-cell.dark\:text-sky-100:hover * {
+  color: #e0f2fe !important;
+}
+
+.ag-header-cell.text-red-700,
+.ag-header-group-cell.text-red-700,
+.ag-header-cell.text-red-700 *,
+.ag-header-group-cell.text-red-700 *,
+.ag-header-cell.text-red-700:hover,
+.ag-header-group-cell.text-red-700:hover,
+.ag-header-cell.text-red-700:hover *,
+.ag-header-group-cell.text-red-700:hover * {
+  color: #b91c1c !important;
+}
+
+.dark .ag-header-cell.dark\:text-emerald-300,
+.dark .ag-header-group-cell.dark\:text-emerald-300,
+.dark .ag-header-cell.dark\:text-emerald-300 *,
+.dark .ag-header-group-cell.dark\:text-emerald-300 *,
+.dark .ag-header-cell.dark\:text-emerald-300:hover,
+.dark .ag-header-group-cell.dark\:text-emerald-300:hover,
+.dark .ag-header-cell.dark\:text-emerald-300:hover *,
+.dark .ag-header-group-cell.dark\:text-emerald-300:hover * {
+  color: #6ee7b7 !important;
+}
+
+.dark .ag-header-cell.dark\:text-slate-100,
+.dark .ag-header-group-cell.dark\:text-slate-100,
+.dark .ag-header-cell.dark\:text-slate-100 *,
+.dark .ag-header-group-cell.dark\:text-slate-100 *,
+.dark .ag-header-cell.dark\:text-slate-100:hover,
+.dark .ag-header-group-cell.dark\:text-slate-100:hover,
+.dark .ag-header-cell.dark\:text-slate-100:hover *,
+.dark .ag-header-group-cell.dark\:text-slate-100:hover * {
+  color: #f1f5f9 !important;
+}
+
+.dark .ag-header-cell.dark\:text-amber-100,
+.dark .ag-header-group-cell.dark\:text-amber-100,
+.dark .ag-header-cell.dark\:text-amber-100 *,
+.dark .ag-header-group-cell.dark\:text-amber-100 *,
+.dark .ag-header-cell.dark\:text-amber-100:hover,
+.dark .ag-header-group-cell.dark\:text-amber-100:hover,
+.dark .ag-header-cell.dark\:text-amber-100:hover *,
+.dark .ag-header-group-cell.dark\:text-amber-100:hover * {
+  color: #fef3c7 !important;
+}
+
+.dark .ag-header-cell.dark\:text-rose-300,
+.dark .ag-header-group-cell.dark\:text-rose-300,
+.dark .ag-header-cell.dark\:text-rose-300 *,
+.dark .ag-header-group-cell.dark\:text-rose-300 *,
+.dark .ag-header-cell.dark\:text-rose-300:hover,
+.dark .ag-header-group-cell.dark\:text-rose-300:hover,
+.dark .ag-header-cell.dark\:text-rose-300:hover *,
+.dark .ag-header-group-cell.dark\:text-rose-300:hover * {
+  color: #fda4af !important;
+}
+
+/* Ensure cells with custom text color classes maintain their text color across hover & active states */
+.ag-theme-quartz .ag-cell[class*="text-"],
+.ag-theme-erp-compact .ag-cell[class*="text-"],
+.ag-theme-quartz-dark .ag-cell[class*="text-"] {
+  color: inherit;
+}
+
+/* Allow custom text colors on header cells and group cells to cascade down */
+.ag-header-cell[class*="text-"] .ag-header-cell-label,
+.ag-header-cell[class*="text-"] .ag-header-cell-text,
+.ag-header-cell[class*="text-"] span,
+.ag-header-group-cell[class*="text-"] .ag-header-group-cell-label,
+.ag-header-group-cell[class*="text-"] .ag-header-group-cell-text,
+.ag-header-group-cell[class*="text-"] span {
+  color: inherit !important;
+}
+
+.ag-header-cell.text-white .ag-header-cell-label,
+.ag-header-cell.text-white .ag-header-cell-text,
+.ag-header-cell.text-white span,
+.ag-header-group-cell.text-white .ag-header-group-cell-label,
+.ag-header-group-cell.text-white .ag-header-group-cell-text,
+.ag-header-group-cell.text-white span {
+  color: #ffffff !important;
+}
+
+.ag-header-cell.text-amber-300 .ag-header-cell-label,
+.ag-header-cell.text-amber-300 .ag-header-cell-text,
+.ag-header-cell.text-amber-300 span,
+.ag-header-group-cell.text-amber-300 .ag-header-group-cell-label,
+.ag-header-group-cell.text-amber-300 .ag-header-group-cell-text,
+.ag-header-group-cell.text-amber-300 span {
+  color: #fcd34d !important;
+}
+
+.ag-header-cell.text-sky-300 .ag-header-cell-label,
+.ag-header-cell.text-sky-300 .ag-header-cell-text,
+.ag-header-cell.text-sky-300 span,
+.ag-header-group-cell.text-sky-300 .ag-header-group-cell-label,
+.ag-header-group-cell.text-sky-300 .ag-header-group-cell-text,
+.ag-header-group-cell.text-sky-300 span {
+  color: #7dd3fc !important;
+}
+
+.ag-header-cell.text-emerald-300 .ag-header-cell-label,
+.ag-header-cell.text-emerald-300 .ag-header-cell-text,
+.ag-header-cell.text-emerald-300 span,
+.ag-header-group-cell.text-emerald-300 .ag-header-group-cell-label,
+.ag-header-group-cell.text-emerald-300 .ag-header-group-cell-text,
+.ag-header-group-cell.text-emerald-300 span {
+  color: #6ee7b7 !important;
+}
+
+.ag-header-cell.text-slate-900 .ag-header-cell-label,
+.ag-header-cell.text-slate-900 .ag-header-cell-text,
+.ag-header-cell.text-slate-900 span,
+.ag-header-group-cell.text-slate-900 .ag-header-group-cell-label,
+.ag-header-group-cell.text-slate-900 .ag-header-group-cell-text,
+.ag-header-group-cell.text-slate-900 span {
+  color: #0f172a !important;
+}
+
+/* Header Icons (Sort, Filter, Menu) styled for themed primary background */
+.ag-theme-quartz .ag-header .ag-icon,
+.ag-theme-erp-compact .ag-header .ag-icon,
+.ag-theme-quartz-dark .ag-header .ag-icon,
+.dark .ag-theme-quartz .ag-header .ag-icon,
+.dark .ag-theme-erp-compact .ag-header .ag-icon {
+  color: rgba(255, 255, 255, 0.85) !important;
+}
+
+.ag-theme-quartz .ag-header .ag-icon:hover,
+.ag-theme-erp-compact .ag-header .ag-icon:hover,
+.ag-theme-quartz-dark .ag-header .ag-icon:hover,
+.dark .ag-theme-quartz .ag-header .ag-icon:hover,
+.dark .ag-theme-erp-compact .ag-header .ag-icon:hover {
+  color: #ffffff !important;
+}
+
+/* Active filter icon indicator on themed header: bright amber/gold */
+.ag-theme-quartz .ag-header-cell-filtered .ag-icon-filter,
+.ag-theme-erp-compact .ag-header-cell-filtered .ag-icon-filter,
+.ag-theme-quartz .ag-filter-active .ag-icon-filter,
+.ag-theme-erp-compact .ag-filter-active .ag-icon-filter {
+  color: #fcd34d !important;
+}
+
+/* Active filter icon inside white/dark popups and menus */
+.ag-menu .ag-icon-filter,
+.ag-filter-tool-panel .ag-icon-filter {
+  color: var(--color-primary) !important;
+}
+
+/* Clean up cell borders */
+.ag-theme-quartz .ag-cell {
+  border-right: none !important;
+  font-weight: 550 !important;
+}
+
+.ag-theme-quartz .ag-cell:not([class*="text-"]) {
+  color: #334155;
+}
+
+/* Row transitions & effects */
+.ag-theme-quartz .ag-row {
+  transition: background-color 0.12s ease !important;
+}
+
+.ag-theme-quartz .ag-pinned-left-cols-container .ag-row-hover,
+.ag-theme-quartz .ag-root-wrapper:not(:has(.ag-pinned-left-cols-container)) .ag-center-cols-container .ag-row-hover {
+  box-shadow: inset 3.5px 0px 0px var(--color-accent) !important;
+}
+
+.ag-theme-quartz .ag-pinned-left-cols-container .ag-row-selected,
+.ag-theme-quartz .ag-root-wrapper:not(:has(.ag-pinned-left-cols-container)) .ag-center-cols-container .ag-row-selected {
+  background-color: var(--color-accent-light) !important;
+  box-shadow: inset 3.5px 0px 0px var(--color-accent) !important;
+}
+
+
+/* 2. Compact ERP-Style Grid Customizations - Optimized for maximum density & beauty */
+.ag-theme-erp-compact {
+  --ag-border-color: #e2e8f0 !important;
+  --ag-row-border-color: #f1f5f9 !important;
+  --ag-header-background-color: var(--color-primary) !important;
+  --ag-header-foreground-color: #ffffff !important;
+  --ag-row-background-color: #ffffff !important;
+  --ag-odd-row-background-color: #fafbfd !important;
+  --ag-row-hover-color: var(--color-accent-light, rgba(38, 71, 150, 0.05)) !important;
+  --ag-selected-row-background-color: var(--color-accent-light) !important;
+  --ag-header-column-resize-handle-color: rgba(255, 255, 255, 0.35) !important;
+  --ag-header-cell-hover-background-color: transparent !important;
+  --ag-header-cell-moving-background-color: transparent !important;
+  --ag-font-family: var(--font-sans, "Plus Jakarta Sans", sans-serif) !important;
+  --ag-row-height: 36px !important;
+  --ag-header-height: var(--grid-header-height, var(--app-ag-compact-header-height, 38px)) !important;
+  --ag-grid-size: 4px !important;
+  --ag-font-size: var(--app-ag-compact-font-size, 11.5px) !important;
+}
+
+.ag-theme-erp-compact .ag-header {
+  border-bottom: 2px solid rgba(0, 0, 0, 0.15) !important;
+  background: var(--color-primary) !important;
+}
+
+.ag-theme-erp-compact .ag-header-cell {
+  border-right: none !important;
+  padding-left: 12px !important;
+  padding-right: 12px !important;
+}
+
+.ag-theme-erp-compact .ag-header-cell-label {
+  font-weight: 800 !important;
+  font-size: 9.5px !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.07em !important;
+  color: #ffffff !important;
+}
+
+.ag-theme-erp-compact .ag-header-cell[class*="text-"] .ag-header-cell-label,
+.ag-theme-erp-compact .ag-header-cell[class*="text-"] .ag-header-cell-text,
+.ag-theme-erp-compact .ag-header-group-cell[class*="text-"] .ag-header-group-cell-label,
+.ag-theme-erp-compact .ag-header-group-cell[class*="text-"] .ag-header-group-cell-text {
+  color: inherit !important;
+}
+
+.ag-theme-erp-compact .ag-header-cell.text-white .ag-header-cell-label,
+.ag-theme-erp-compact .ag-header-cell.text-white .ag-header-cell-text,
+.ag-theme-erp-compact .ag-header-group-cell.text-white .ag-header-group-cell-label,
+.ag-theme-erp-compact .ag-header-group-cell.text-white .ag-header-group-cell-text {
+  color: #ffffff !important;
+}
+
+.ag-theme-erp-compact .ag-cell {
+  line-height: 35px !important;
+  padding-left: 12px !important;
+  padding-right: 12px !important;
+  font-weight: 550 !important;
+  border-right: none !important;
+}
+
+.ag-theme-erp-compact .ag-cell:not([class*="text-"]) {
+  color: #334155;
+}
+
+.ag-theme-erp-compact .ag-row {
+  transition: background-color 0.12s ease !important;
+}
+
+.ag-theme-erp-compact .ag-pinned-left-cols-container .ag-row-hover,
+.ag-theme-erp-compact .ag-root-wrapper:not(:has(.ag-pinned-left-cols-container)) .ag-center-cols-container .ag-row-hover {
+  box-shadow: inset 3.5px 0px 0px var(--color-accent) !important;
+}
+
+.ag-theme-erp-compact .ag-pinned-left-cols-container .ag-row-selected,
+.ag-theme-erp-compact .ag-root-wrapper:not(:has(.ag-pinned-left-cols-container)) .ag-center-cols-container .ag-row-selected {
+  background-color: var(--color-accent-light) !important;
+  box-shadow: inset 3.5px 0px 0px var(--color-accent) !important;
+}
+
+/* Ensure no inset shadow flickers in scrollable/center columns or right pinned columns */
+.ag-center-cols-container .ag-row-hover,
+.ag-center-cols-container .ag-row-selected,
+.ag-pinned-right-cols-container .ag-row-hover,
+.ag-pinned-right-cols-container .ag-row-selected {
+  box-shadow: none !important;
+}
+
+/* 3. Pinned Bottom Row totals customization (Accounting Double Underline layout) */
+.ag-theme-quartz .ag-row-pinned,
+.ag-theme-erp-compact .ag-row-pinned {
+  background-color: #f1f5f9 !important;
+  font-weight: 800 !important;
+  border-top: 3px double #cbd5e1 !important;
+  color: #0f172a !important;
+}
+
+/* Pinned bottom total rows should never flicker or change background/shadow on hover */
+.ag-theme-quartz .ag-row-pinned.ag-row-hover,
+.ag-theme-erp-compact .ag-row-pinned.ag-row-hover,
+.ag-row-pinned.ag-row-hover,
+.ag-row-pinned:hover {
+  background-color: #f1f5f9 !important;
+  box-shadow: none !important;
+}
+
+.dark .ag-theme-quartz .ag-row-pinned.ag-row-hover,
+.dark .ag-theme-erp-compact .ag-row-pinned.ag-row-hover,
+.dark .ag-row-pinned.ag-row-hover,
+.dark .ag-row-pinned:hover {
+  background-color: #1e293b !important;
+  box-shadow: none !important;
+}
+
+.ag-theme-quartz .ag-row-pinned .ag-cell,
+.ag-theme-erp-compact .ag-row-pinned .ag-cell {
+  font-weight: 900 !important;
+  font-size: 12.5px !important;
+}
+
+/* Custom highlighted target cell in pinned bottom summary row */
+.ag-theme-quartz .ag-row-pinned .ag-cell.pinned-target-cell,
+.ag-theme-erp-compact .ag-row-pinned .ag-cell.pinned-target-cell {
+  background-color: #fce4d6 !important;
+  color: #1e3a8a !important;
+  font-weight: 900 !important;
+  border-right: 1px solid #fdba74 !important;
+}
+
+/* Modern Webkit Scrollbars inside AG Grid */
+.ag-body-viewport::-webkit-scrollbar,
+.ag-center-cols-viewport::-webkit-scrollbar {
+  width: 7px !important;
+  height: 7px !important;
+}
+
+.ag-body-viewport::-webkit-scrollbar-track,
+.ag-center-cols-viewport::-webkit-scrollbar-track {
+  background: transparent !important;
+}
+
+.ag-body-viewport::-webkit-scrollbar-thumb,
+.ag-center-cols-viewport::-webkit-scrollbar-thumb {
+  background: #cbd5e1 !important;
+  border-radius: 20px !important;
+  transition: background-color 0.2s ease !important;
+}
+
+.ag-body-viewport::-webkit-scrollbar-thumb:hover,
+.ag-center-cols-viewport::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8 !important;
+}
+
+/* Premium Glassmorphic Loading Overlay */
+.ag-overlay-loading-wrapper {
+  background-color: rgba(255, 255, 255, 0.45) !important;
+  backdrop-filter: blur(6px) !important;
+  transition: all 0.3s ease !important;
+}
+
+/* Spin animation for load grids */
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.grid-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* 4. Dark Mode Overrides for AG Grid tables */
+.dark .table-responsive,
+.table-responsive.dark {
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  background: #0f172a !important;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.2) !important;
+}
+
+.dark .ag-theme-quartz,
+.ag-theme-quartz-dark,
+.ag-theme-quartz.dark {
+  --ag-border-color: rgba(255, 255, 255, 0.08) !important;
+  --ag-row-border-color: rgba(255, 255, 255, 0.04) !important;
+  --ag-header-background-color: var(--color-primary) !important;
+  --ag-header-foreground-color: #ffffff !important;
+  --ag-row-background-color: #0f172a !important;
+  --ag-odd-row-background-color: #131d31 !important;
+  --ag-row-hover-color: var(--color-accent-light, rgba(255, 255, 255, 0.05)) !important;
+  --ag-selected-row-background-color: var(--color-accent-light, rgba(38, 71, 150, 0.25)) !important;
+  --ag-header-column-resize-handle-color: rgba(255, 255, 255, 0.35) !important;
+  --ag-header-cell-hover-background-color: transparent !important;
+  --ag-header-cell-moving-background-color: transparent !important;
+}
+
+.dark .ag-theme-quartz .ag-header,
+.ag-theme-quartz-dark .ag-header,
+.ag-theme-quartz.dark .ag-header {
+  border-bottom: 2px solid rgba(255, 255, 255, 0.12) !important;
+  background: var(--color-primary) !important;
+}
+
+.dark .ag-theme-quartz .ag-header-cell-label,
+.ag-theme-quartz-dark .ag-header-cell-label,
+.ag-theme-quartz.dark .ag-header-cell-label {
+  color: #ffffff !important;
+}
+
+.dark .ag-header-cell[class*="text-"] .ag-header-cell-label,
+.dark .ag-header-cell[class*="text-"] .ag-header-cell-text,
+.dark .ag-header-group-cell[class*="text-"] .ag-header-group-cell-label,
+.dark .ag-header-group-cell[class*="text-"] .ag-header-group-cell-text {
+  color: inherit !important;
+}
+
+.dark .ag-theme-quartz .ag-cell:not([class*="text-"]),
+.ag-theme-quartz-dark .ag-cell:not([class*="text-"]),
+.ag-theme-quartz.dark .ag-cell:not([class*="text-"]) {
+  color: #cbd5e1;
+}
+
+.dark .ag-theme-erp-compact,
+.ag-theme-erp-compact.dark {
+  --ag-border-color: rgba(255, 255, 255, 0.08) !important;
+  --ag-row-border-color: rgba(255, 255, 255, 0.04) !important;
+  --ag-header-background-color: var(--color-primary) !important;
+  --ag-header-foreground-color: #ffffff !important;
+  --ag-row-background-color: #0f172a !important;
+  --ag-odd-row-background-color: #131d31 !important;
+  --ag-row-hover-color: var(--color-accent-light, rgba(255, 255, 255, 0.05)) !important;
+  --ag-selected-row-background-color: var(--color-accent-light, rgba(38, 71, 150, 0.25)) !important;
+  --ag-header-column-resize-handle-color: rgba(255, 255, 255, 0.35) !important;
+  --ag-header-cell-hover-background-color: transparent !important;
+  --ag-header-cell-moving-background-color: transparent !important;
+}
+
+.dark .ag-theme-erp-compact .ag-header,
+.ag-theme-erp-compact.dark .ag-header {
+  border-bottom: 2px solid rgba(255, 255, 255, 0.12) !important;
+  background: var(--color-primary) !important;
+}
+
+.dark .ag-theme-erp-compact .ag-header-cell-label,
+.ag-theme-erp-compact.dark .ag-header-cell-label {
+  color: #ffffff !important;
+}
+
+.dark .ag-theme-erp-compact .ag-cell:not([class*="text-"]),
+.ag-theme-erp-compact.dark .ag-cell:not([class*="text-"]) {
+  color: #cbd5e1;
+}
+
+.dark .ag-theme-quartz .ag-row-pinned,
+.dark .ag-theme-erp-compact .ag-row-pinned {
+  background-color: #1e293b !important;
+  border-top: 3px double rgba(255, 255, 255, 0.15) !important;
+  color: #f8fafc !important;
+}
+
+.dark .ag-theme-quartz .ag-row-pinned .ag-cell,
+.dark .ag-theme-erp-compact .ag-row-pinned .ag-cell {
+  font-weight: 900 !important;
+}
+
+.dark .ag-theme-quartz .ag-row-pinned .ag-cell.pinned-target-cell,
+.dark .ag-theme-erp-compact .ag-row-pinned .ag-cell.pinned-target-cell {
+  background-color: #3b1e17 !important;
+  color: #93c5fd !important;
+  font-weight: 900 !important;
+  border-right: 1px solid #7c2d12 !important;
+}
+
+.dark .ag-body-viewport::-webkit-scrollbar-thumb,
+.dark .ag-center-cols-viewport::-webkit-scrollbar-thumb {
+  background: #475569 !important;
+}
+
+.dark .ag-body-viewport::-webkit-scrollbar-thumb:hover,
+.dark .ag-center-cols-viewport::-webkit-scrollbar-thumb:hover {
+  background: #64748b !important;
+}
+
+.dark .ag-overlay-loading-wrapper {
+  background-color: rgba(15, 23, 42, 0.55) !important;
+  backdrop-filter: blur(6px) !important;
+}
+
+/* Custom styles for Store Target vs Ach & Department AG-Grid headers */
+.ag-header-cell.store-tgt-group-header,
+.ag-header-group-cell.store-tgt-group-header {
+  background-color: #BDD7EE !important;
+  color: #1F4E78 !important;
+  font-weight: 900 !important;
+  border-bottom: 2px solid #64748b !important;
+  border-right: 2px solid #334155 !important;
+}
+
+.ag-header-cell.store-tgt-proj-group-header,
+.ag-header-group-cell.store-tgt-proj-group-header {
+  background-color: #8EA9DB !important;
+  color: #0f172a !important;
+  font-weight: 900 !important;
+  border-bottom: 2px solid #64748b !important;
+}
+
+.ag-header-cell.store-tgt-col-header {
+  background-color: #9BC2E6 !important;
+  color: #0f172a !important;
+  font-weight: 900 !important;
+  border-right: 1px solid #cbd5e1 !important;
+}
+
+.ag-header-cell.store-tgt-col-header-divider {
+  background-color: #9BC2E6 !important;
+  color: #0f172a !important;
+  font-weight: 900 !important;
+  border-right: 2px solid #334155 !important;
+}
+
+.ag-header-cell.store-tgt-proj-col-header {
+  background-color: #8EA9DB !important;
+  color: #0f172a !important;
+  font-weight: 900 !important;
+  border-right: 1px solid #94a3b8 !important;
+}
+
+/* Dark mode variations for Target AG Grid */
+.dark .ag-header-cell.store-tgt-group-header,
+.dark .ag-header-group-cell.store-tgt-group-header {
+  background-color: #1e3a5f !important;
+  color: #93c5fd !important;
+  border-bottom: 2px solid #475569 !important;
+  border-right: 2px solid #475569 !important;
+}
+
+.dark .ag-header-cell.store-tgt-proj-group-header,
+.dark .ag-header-group-cell.store-tgt-proj-group-header {
+  background-color: #253d66 !important;
+  color: #bfdbfe !important;
+  border-bottom: 2px solid #475569 !important;
+}
+
+.dark .ag-header-cell.store-tgt-col-header {
+  background-color: #1e293b !important;
+  color: #f1f5f9 !important;
+  border-right: 1px solid #334155 !important;
+}
+
+.dark .ag-header-cell.store-tgt-col-header-divider {
+  background-color: #1e293b !important;
+  color: #f1f5f9 !important;
+  border-right: 2px solid #475569 !important;
+}
+
+.dark .ag-header-cell.store-tgt-proj-col-header {
+  background-color: #243552 !important;
+  color: #93c5fd !important;
+  border-right: 1px solid #334155 !important;
+}
+
+/* Store Target pinned total row */
+.ag-theme-quartz .ag-row-pinned.store-tgt-total-row,
+.ag-theme-quartz-dark .ag-row-pinned.store-tgt-total-row,
+.ag-row-pinned.store-tgt-total-row {
+  background-color: #C6E0B4 !important;
+  color: #052e16 !important;
+  font-weight: 900 !important;
+  border-top: 2px solid #334155 !important;
+}
+
+.ag-theme-quartz .ag-row-pinned.store-tgt-total-row .ag-cell,
+.ag-theme-quartz-dark .ag-row-pinned.store-tgt-total-row .ag-cell,
+.ag-row-pinned.store-tgt-total-row .ag-cell {
+  background-color: #C6E0B4 !important;
+  color: #052e16 !important;
+  font-weight: 900 !important;
+}
+
+.dark .ag-theme-quartz .ag-row-pinned.store-tgt-total-row,
+.dark .ag-theme-quartz-dark .ag-row-pinned.store-tgt-total-row,
+.dark .ag-row-pinned.store-tgt-total-row {
+  background-color: #193322 !important;
+  color: #6ee7b7 !important;
+  font-weight: 900 !important;
+  border-top: 2px solid #065f46 !important;
+}
+
+.dark .ag-theme-quartz .ag-row-pinned.store-tgt-total-row .ag-cell,
+.dark .ag-theme-quartz-dark .ag-row-pinned.store-tgt-total-row .ag-cell,
+.dark .ag-row-pinned.store-tgt-total-row .ag-cell {
+  background-color: #193322 !important;
+  color: #6ee7b7 !important;
+  font-weight: 900 !important;
+}
+
+/* ==========================================================================
+   Exact 1:1 Spreadsheet Table theme for AG Grid (Department & Store Target)
+   ========================================================================== */
+.ag-theme-department-exact {
+  --ag-font-family: inherit !important;
+  --ag-font-size: 10.5px !important;
+  --ag-border-color: #cbd5e1 !important;
+  --ag-row-border-color: #cbd5e1 !important;
+  --ag-header-background-color: #9BC2E6 !important;
+  --ag-header-foreground-color: #0f172a !important;
+  --ag-odd-row-background-color: #ffffff !important;
+  --ag-row-background-color: #ffffff !important;
+  --ag-row-hover-color: rgba(241, 245, 249, 0.8) !important;
+  font-family: inherit !important;
+}
+
+.ag-theme-department-exact.dark,
+.dark .ag-theme-department-exact {
+  --ag-border-color: #1e293b !important;
+  --ag-row-border-color: #1e293b !important;
+  --ag-header-background-color: #1e293b !important;
+  --ag-header-foreground-color: #f1f5f9 !important;
+  --ag-odd-row-background-color: #0d1424 !important;
+  --ag-row-background-color: #0d1424 !important;
+  --ag-row-hover-color: rgba(30, 41, 59, 0.6) !important;
+}
+
+.ag-theme-department-exact .ag-root-wrapper {
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 0 !important;
+}
+.dark .ag-theme-department-exact .ag-root-wrapper {
+  border: 1px solid #1e293b !important;
+}
+
+/* Header Group Row */
+.ag-theme-department-exact .ag-header-row:first-child {
+  height: 32px !important;
+  min-height: 32px !important;
+}
+
+/* Header Leaf Row */
+.ag-theme-department-exact .ag-header-row:last-child {
+  height: 40px !important;
+  min-height: 40px !important;
+}
+
+/* Header Cells Common */
+.ag-theme-department-exact .ag-header-group-cell,
+.ag-theme-department-exact .ag-header-cell {
+  border-right: 1px solid #cbd5e1 !important;
+  border-bottom: 1px solid #cbd5e1 !important;
+  padding: 0 12px !important;
+}
+.dark .ag-theme-department-exact .ag-header-group-cell,
+.dark .ag-theme-department-exact .ag-header-cell {
+  border-right: 1px solid #1e293b !important;
+  border-bottom: 1px solid #1e293b !important;
+}
+
+.ag-theme-department-exact .ag-header-group-cell-label {
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  justify-content: center !important;
+}
+.ag-theme-department-exact .ag-header-group-cell.align-left .ag-header-group-cell-label {
+  justify-content: flex-start !important;
+}
+
+.ag-theme-department-exact .ag-header-cell-label {
+  font-size: 10px !important;
+  font-weight: 900 !important;
+  text-transform: uppercase !important;
+  color: #0f172a !important;
+}
+.dark .ag-theme-department-exact .ag-header-cell-label {
+  color: #f1f5f9 !important;
+}
+
+/* Header Group & Col Colors */
+.ag-theme-department-exact .dept-grp-blue,
+.ag-theme-department-exact .ag-header-group-cell.dept-grp-blue {
+  background-color: #BDD7EE !important;
+  color: #1F4E78 !important;
+}
+.dark .ag-theme-department-exact .dept-grp-blue,
+.dark .ag-theme-department-exact .ag-header-group-cell.dept-grp-blue {
+  background-color: #1e3a5f !important;
+  color: #93c5fd !important;
+}
+
+.ag-theme-department-exact .dept-grp-proj,
+.ag-theme-department-exact .ag-header-group-cell.dept-grp-proj {
+  background-color: #8EA9DB !important;
+  color: #1F4E78 !important;
+}
+.dark .ag-theme-department-exact .dept-grp-proj,
+.dark .ag-theme-department-exact .ag-header-group-cell.dept-grp-proj {
+  background-color: #253d66 !important;
+  color: #bfdbfe !important;
+}
+
+.ag-theme-department-exact .dept-col-blue,
+.ag-theme-department-exact .ag-header-cell.dept-col-blue {
+  background-color: #9BC2E6 !important;
+}
+.dark .ag-theme-department-exact .dept-col-blue,
+.dark .ag-theme-department-exact .ag-header-cell.dept-col-blue {
+  background-color: #1a2744 !important;
+}
+
+.ag-theme-department-exact .dept-col-proj,
+.ag-theme-department-exact .ag-header-cell.dept-col-proj {
+  background-color: #8EA9DB !important;
+}
+.dark .ag-theme-department-exact .dept-col-proj,
+.dark .ag-theme-department-exact .ag-header-cell.dept-col-proj {
+  background-color: #243552 !important;
+}
+
+/* Thick divider borders */
+.ag-theme-department-exact .dept-border-r-thick,
+.ag-theme-department-exact .ag-header-cell.dept-border-r-thick,
+.ag-theme-department-exact .ag-header-group-cell.dept-border-r-thick,
+.ag-theme-department-exact .ag-cell.dept-border-r-thick {
+  border-right: 2px solid #334155 !important;
+}
+.dark .ag-theme-department-exact .dept-border-r-thick,
+.dark .ag-theme-department-exact .ag-header-cell.dept-border-r-thick,
+.dark .ag-theme-department-exact .ag-header-group-cell.dept-border-r-thick,
+.dark .ag-theme-department-exact .ag-cell.dept-border-r-thick {
+  border-right: 2px solid #64748b !important;
+}
+
+/* Data Cells: exact 1px solid border on right and bottom */
+.ag-theme-department-exact .ag-cell {
+  border-right: 1px solid #cbd5e1 !important;
+  border-bottom: 1px solid #cbd5e1 !important;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+  color: #0f172a !important;
+  padding: 0 12px !important;
+  display: flex !important;
+  align-items: center !important;
+}
+.dark .ag-theme-department-exact .ag-cell {
+  border-right: 1px solid #1e293b !important;
+  border-bottom: 1px solid #1e293b !important;
+  color: #f1f5f9 !important;
+}
+
+/* Text alignments */
+.ag-theme-department-exact .ag-cell.align-right,
+.ag-theme-department-exact .ag-header-cell.align-right .ag-header-cell-label {
+  justify-content: flex-end !important;
+  text-align: right !important;
+}
+.ag-theme-department-exact .ag-cell.align-center,
+.ag-theme-department-exact .ag-header-cell.align-center .ag-header-cell-label {
+  justify-content: center !important;
+  text-align: center !important;
+}
+.ag-theme-department-exact .ag-cell.align-left,
+.ag-theme-department-exact .ag-header-cell.align-left .ag-header-cell-label {
+  justify-content: flex-start !important;
+  text-align: left !important;
+}
+
+/* Projection cells background */
+.ag-theme-department-exact .ag-cell.dept-proj-cell {
+  background-color: #EAEFF7 !important;
+}
+.dark .ag-theme-department-exact .ag-cell.dept-proj-cell {
+  background-color: rgba(30, 41, 59, 0.7) !important;
+}
+
+/* Pinned Bottom TOTAL row */
+.ag-theme-department-exact .ag-row-pinned {
+  background-color: #C6E0B4 !important;
+  color: #022c22 !important;
+  font-weight: 900 !important;
+  border-top: 2px solid #475569 !important;
+  height: 36px !important;
+  min-height: 36px !important;
+}
+.ag-theme-department-exact .ag-row-pinned .ag-cell {
+  background-color: #C6E0B4 !important;
+  color: #022c22 !important;
+  font-weight: 900 !important;
+  border-right: 1px solid #94a3b8 !important;
+  border-bottom: 1px solid #94a3b8 !important;
+}
+.dark .ag-theme-department-exact .ag-row-pinned,
+.dark .ag-theme-department-exact .ag-row-pinned .ag-cell {
+  background-color: #193322 !important;
+  color: #6ee7b7 !important;
+  border-top-color: #065f46 !important;
+  border-right-color: #065f46 !important;
+  border-bottom-color: #065f46 !important;
+}
+
+/* Month Separator Line for Daily Import-Local Sale Cont% */
+.month-separator-border,
+.ag-header-cell.month-separator-border,
+.ag-header-group-cell.month-separator-border,
+.ag-cell.month-separator-border,
+.ag-row-pinned .ag-cell.month-separator-border {
+  border-right: 3px solid #1e293b !important;
+}
+
+.dark .month-separator-border,
+.dark .ag-header-cell.month-separator-border,
+.dark .ag-header-group-cell.month-separator-border,
+.dark .ag-cell.month-separator-border,
+.dark .ag-row-pinned .ag-cell.month-separator-border {
+  border-right: 3px solid #94a3b8 !important;
+}
+
+

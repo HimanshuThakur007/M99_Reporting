@@ -1,0 +1,476 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlserver"
+}
+
+model User {
+  id        Int      @id @default(autoincrement())
+  name      String
+  email     String   @unique
+  password  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("users")
+}
+
+model BranchMaster {
+  id                  Int      @id
+  state               String?
+  gstStateCode        String?  @map("gst_state_code")
+  storeGrade          String?  @map("store_grade")
+  branchCode          Int      @unique @map("branch_code")
+  branchName          String?  @map("branch_name")
+  branchPhoneNumber   String?  @map("branch_phone_number")
+  accntName           String?  @map("accnt_name")
+  accntUserCode       String?  @map("accnt_user_code")
+  whStoreCode         String?  @map("wh_store_code")
+  shortName           String?  @map("short_name")
+  taxRegion           String?  @map("tax_region")
+  gstNumber           String?  @map("gst_number")
+  gstDate             String?  @map("gst_date")
+  city                String?
+  pinCode             Int?     @map("pin_code")
+  address             String?  @db.Text
+  opnDate             String?  @map("opn_date")
+  clsDate             String?  @map("cls_date")
+  grade               Int?
+  userStatus          String?  @map("user_status")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@map("branch_master")
+}
+
+model Item {
+  id                  Int      @id
+  itemCodePrefix      String?  @map("item_code_prefix")
+  itemCode            String   @unique @map("item_code")
+  itemName            String?  @db.Text @map("item_name")
+  oldBarCode          String?  @map("old_bar_code")
+  itemDesc            String?  @db.Text @map("item_desc")
+  signageDesc         String?  @db.Text @map("signage_desc")
+  printDesc           String?  @db.Text @map("print_desc")
+  size                String?
+  packing             String?
+  innerPacking        String?  @map("inner_packing")
+  cartonPacking       String?  @map("carton_packing")
+  shadeName           String?  @map("shade_name")
+  shadeCode           String?  @map("shade_code")
+  supplierName        String?  @db.Text @map("supplier_name")
+  supplierCode        String?  @map("supplier_code")
+  department          String?
+  category            String?
+  subCategory         String?  @map("sub_category")
+  material            String?
+  brand               String?
+  subClass            String?  @map("sub_class")
+  priceRange          String?  @map("price_range")
+  gstCategory         String?  @map("gst_category")
+  taxRate             Float?   @map("tax_rate")
+  powerPrice          String?  @map("power_price")
+  activeInactive      String?  @map("active_inactive")
+  launchMonth         String?  @map("launch_month")
+  basicRate           Float?   @map("basic_rate")
+  purchaseRate        Float?   @map("purchase_rate")
+  saleRate            Float?   @map("sale_rate")
+  mrp                 Float?
+  expImpSur           String?  @map("exp_imp_sur")
+  itemType            String?  @map("item_type")
+  hsnCode             String?  @map("hsn_code")
+  cbm                 Float?   @map("cbm")
+  storeFormat         String?  @map("store_format")
+  fileName            String?  @map("file_name")
+  newfileName         String?  @map("newfile_name")
+  createdOn           String?  @map("created_on")
+  status              String?
+  status1             Int?     @map("status_1")
+  promoType           String?  @map("promo_type")
+  wmsDept             String?  @map("wms_dept")
+  buyPermission       Int?     @map("buy_permission")
+  locationPermission  Int?     @map("location_permission")
+  updatedOn           String?  @map("updated_on")
+  updatedBy           Int?     @map("updated_by")
+  delTimeByVendor     Int?     @map("del_time_by_vendor")
+  grnMakeTime         Int?     @map("grn_make_time")
+  whStockDays         Int?     @map("wh_stock_days")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@map("items")
+  @@index([department])
+  @@index([category])
+  @@index([subCategory])
+}
+
+model SyncLog {
+  id        Int      @id @default(autoincrement())
+  syncType  String   @map("sync_type")
+  message   String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("sync_logs")
+}
+
+model StockReport {
+  id                Int      @id @default(autoincrement())
+  statusDate        DateTime? @map("status_date")
+  locationId        Int?     @map("location_id")
+  skuId             String?  @map("sku_id")
+  openingStock      Int?     @map("opening_stock")
+  openingStockValue Float?   @map("opening_stock_value")
+  saleQty           Int?     @map("sale_qty")
+  saleValue         Float?   @map("sale_value")
+  git               Int?     @map("git")
+  do                Int?     @map("do")
+  sti               Int?     @map("sti")
+  
+  saleRate           Float?    @map("sale_rate")
+  groupCode11        String?   @map("group_code11")
+  siteQtys           Int?      @map("site_qtys")
+  doTransitQtys      Int?      @map("do_transit_qtys")
+  gitTransitQtys     Int?      @map("git_transit_qtys")
+  saleQty7Days       Int?      @map("sale_qty_7days")
+  saleVal7Days       Float?    @map("sale_val_7days")
+  saleQtyMtd         Int?      @map("sale_qty_mtd")
+  saleValMtd         Float?    @map("sale_val_mtd")
+  saleQtyPd          Int?      @map("sale_qty_pd")
+  saleValPd          Float?    @map("sale_val_pd")
+  pendingPoQty       Int?      @map("pending_po_qty")
+  balNonBinStock     Int?      @map("bal_non_bin_stock")
+  balBinStock        Int?      @map("bal_bin_stock")
+  lastReceivedDate   DateTime? @map("last_received_date")
+
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  @@map("stock_reports")
+  @@index([skuId])
+  @@index([locationId])
+  @@index([statusDate])
+  @@index([locationId, statusDate])
+  @@index([locationId, skuId])
+  @@index([skuId, locationId])
+}
+
+model ColumnVisibility {
+  id            Int      @id @default(autoincrement())
+  key           String   @unique
+  hiddenColumns String   @db.Text @map("hidden_columns")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@map("column_visibility")
+}
+
+model TargetConfig {
+  id              Int                @id @default(autoincrement())
+  monthYear       String             @unique @map("month_year") // "YYYY-MM"
+  date            DateTime           @map("date")
+  totalTarget     Float              @map("total_target")
+  totalDays       Int                @map("total_days")
+  noOfDaysGone    Int                @map("no_of_days_gone")
+  createdAt       DateTime           @default(now()) @map("created_at")
+  updatedAt       DateTime           @updatedAt @map("updated_at")
+  
+  departmentTargets DepartmentTarget[]
+
+  @@map("target_configs")
+}
+
+model DepartmentTarget {
+  id                  Int          @id @default(autoincrement())
+  targetConfigId      Int          @map("target_config_id")
+  targetConfig        TargetConfig @relation(fields: [targetConfigId], references: [id], onDelete: Cascade)
+  department          String       @map("department")
+  contributionPercent Float        @map("contribution_percent")
+  ttlQty              Int?         @map("ttl_qty")
+  ttlValue            Float?       @map("ttl_value")
+  createdAt           DateTime     @default(now()) @map("created_at")
+  updatedAt           DateTime     @updatedAt @map("updated_at")
+
+  @@unique([targetConfigId, department])
+  @@map("department_targets")
+}
+
+model MonthlyStockSale {
+  id          Int      @id @default(autoincrement())
+  department  String?  @map("department")
+  category    String?  @map("category")
+  subCategory String?  @map("sub_category")
+  origin      String?  @map("origin")
+  branchCode  String?  @map("branch_code")
+  userCode    String?  @map("user_code")
+  itemDetCode String?  @map("item_det_code")
+  finYear     String?  @map("fin_year")
+  monthKey    String?  @map("month_key")
+  opening     Float?   @map("opening")
+  saleQty     Float?   @map("sale_qty")
+  saleVal     Float?   @map("sale_val")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("monthly_stock_sales")
+  @@index([branchCode])
+  @@index([userCode])
+  @@index([itemDetCode])
+  @@index([category])
+  @@index([department])
+  @@index([monthKey])
+  @@index([department, category, subCategory])
+  @@index([branchCode, monthKey])
+  @@index([id])
+}
+
+model MonthlySaleSummary {
+  id           Int      @id @default(autoincrement())
+  monthKey     String?  @map("month_key")
+  branchCode   String?  @map("branch_code")
+  department   String?  @map("department")
+  category     String?  @map("category")
+  subCategory  String?  @map("sub_category")
+  totalOpening Float    @default(0) @map("total_opening")
+  totalSaleQty Float    @default(0) @map("total_sale_qty")
+  totalSaleVal Float    @default(0) @map("total_sale_val")
+  recordCount  Int      @default(0) @map("record_count")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("monthly_sale_summaries")
+  @@index([monthKey])
+  @@index([branchCode])
+  @@index([department])
+  @@index([category])
+  @@index([subCategory])
+  @@index([monthKey, branchCode, department, category])
+}
+
+model DayWiseStoreSale {
+  id             Int                   @id @default(autoincrement())
+  monthYear      String                @map("month_year") // "YYYY-MM"
+  srNo           Int                   @map("sr_no")
+  storeName      String                @map("store_name")
+  region         String                @map("region")
+  prevYearSale   Float                 @map("prev_year_sale")
+  target         Float                 @map("target")
+  totalSale      Float                 @map("total_sale")
+  achievePercent Float                 @map("achieve_percent")
+  createdAt      DateTime              @default(now()) @map("created_at")
+  updatedAt      DateTime              @updatedAt @map("updated_at")
+  dailySales     DayWiseStoreSaleDay[]
+
+  @@unique([monthYear, storeName])
+  @@map("day_wise_store_sales")
+}
+
+model DayWiseStoreSaleDay {
+  id          Int              @id @default(autoincrement())
+  storeSaleId Int              @map("store_sale_id")
+  storeSale   DayWiseStoreSale @relation(fields: [storeSaleId], references: [id], onDelete: Cascade)
+  date        DateTime         @map("date")
+  dayName     String           @map("day_name")
+  saleValue   Float            @map("sale_value")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  @@unique([storeSaleId, date])
+  @@map("day_wise_store_sale_days")
+}
+
+model StoreTarget {
+  id          Int      @id @default(autoincrement())
+  monthYear   String   @map("month_year") // e.g. "OCT-2026" or "2026-10"
+  periodName  String?  @map("period_name") // e.g. "1st OCT - 15th NOV"
+  targetDays  Int?     @map("target_days") // e.g. 46
+  srNo        Int?     @map("sr_no")
+  branchCode  Int      @map("branch_code")
+  storeName   String   @map("store_name")
+  region      String?  @map("region")
+  target      Float    @map("target")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@unique([monthYear, branchCode])
+  @@index([monthYear])
+  @@index([branchCode])
+  @@map("store_targets")
+}
+
+model StoreAchievement {
+  id         Int      @id @default(autoincrement())
+  monthYear  String   @map("month_year") // e.g. "OCT-2026"
+  branchCode Int      @map("branch_code")
+  netAmount  Float    @default(0) @map("net_amount") // Net sales amount (Sale - Return)
+  startDate  String   @default("") @map("start_date") // e.g. "2026-10-01"
+  endDate    String   @default("") @map("end_date") // e.g. "2026-11-05"
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@unique([monthYear, branchCode, startDate, endDate])
+  @@index([monthYear])
+  @@index([branchCode])
+  @@index([startDate, endDate])
+  @@map("store_achievements")
+}
+
+model AggSaleMonth {
+  id                    Int      @id @default(autoincrement())
+  finYear               Int      @map("fin_year")
+  finMonthNo            Int      @map("fin_month_no")
+  finYearMonth          Int      @map("fin_year_month")
+  storeCode             Int      @map("store_code")
+  itemCode              String   @map("item_code")
+  saleQty               Float    @default(0) @map("sale_qty")
+  grossSaleValue        Float    @default(0) @map("gross_sale_value")
+  discountValue         Float    @default(0) @map("discount_value")
+  couponValue           Float    @default(0) @map("coupon_value")
+  netSaleValue          Float    @default(0) @map("net_sale_value")
+  gstValue              Float    @default(0) @map("gst_value")
+  cogsValue             Float    @default(0) @map("cogs_value")
+  netSaleInclCoupon     Float    @default(0) @map("net_sale_incl_coupon")
+  marginValueInclCoupon Float    @default(0) @map("margin_value_incl_coupon")
+  marginPctInclCoupon   Float?   @map("margin_pct_incl_coupon")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  @@unique([finYearMonth, storeCode, itemCode])
+  @@index([finYearMonth])
+  @@index([storeCode])
+  @@index([itemCode])
+  @@index([finYear, finMonthNo])
+  @@index([storeCode, finYearMonth])
+  @@map("agg_sale_month")
+}
+
+model AggSaleDay {
+  id                    Int      @id @default(autoincrement())
+  saleDate              DateTime @map("sale_date") @db.Date
+  dayNo                 Int      @map("day_no")
+  weekNo                Int      @map("week_no")
+  finMonthNo            Int      @map("fin_month_no")
+  finYear               Int      @map("fin_year")
+  finYearMonth          Int      @map("fin_year_month")
+  storeCode             Int      @map("store_code")
+  itemCode              String   @map("item_code")
+  saleQty               Float    @default(0) @map("sale_qty")
+  grossSaleValue        Float    @default(0) @map("gross_sale_value")
+  discountValue         Float    @default(0) @map("discount_value")
+  couponValue           Float    @default(0) @map("coupon_value")
+  netSaleValue          Float    @default(0) @map("net_sale_value")
+  gstValue              Float    @default(0) @map("gst_value")
+  cogsValue             Float    @default(0) @map("cogs_value")
+  netSaleInclCoupon     Float    @default(0) @map("net_sale_incl_coupon")
+  marginValueInclCoupon Float    @default(0) @map("margin_value_incl_coupon")
+  marginPctInclCoupon   Float?   @map("margin_pct_incl_coupon")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  @@unique([saleDate, storeCode, itemCode])
+  @@index([saleDate])
+  @@index([storeCode])
+  @@index([itemCode])
+  @@index([finYearMonth])
+  @@index([finYear, finMonthNo])
+  @@index([storeCode, saleDate])
+  @@map("agg_sale_day")
+}
+
+model ApiCatalog {
+  id              Int      @id @default(autoincrement())
+  module          String
+  name            String
+  method          String
+  endpoint        String
+  description     String?  @db.Text
+  queryParams     String?  @map("query_params") @db.Text
+  requestPayload  String?  @map("request_payload") @db.Text
+  exampleRequest  String?  @map("example_request") @db.Text
+  exampleResponse String?  @map("example_response") @db.Text
+  headers         String?  @db.Text
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@index([module])
+  @@index([method])
+  @@map("api_catalog")
+}
+
+model ClosingStock {
+  id            Int      @id @default(autoincrement())
+  reportDate    DateTime @map("report_date") @db.Date
+  branchCode    Int      @map("branch_code")
+  itemDetCode   Int      @map("item_det_code")
+  userCode      String   @map("user_code")
+  godownCode    Int      @map("godown_code")
+  godownName    String?  @map("godown_name")
+  itemSp        Float?   @map("item_sp")
+  itemBcp       Float?   @map("item_bcp")
+  csQty         Float    @default(0) @map("cs_qty")
+  csValBcp      Float    @default(0) @map("cs_val_bcp")
+  csValSp       Float    @default(0) @map("cs_val_sp")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@unique([reportDate, branchCode, itemDetCode, godownCode])
+  @@index([reportDate])
+  @@index([branchCode])
+  @@index([userCode])
+  @@index([itemDetCode])
+  @@index([godownCode])
+  @@index([branchCode, reportDate])
+  @@map("closing_stock")
+}
+
+model SchemeMaster {
+  id          Int      @id @default(autoincrement())
+  schmType    String?  @map("schm_type")
+  schmCampNm  String?  @map("schm_camp_nm")
+  schmCampGrp String?  @map("schm_camp_grp")
+  groupName   String?  @map("group_name")
+  itmCode     String   @map("itm_code")
+  startDate   String?  @map("start_date")
+  startDay    String?  @map("start_day")
+  endDate     String?  @map("end_date")
+  endDay      String?  @map("end_day")
+  offerType   Int?     @map("offer_type")
+  branchCode  Int?     @map("branch_code")
+  regStatus   String?  @map("reg_status")
+  createdOn   String?  @map("created_on")
+  updatedOn   String?  @map("updated_on")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([itmCode])
+  @@index([branchCode])
+  @@index([schmType])
+  @@index([regStatus])
+  @@map("scheme_master")
+}
+
+model MonthlyClosingStock {
+  id          Int      @id @default(autoincrement())
+  monthYear   String   @map("month_year")
+  reportDate  DateTime @map("report_date") @db.Date
+  branchCode  Int      @map("branch_code")
+  itemDetCode Int      @map("item_det_code")
+  userCode    String   @map("user_code")
+  godownCode  Int      @map("godown_code")
+  godownName  String?  @map("godown_name")
+  itemSp      Float?   @map("item_sp")
+  itemBcp     Float?   @map("item_bcp")
+  csQty       Float    @default(0) @map("cs_qty")
+  csValBcp    Float    @default(0) @map("cs_val_bcp")
+  csValSp     Float    @default(0) @map("cs_val_sp")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@unique([monthYear, branchCode, itemDetCode, godownCode])
+  @@index([monthYear, branchCode])
+  @@index([reportDate])
+  @@index([userCode])
+  @@index([itemDetCode])
+  @@map("monthly_closing_stock")
+}
+
