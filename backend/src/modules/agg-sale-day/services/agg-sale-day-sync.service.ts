@@ -10,6 +10,15 @@ import {
   markCheckpointCompleted,
   markCheckpointFailed,
 } from "../../sync/services/sync-checkpoint.service";
+import {
+  createAsyncMutex,
+  withDbRetry,
+  buildSqlInsertBatches,
+  toFiniteNumber,
+  escapeSqlLiteral,
+} from "../../../utils/syncDbHelpers";
+
+const aggSaleDayWriteMutex = createAsyncMutex();
 
 export interface SyncAggSaleDayOptions {
   finYear?: string;
@@ -74,8 +83,14 @@ export async function cleanupOldAggSaleDay(retentionDays = 90): Promise<{
   try {
     let deletedRowsCount = 0;
     while (true) {
-      const deleteRes = await prisma.$executeRawUnsafe(
-        `DELETE TOP (5000) FROM agg_sale_day WHERE sale_date < '${cutoffStr}'`
+      const deleteRes = await aggSaleDayWriteMutex.runExclusive(() =>
+        withDbRetry(
+          () =>
+            prisma.$executeRawUnsafe(
+              `DELETE TOP (5000) FROM agg_sale_day WHERE sale_date < '${cutoffStr}'`
+            ),
+          "[AggSaleDaySync] cleanupOldAggSaleDay"
+        )
       );
       const count = Number(deleteRes || 0);
       deletedRowsCount += count;
@@ -268,71 +283,87 @@ OPTION (RECOMPILE);
       console.log(`[AggSaleDaySync] Chunk [${chunkStart} to ${chunkEnd}] query returned ${rows.length} rows in ${Date.now() - chunkStartT}ms`);
 
       if (rows.length > 0) {
-        // Atomic per-chunk transaction: delete old + insert all 500-row batches
         const deleteWhere = options.branchCode
           ? `sale_date >= '${chunkStart}' AND sale_date <= '${chunkEnd}' AND store_code = ${options.branchCode}`
           : `sale_date >= '${chunkStart}' AND sale_date <= '${chunkEnd}'`;
 
-        await prisma.$transaction(
-          async (tx) => {
-            await tx.$executeRawUnsafe(`
-              DECLARE @deleted INT = 1;
-              WHILE @deleted > 0
-              BEGIN
-                DELETE TOP (5000) FROM agg_sale_day WHERE ${deleteWhere};
-                SET @deleted = @@ROWCOUNT;
-              END
-            `);
-
-            const insertChunkSize = 1000;
-            const insertStatements: string[] = [];
-            for (let i = 0; i < rows.length; i += insertChunkSize) {
-              const chunk = rows.slice(i, i + insertChunkSize);
-              const valuesList = chunk.map((r: any) => {
-                let dateStr = String(r.SALE_DATE || chunkStart);
-                if (dateStr.includes("T")) {
-                  dateStr = dateStr.split("T")[0];
-                }
-                const itemCodeEsc = String(r.ITEM_CODE || "").replace(/'/g, "''");
-                const dayNo = Number(r.DAY_NO) || 1;
-                const weekNo = Number(r.WEEK_NO) || 1;
-                const finMonthNo = Number(r.FIN_MONTH_NO) || 1;
-                const finYear = Number(r.FIN_YEAR) || 2026;
-                const finYearMonth = Number(r.FIN_YEAR_MONTH) || finYear * 100 + finMonthNo;
-                const storeCode = Number(r.STORE_CODE) || 0;
-
-                const saleQty = Number(r.SALE_QTY) || 0;
-                const grossVal = Number(r.GROSS_SALE_VALUE) || 0;
-                const discVal = Number(r.DISCOUNT_VALUE) || 0;
-                const cpnVal = Number(r.COUPON_VALUE) || 0;
-                const netVal = Number(r.NET_SALE_VALUE) || 0;
-                const gstVal = Number(r.GST_VALUE) || 0;
-                const cogsVal = Number(r.COGS_VALUE) || 0;
-                const netInclCpn = Number(r.NET_SALE_INCL_COUPON) || 0;
-                const marginVal = Number(r.MARGIN_VALUE_INCL_COUPON) || 0;
-                const marginPct = r.MARGIN_PCT_INCL_COUPON != null ? Number(r.MARGIN_PCT_INCL_COUPON) : "NULL";
-
-                return `('${dateStr}', ${dayNo}, ${weekNo}, ${finMonthNo}, ${finYear}, ${finYearMonth}, ${storeCode}, '${itemCodeEsc}', ${saleQty}, ${grossVal}, ${discVal}, ${cpnVal}, ${netVal}, ${gstVal}, ${cogsVal}, ${netInclCpn}, ${marginVal}, ${marginPct}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`;
-              }).join(",\n");
-
-              insertStatements.push(`
-                INSERT INTO agg_sale_day (
-                  sale_date, day_no, week_no, fin_month_no, fin_year, fin_year_month, store_code, item_code,
-                  sale_qty, gross_sale_value, discount_value, coupon_value, net_sale_value,
-                  gst_value, cogs_value, net_sale_incl_coupon, margin_value_incl_coupon, margin_pct_incl_coupon,
-                  created_at, updated_at
-                ) VALUES
-                ${valuesList};
-              `);
+        const insertBatches = buildSqlInsertBatches({
+          table: "agg_sale_day",
+          columns: [
+            "sale_date",
+            "day_no",
+            "week_no",
+            "fin_month_no",
+            "fin_year",
+            "fin_year_month",
+            "store_code",
+            "item_code",
+            "sale_qty",
+            "gross_sale_value",
+            "discount_value",
+            "coupon_value",
+            "net_sale_value",
+            "gst_value",
+            "cogs_value",
+            "net_sale_incl_coupon",
+            "margin_value_incl_coupon",
+            "margin_pct_incl_coupon",
+            "created_at",
+            "updated_at",
+          ],
+          rows,
+          formatRow: (r: any) => {
+            let dateStr = String(r.SALE_DATE || chunkStart);
+            if (dateStr.includes("T")) {
+              dateStr = dateStr.split("T")[0];
             }
+            const itemCodeEsc = escapeSqlLiteral(r.ITEM_CODE);
+            const dayNo = toFiniteNumber(r.DAY_NO, 1);
+            const weekNo = toFiniteNumber(r.WEEK_NO, 1);
+            const finMonthNo = toFiniteNumber(r.FIN_MONTH_NO, 1);
+            const finYear = toFiniteNumber(r.FIN_YEAR, 2026);
+            const finYearMonth = toFiniteNumber(r.FIN_YEAR_MONTH, finYear * 100 + finMonthNo);
+            const storeCode = toFiniteNumber(r.STORE_CODE);
 
-            // Execute 2 x 1000-row INSERT statements per round-trip to cut network latency ~4x
-            for (let s = 0; s < insertStatements.length; s += 2) {
-              const batchSql = insertStatements.slice(s, s + 2).join("\n");
-              await tx.$executeRawUnsafe(batchSql);
-            }
+            const saleQty = toFiniteNumber(r.SALE_QTY);
+            const grossVal = toFiniteNumber(r.GROSS_SALE_VALUE);
+            const discVal = toFiniteNumber(r.DISCOUNT_VALUE);
+            const cpnVal = toFiniteNumber(r.COUPON_VALUE);
+            const netVal = toFiniteNumber(r.NET_SALE_VALUE);
+            const gstVal = toFiniteNumber(r.GST_VALUE);
+            const cogsVal = toFiniteNumber(r.COGS_VALUE);
+            const netInclCpn = toFiniteNumber(r.NET_SALE_INCL_COUPON);
+            const marginVal = toFiniteNumber(r.MARGIN_VALUE_INCL_COUPON);
+            const marginPctNum =
+              r.MARGIN_PCT_INCL_COUPON != null ? Number(r.MARGIN_PCT_INCL_COUPON) : NaN;
+            const marginPct = Number.isFinite(marginPctNum) ? marginPctNum : "NULL";
+
+            return `('${dateStr}', ${dayNo}, ${weekNo}, ${finMonthNo}, ${finYear}, ${finYearMonth}, ${storeCode}, '${itemCodeEsc}', ${saleQty}, ${grossVal}, ${discVal}, ${cpnVal}, ${netVal}, ${gstVal}, ${cogsVal}, ${netInclCpn}, ${marginVal}, ${marginPct}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`;
           },
-          { timeout: 600000, maxWait: 60000 }
+        });
+
+        await aggSaleDayWriteMutex.runExclusive(() =>
+          withDbRetry(
+            () =>
+              prisma.$transaction(
+                async (tx) => {
+                  await tx.$executeRawUnsafe(`
+                    DECLARE @deleted INT = 1;
+                    WHILE @deleted > 0
+                    BEGIN
+                      DELETE TOP (10000) FROM agg_sale_day WHERE ${deleteWhere};
+                      SET @deleted = @@ROWCOUNT;
+                    END
+                  `);
+
+                  for (const batchSql of insertBatches) {
+                    await tx.$executeRawUnsafe(batchSql);
+                  }
+                },
+                { timeout: 600000, maxWait: 60000 }
+              ),
+            `[AggSaleDaySync] Chunk ${chunkStart}..${chunkEnd}`
+          )
         );
       }
 

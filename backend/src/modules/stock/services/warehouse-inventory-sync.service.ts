@@ -6,6 +6,13 @@ import {
   markCheckpointCompleted,
   markCheckpointFailed,
 } from "../../sync/services/sync-checkpoint.service";
+import {
+  createAsyncMutex,
+  withDbRetry,
+  buildSqlInsertBatches,
+} from "../../../utils/syncDbHelpers";
+
+const warehouseWriteMutex = createAsyncMutex();
 
 export interface WarehouseInventorySyncOptions {
   closingDate?: string; // YYYY-MM-DD, defaults to yesterday
@@ -198,11 +205,17 @@ export async function cleanupOldWarehouseInventory(retentionDays: number = 90): 
   let batchDeleted = 0;
 
   do {
-    const res = await prisma.$executeRawUnsafe(`
-      DELETE TOP (5000)
-      FROM daily_warehouse_inventory
-      WHERE closing_date < DATEADD(day, -${retentionDays}, CAST(GETDATE() AS DATE))
-    `);
+    const res = await warehouseWriteMutex.runExclusive(() =>
+      withDbRetry(
+        () =>
+          prisma.$executeRawUnsafe(`
+            DELETE TOP (5000)
+            FROM daily_warehouse_inventory
+            WHERE closing_date < DATEADD(day, -${retentionDays}, CAST(GETDATE() AS DATE))
+          `),
+        "[WarehouseInventorySync] cleanupOldWarehouseInventory"
+      )
+    );
     batchDeleted = Number(res) || 0;
     totalDeleted += batchDeleted;
   } while (batchDeleted >= 5000);
@@ -283,9 +296,8 @@ export async function syncWarehouseInventoryToReportingDb(
     deleteFilter += ` AND branch_code IN (${options.branchCodes.join(",")})`;
   }
 
-  // 4. Batch insert into reporting DB in chunks of 1000 rows inside a single transaction
-  const BATCH_SIZE = 1000;
-  let rowsSaved = 0;
+  // 4. Batch insert into reporting DB in chunks of 1000 rows (5 statements/round-trip) inside an atomic transaction
+  const rowsSaved = rows.length;
 
   let totalWhClosingQty = 0;
   let totalBinStock = 0;
@@ -296,13 +308,53 @@ export async function syncWarehouseInventoryToReportingDb(
   const uniqueBranches = new Set<number>();
   const uniqueItems = new Set<string>();
 
-  const insertSqlStatements: string[] = [];
-
-  for (let i = 0; i < rows.length; i += BATCH_SIZE) {
-    const batch = rows.slice(i, i + BATCH_SIZE);
-    const valueTuples: string[] = [];
-
-    for (const r of batch) {
+  const insertBatches = buildSqlInsertBatches({
+    table: "daily_warehouse_inventory",
+    columns: [
+      "closing_date",
+      "branch_code",
+      "godown_code",
+      "item_det_code",
+      "item_code",
+      "lot_count",
+      "lots_not_in_lot_mst",
+      "wh_closing_stk_qty",
+      "non_bin_reserve_qty",
+      "non_bin_assigned_qty",
+      "bin_stock",
+      "balance_non_bin_stock",
+      "bin_reserve_qty",
+      "bin_assigned_qty",
+      "balance_bin_stock",
+      "wh_closing_stk_val_bcp",
+      "non_bin_reserve_val_bcp",
+      "non_bin_assigned_val_bcp",
+      "bin_stock_val_bcp",
+      "balance_non_bin_val_bcp",
+      "bin_reserve_val_bcp",
+      "bin_assigned_val_bcp",
+      "balance_bin_val_bcp",
+      "wh_closing_stk_val_cp",
+      "non_bin_reserve_val_cp",
+      "non_bin_assigned_val_cp",
+      "bin_stock_val_cp",
+      "balance_non_bin_val_cp",
+      "bin_reserve_val_cp",
+      "bin_assigned_val_cp",
+      "balance_bin_val_cp",
+      "wh_closing_stk_val_sp",
+      "non_bin_reserve_val_sp",
+      "non_bin_assigned_val_sp",
+      "bin_stock_val_sp",
+      "balance_non_bin_val_sp",
+      "bin_reserve_val_sp",
+      "bin_assigned_val_sp",
+      "balance_bin_val_sp",
+      "created_at",
+      "updated_at",
+    ],
+    rows,
+    formatRow: (r) => {
       const branchCode = Number(r.Branch_Code || 0);
       const godownCode = Number(r.Godown_Code || 0);
       const itemDetCode = Number(r.Item_Det_Code || 0);
@@ -346,7 +398,6 @@ export async function syncWarehouseInventoryToReportingDb(
       const binAssignedValSp = cleanNum(r.BIN_Assigned_Val_SP);
       const balanceBinValSp = cleanNum(r.Balance_Bin_Val_SP);
 
-      // Accumulate metrics
       totalWhClosingQty += whClosingQty;
       totalBinStock += binStock;
       totalBalanceBinStock += balanceBinStock;
@@ -356,7 +407,7 @@ export async function syncWarehouseInventoryToReportingDb(
       uniqueBranches.add(branchCode);
       if (r.Item_Code) uniqueItems.add(String(r.Item_Code).trim());
 
-      valueTuples.push(`(
+      return `(
         '${escapeSql(targetDateStr)}',
         ${branchCode},
         ${godownCode},
@@ -398,37 +449,34 @@ export async function syncWarehouseInventoryToReportingDb(
         ${balanceBinValSp},
         CURRENT_TIMESTAMP,
         CURRENT_TIMESTAMP
-      )`);
-    }
+      )`;
+    },
+  });
 
-    insertSqlStatements.push(`
-      INSERT INTO daily_warehouse_inventory (
-        closing_date, branch_code, godown_code, item_det_code, item_code,
-        lot_count, lots_not_in_lot_mst,
-        wh_closing_stk_qty, non_bin_reserve_qty, non_bin_assigned_qty, bin_stock, balance_non_bin_stock, bin_reserve_qty, bin_assigned_qty, balance_bin_stock,
-        wh_closing_stk_val_bcp, non_bin_reserve_val_bcp, non_bin_assigned_val_bcp, bin_stock_val_bcp, balance_non_bin_val_bcp, bin_reserve_val_bcp, bin_assigned_val_bcp, balance_bin_val_bcp,
-        wh_closing_stk_val_cp, non_bin_reserve_val_cp, non_bin_assigned_val_cp, bin_stock_val_cp, balance_non_bin_val_cp, bin_reserve_val_cp, bin_assigned_val_cp, balance_bin_val_cp,
-        wh_closing_stk_val_sp, non_bin_reserve_val_sp, non_bin_assigned_val_sp, bin_stock_val_sp, balance_non_bin_val_sp, bin_reserve_val_sp, bin_assigned_val_sp, balance_bin_val_sp,
-        created_at, updated_at
-      ) VALUES ${valueTuples.join(",\n")};
-    `);
-    rowsSaved += batch.length;
-  }
+  if (insertBatches.length > 0) {
+    await warehouseWriteMutex.runExclusive(() =>
+      withDbRetry(
+        () =>
+          prisma.$transaction(
+            async (tx) => {
+              await tx.$executeRawUnsafe(`
+                DECLARE @deleted INT = 1;
+                WHILE @deleted > 0
+                BEGIN
+                  DELETE TOP (10000) FROM daily_warehouse_inventory WHERE ${deleteFilter};
+                  SET @deleted = @@ROWCOUNT;
+                END
+              `);
 
-  // Execute delete + all insert batches inside one single atomic transaction
-  if (insertSqlStatements.length > 0) {
-    const transactionSql = `
-      BEGIN TRANSACTION;
-      DECLARE @deleted INT = 1;
-      WHILE @deleted > 0
-      BEGIN
-        DELETE TOP (5000) FROM daily_warehouse_inventory WHERE ${deleteFilter};
-        SET @deleted = @@ROWCOUNT;
-      END
-      ${insertSqlStatements.join("\n")}
-      COMMIT TRANSACTION;
-    `;
-    await prisma.$executeRawUnsafe(transactionSql);
+              for (const batchSql of insertBatches) {
+                await tx.$executeRawUnsafe(batchSql);
+              }
+            },
+            { timeout: 600000, maxWait: 60000 }
+          ),
+        `[WarehouseInventorySync] ${targetDateStr}`
+      )
+    );
   }
 
   await markCheckpointCompleted("warehouse_inventory", targetDateStr, rowsSaved);

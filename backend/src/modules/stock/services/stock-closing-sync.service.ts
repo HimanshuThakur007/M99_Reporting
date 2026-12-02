@@ -8,6 +8,91 @@ import {
   markCheckpointFailed,
   isScopeCompleted,
 } from "../../sync/services/sync-checkpoint.service";
+import {
+  createAsyncMutex,
+  withDbRetry,
+  buildSqlInsertBatches,
+  toFiniteNumber,
+  escapeSqlLiteral,
+} from "../../../utils/syncDbHelpers";
+
+const closingStockWriteMutex = createAsyncMutex();
+const monthlyClosingStockWriteMutex = createAsyncMutex();
+
+function isLogicConnectionError(err: any): boolean {
+  const code = String(err?.code || "").toUpperCase();
+  const msg = String(err?.message || "").toLowerCase();
+  return (
+    ["ESOCKET", "ECONNRESET", "ETIMEDOUT", "ECONNREFUSED", "EPIPE", "ENOTFOUND", "EHOSTUNREACH"].includes(code) ||
+    err?.name === "ConnectionError" ||
+    msg.includes("connection") ||
+    msg.includes("socket") ||
+    msg.includes("timeout") ||
+    msg.includes("closed")
+  );
+}
+
+async function queryLogicClosingStockWithRetry(
+  query: string,
+  logPrefix: string,
+  maxAttempts = 3
+): Promise<RawClosingStockRow[]> {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const res = await logicDb.query<RawClosingStockRow>(query, {}, { timeoutMs: 300000 });
+      return res.rows || [];
+    } catch (queryErr: any) {
+      if (attempt < maxAttempts && isLogicConnectionError(queryErr)) {
+        const backoffMs = attempt * 3000;
+        console.warn(
+          `${logPrefix} 🔁 attempt ${attempt}/${maxAttempts} failed (${queryErr?.message || queryErr}). Resetting pool & retrying in ${backoffMs / 1000}s...`
+        );
+        await poolManager.closePool(logicDb.databaseName).catch(() => {});
+        await new Promise((r) => setTimeout(r, backoffMs));
+        continue;
+      }
+      throw queryErr;
+    }
+  }
+  return [];
+}
+
+/**
+ * Serializes internal SQL Server writes across concurrent branch workers and
+ * retries on SQL Server deadlocks (1205) / transient lock errors.
+ */
+async function saveClosingStockBranchRows(params: {
+  table: "closing_stock" | "monthly_closing_stock";
+  mutex: ReturnType<typeof createAsyncMutex>;
+  deleteWhere: string;
+  insertBatches: string[];
+  label: string;
+}): Promise<void> {
+  const { table, mutex, deleteWhere, insertBatches, label } = params;
+  await mutex.runExclusive(() =>
+    withDbRetry(
+      () =>
+        prisma.$transaction(
+          async (tx) => {
+            await tx.$executeRawUnsafe(`
+              DECLARE @deleted INT = 1;
+              WHILE @deleted > 0
+              BEGIN
+                DELETE TOP (10000) FROM ${table} WHERE ${deleteWhere};
+                SET @deleted = @@ROWCOUNT;
+              END
+            `);
+
+            for (const batchSql of insertBatches) {
+              await tx.$executeRawUnsafe(batchSql);
+            }
+          },
+          { timeout: 300000, maxWait: 60000 }
+        ),
+      label
+    )
+  );
+}
 
 export interface ClosingStockExtractOptions {
   reportEndDate?: string; // YYYY-MM-DD, defaults to yesterday
@@ -313,8 +398,14 @@ export async function cleanupOldClosingStock(retentionDays = 90): Promise<{
   try {
     let deletedRowsCount = 0;
     while (true) {
-      const deleteRes = await prisma.$executeRawUnsafe(
-        `DELETE TOP (5000) FROM closing_stock WHERE report_date < '${cutoffStr}'`
+      const deleteRes = await closingStockWriteMutex.runExclusive(() =>
+        withDbRetry(
+          () =>
+            prisma.$executeRawUnsafe(
+              `DELETE TOP (5000) FROM closing_stock WHERE report_date < '${cutoffStr}'`
+            ),
+          "[ClosingStockSync] cleanupOldClosingStock"
+        )
       );
       const count = Number(deleteRes || 0);
       deletedRowsCount += count;
@@ -437,8 +528,10 @@ export async function syncClosingStockToReportingDb(
     );
 
     try {
-      const res = await logicDb.query<RawClosingStockRow>(query, {}, { timeoutMs: 300000 });
-      const rows = res.rows || [];
+      const rows = await queryLogicClosingStockWithRetry(
+        query,
+        `[ClosingStockSync] Branch ${b.code}`
+      );
       const queryMs = Date.now() - t0;
 
       if (rows.length > 0) {
@@ -453,68 +546,68 @@ export async function syncClosingStockToReportingDb(
         }
 
         for (const r of rows) {
-          totalQty += Number(r.CS_Qty) || 0;
-          totalValBcp += Number(r.CS_Val_BCP) || 0;
-          totalValSp += Number(r.CS_Val_SP) || 0;
-          uniqueItemsSet.add(Number(r.Item_Det_Code));
+          totalQty += toFiniteNumber(r.CS_Qty);
+          totalValBcp += toFiniteNumber(r.CS_Val_BCP);
+          totalValSp += toFiniteNumber(r.CS_Val_SP);
+          uniqueItemsSet.add(toFiniteNumber(r.Item_Det_Code));
         }
 
-        // Atomic per-branch transaction: delete old + insert all 500-row batches
+        // Atomic per-branch transaction: serialized via mutex & retried on deadlocks
         let deleteWhere = `report_date = '${effectiveReportDate}' AND branch_code = ${b.code}`;
         if (options.items && options.items.length > 0) {
           deleteWhere += ` AND item_det_code IN (${options.items.join(",")})`;
         }
 
-        await prisma.$transaction(
-          async (tx) => {
-            await tx.$executeRawUnsafe(`
-              DECLARE @deleted INT = 1;
-              WHILE @deleted > 0
-              BEGIN
-                DELETE TOP (5000) FROM closing_stock WHERE ${deleteWhere};
-                SET @deleted = @@ROWCOUNT;
-              END
-            `);
-
-            const insertChunkSize = 500;
-            for (let i = 0; i < rows.length; i += insertChunkSize) {
-              const slice = rows.slice(i, i + insertChunkSize);
-              const valuesSql = slice
-                .map((r) => {
-                  let dateStr = effectiveReportDate;
-                  if (r.Report_End_Date instanceof Date) {
-                    dateStr = formatDate(r.Report_End_Date);
-                  } else if (typeof r.Report_End_Date === "string") {
-                    dateStr = r.Report_End_Date.split("T")[0];
-                  }
-
-                  const branchCode = Number(r.Branch_Code) || b.code;
-                  const itemDetCode = Number(r.Item_Det_Code) || 0;
-                  const userCodeEsc = String(r.User_Code || "").replace(/'/g, "''");
-                  const godownCode = Number(r.Godown_Code) || 0;
-                  const godownNameEsc = String(r.Godown_Name || "").replace(/'/g, "''");
-                  const itemSp = r.Item_SP != null ? Number(r.Item_SP) : "NULL";
-                  const itemBcp = r.Item_BCP != null ? Number(r.Item_BCP) : "NULL";
-                  const csQty = Number(r.CS_Qty) || 0;
-                  const csValBcp = Number(r.CS_Val_BCP) || 0;
-                  const csValSp = Number(r.CS_Val_SP) || 0;
-
-                  return `('${dateStr}', ${branchCode}, ${itemDetCode}, '${userCodeEsc}', ${godownCode}, '${godownNameEsc}', ${itemSp}, ${itemBcp}, ${csQty}, ${csValBcp}, ${csValSp}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`;
-                })
-                .join(",\n");
-
-              await tx.$executeRawUnsafe(`
-                INSERT INTO closing_stock (
-                  report_date, branch_code, item_det_code, user_code, godown_code,
-                  godown_name, item_sp, item_bcp, cs_qty, cs_val_bcp, cs_val_sp,
-                  created_at, updated_at
-                ) VALUES
-                ${valuesSql}
-              `);
+        const insertBatches = buildSqlInsertBatches({
+          table: "closing_stock",
+          columns: [
+            "report_date",
+            "branch_code",
+            "item_det_code",
+            "user_code",
+            "godown_code",
+            "godown_name",
+            "item_sp",
+            "item_bcp",
+            "cs_qty",
+            "cs_val_bcp",
+            "cs_val_sp",
+            "created_at",
+            "updated_at",
+          ],
+          rows,
+          formatRow: (r) => {
+            let dateStr = effectiveReportDate;
+            if (r.Report_End_Date instanceof Date) {
+              dateStr = formatDate(r.Report_End_Date);
+            } else if (typeof r.Report_End_Date === "string") {
+              dateStr = r.Report_End_Date.split("T")[0];
             }
+
+            const branchCode = toFiniteNumber(r.Branch_Code, b.code);
+            const itemDetCode = toFiniteNumber(r.Item_Det_Code);
+            const userCodeEsc = escapeSqlLiteral(r.User_Code);
+            const godownCode = toFiniteNumber(r.Godown_Code);
+            const godownNameEsc = escapeSqlLiteral(r.Godown_Name);
+            const itemSpNum = r.Item_SP != null ? Number(r.Item_SP) : NaN;
+            const itemSp = Number.isFinite(itemSpNum) ? itemSpNum : "NULL";
+            const itemBcpNum = r.Item_BCP != null ? Number(r.Item_BCP) : NaN;
+            const itemBcp = Number.isFinite(itemBcpNum) ? itemBcpNum : "NULL";
+            const csQty = toFiniteNumber(r.CS_Qty);
+            const csValBcp = toFiniteNumber(r.CS_Val_BCP);
+            const csValSp = toFiniteNumber(r.CS_Val_SP);
+
+            return `('${dateStr}', ${branchCode}, ${itemDetCode}, '${userCodeEsc}', ${godownCode}, '${godownNameEsc}', ${itemSp}, ${itemBcp}, ${csQty}, ${csValBcp}, ${csValSp}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`;
           },
-          { timeout: 120000, maxWait: 30000 }
-        );
+        });
+
+        await saveClosingStockBranchRows({
+          table: "closing_stock",
+          mutex: closingStockWriteMutex,
+          deleteWhere,
+          insertBatches,
+          label: `[ClosingStockSync] Branch ${b.code}`,
+        });
 
         totalRowsSaved += rows.length;
         console.log(
@@ -582,12 +675,19 @@ export async function syncClosingStockToReportingDb(
   const retentionDays = options.retentionDays || 90;
   const purgeResult = await cleanupOldClosingStock(retentionDays);
 
+  const hasFailures = failedBranchCount > 0;
+  const resultMessage = hasFailures
+    ? `Closing stock sync completed with ${failedBranchCount} failed branch(es): ${totalRowsSaved.toLocaleString()} rows saved across ${branchesWithStockCount} branches for ${effectiveReportDate}.`
+    : `Successfully extracted and saved ${totalRowsSaved.toLocaleString()} closing stock records across ${branchesWithStockCount} branches into reporting DB.`;
+
   // Record in sync_logs
   try {
     await prisma.syncLog.create({
       data: {
-        syncType: "SUCCESS_CLOSING_STOCK",
-        message: `Synced ${totalRowsSaved} closing stock records across ${branchesWithStockCount} branches for date ${effectiveReportDate}. Auto-purged ${purgeResult.deletedRowsCount} rows older than ${retentionDays} days in ${totalDurationMs}ms.`,
+        syncType: hasFailures ? "ERROR_CLOSING_STOCK" : "SUCCESS_CLOSING_STOCK",
+        message: hasFailures
+          ? resultMessage
+          : `Synced ${totalRowsSaved} closing stock records across ${branchesWithStockCount} branches for date ${effectiveReportDate}. Auto-purged ${purgeResult.deletedRowsCount} rows older than ${retentionDays} days in ${totalDurationMs}ms.`,
       },
     });
   } catch (err: any) {
@@ -595,8 +695,8 @@ export async function syncClosingStockToReportingDb(
   }
 
   return {
-    success: true,
-    message: `Successfully extracted and saved ${totalRowsSaved.toLocaleString()} closing stock records across ${branchesWithStockCount} branches into reporting DB.`,
+    success: !hasFailures,
+    message: resultMessage,
     reportDate: effectiveReportDate,
     totalBranchesProcessed: branchList.length,
     branchesWithStock: branchesWithStockCount,
@@ -828,19 +928,6 @@ export async function syncMonthlyClosingStockToReportingDb(
   let totalFailedBranches = 0;
   let abortedDueToConnection = false;
 
-  const isConnectionError = (err: any): boolean => {
-    const code = String(err?.code || "").toUpperCase();
-    const msg = String(err?.message || "").toLowerCase();
-    return (
-      ["ESOCKET", "ECONNRESET", "ETIMEDOUT", "ECONNREFUSED", "EPIPE", "ENOTFOUND", "EHOSTUNREACH"].includes(code) ||
-      err?.name === "ConnectionError" ||
-      msg.includes("connection") ||
-      msg.includes("socket") ||
-      msg.includes("timeout") ||
-      msg.includes("closed")
-    );
-  };
-
   for (const target of monthTargets) {
     if (abortedDueToConnection) {
       break;
@@ -902,34 +989,18 @@ export async function syncMonthlyClosingStockToReportingDb(
       );
 
       try {
-        let res: { rows: RawClosingStockRow[] } | null = null;
-        const maxAttempts = 3;
-        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-          try {
-            res = await logicDb.query<RawClosingStockRow>(query, {}, { timeoutMs: 300000 });
-            break;
-          } catch (queryErr: any) {
-            if (attempt < maxAttempts && isConnectionError(queryErr)) {
-              const backoffMs = attempt * 3000;
-              console.warn(
-                `[MonthlyClosingStockSync] 🔁 (${target.monthYear}) branch ${b.code} attempt ${attempt}/${maxAttempts} failed (${queryErr?.message || queryErr}). Resetting pool & retrying in ${backoffMs / 1000}s...`
-              );
-              await poolManager.closePool(logicDb.databaseName).catch(() => {});
-              await new Promise((r) => setTimeout(r, backoffMs));
-              continue;
-            }
-            throw queryErr;
-          }
-        }
-        const rows = res?.rows || [];
+        const rows = await queryLogicClosingStockWithRetry(
+          query,
+          `[MonthlyClosingStockSync] (${target.monthYear}) branch ${b.code}`
+        );
         consecutiveFailures = 0;
 
         if (rows.length > 0) {
           branchesWithStock++;
           for (const r of rows) {
-            totalQty += Number(r.CS_Qty) || 0;
-            totalValBcp += Number(r.CS_Val_BCP) || 0;
-            totalValSp += Number(r.CS_Val_SP) || 0;
+            totalQty += toFiniteNumber(r.CS_Qty);
+            totalValBcp += toFiniteNumber(r.CS_Val_BCP);
+            totalValSp += toFiniteNumber(r.CS_Val_SP);
           }
 
           let deleteWhere = `month_year = '${target.monthYear}' AND branch_code = ${b.code}`;
@@ -937,49 +1008,50 @@ export async function syncMonthlyClosingStockToReportingDb(
             deleteWhere += ` AND item_det_code IN (${options.items.join(",")})`;
           }
 
-          await prisma.$transaction(
-            async (tx) => {
-              await tx.$executeRawUnsafe(`
-                DECLARE @deleted INT = 1;
-                WHILE @deleted > 0
-                BEGIN
-                  DELETE TOP (5000) FROM monthly_closing_stock WHERE ${deleteWhere};
-                  SET @deleted = @@ROWCOUNT;
-                END
-              `);
+          const insertBatches = buildSqlInsertBatches({
+            table: "monthly_closing_stock",
+            columns: [
+              "month_year",
+              "report_date",
+              "branch_code",
+              "item_det_code",
+              "user_code",
+              "godown_code",
+              "godown_name",
+              "item_sp",
+              "item_bcp",
+              "cs_qty",
+              "cs_val_bcp",
+              "cs_val_sp",
+              "created_at",
+              "updated_at",
+            ],
+            rows,
+            formatRow: (r) => {
+              const branchCode = toFiniteNumber(r.Branch_Code, b.code);
+              const itemDetCode = toFiniteNumber(r.Item_Det_Code);
+              const userCodeEsc = escapeSqlLiteral(r.User_Code);
+              const godownCode = toFiniteNumber(r.Godown_Code);
+              const godownNameEsc = escapeSqlLiteral(r.Godown_Name);
+              const itemSpNum = r.Item_SP != null ? Number(r.Item_SP) : NaN;
+              const itemSp = Number.isFinite(itemSpNum) ? itemSpNum : "NULL";
+              const itemBcpNum = r.Item_BCP != null ? Number(r.Item_BCP) : NaN;
+              const itemBcp = Number.isFinite(itemBcpNum) ? itemBcpNum : "NULL";
+              const csQty = toFiniteNumber(r.CS_Qty);
+              const csValBcp = toFiniteNumber(r.CS_Val_BCP);
+              const csValSp = toFiniteNumber(r.CS_Val_SP);
 
-              const insertChunkSize = 500;
-              for (let i = 0; i < rows.length; i += insertChunkSize) {
-                const slice = rows.slice(i, i + insertChunkSize);
-                const valuesSql = slice
-                  .map((r) => {
-                    const branchCode = Number(r.Branch_Code) || b.code;
-                    const itemDetCode = Number(r.Item_Det_Code) || 0;
-                    const userCodeEsc = String(r.User_Code || "").replace(/'/g, "''");
-                    const godownCode = Number(r.Godown_Code) || 0;
-                    const godownNameEsc = String(r.Godown_Name || "").replace(/'/g, "''");
-                    const itemSp = r.Item_SP != null ? Number(r.Item_SP) : "NULL";
-                    const itemBcp = r.Item_BCP != null ? Number(r.Item_BCP) : "NULL";
-                    const csQty = Number(r.CS_Qty) || 0;
-                    const csValBcp = Number(r.CS_Val_BCP) || 0;
-                    const csValSp = Number(r.CS_Val_SP) || 0;
-
-                    return `('${target.monthYear}', '${target.reportEndDate}', ${branchCode}, ${itemDetCode}, '${userCodeEsc}', ${godownCode}, '${godownNameEsc}', ${itemSp}, ${itemBcp}, ${csQty}, ${csValBcp}, ${csValSp}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`;
-                  })
-                  .join(",\n");
-
-                await tx.$executeRawUnsafe(`
-                  INSERT INTO monthly_closing_stock (
-                    month_year, report_date, branch_code, item_det_code, user_code, godown_code,
-                    godown_name, item_sp, item_bcp, cs_qty, cs_val_bcp, cs_val_sp,
-                    created_at, updated_at
-                  ) VALUES
-                  ${valuesSql}
-                `);
-              }
+              return `('${target.monthYear}', '${target.reportEndDate}', ${branchCode}, ${itemDetCode}, '${userCodeEsc}', ${godownCode}, '${godownNameEsc}', ${itemSp}, ${itemBcp}, ${csQty}, ${csValBcp}, ${csValSp}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`;
             },
-            { timeout: 120000, maxWait: 30000 }
-          );
+          });
+
+          await saveClosingStockBranchRows({
+            table: "monthly_closing_stock",
+            mutex: monthlyClosingStockWriteMutex,
+            deleteWhere,
+            insertBatches,
+            label: `[MonthlyClosingStockSync] (${target.monthYear}) branch ${b.code}`,
+          });
 
           monthRowsSaved += rows.length;
           console.log(

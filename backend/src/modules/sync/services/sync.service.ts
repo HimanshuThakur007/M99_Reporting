@@ -2,6 +2,15 @@ import prisma from "../../../database/prisma";
 import { summaryCache } from "../../../utils/cache";
 import { formatSqlValue } from "../../stock/services/stock/utils";
 import { env } from "../../../config/env";
+import {
+  createAsyncMutex,
+  withDbRetry,
+  buildSqlInsertBatches,
+} from "../../../utils/syncDbHelpers";
+
+const branchesWriteMutex = createAsyncMutex();
+const itemsWriteMutex = createAsyncMutex();
+const schemesWriteMutex = createAsyncMutex();
 
 export function isAppLicensed(): boolean {
   // Application is licensed by default.
@@ -200,17 +209,23 @@ export async function syncBranchesData(isManual = false) {
     const finalBranches = Array.from(uniqueBranchesMap.values());
 
     // Execute atomic delete & insert inside a transaction
-    await prisma.$transaction(
-      async (tx) => {
-        await tx.branchMaster.deleteMany({});
-        await tx.branchMaster.createMany({
-          data: finalBranches,
-        });
-      },
-      {
-        timeout: 120000,
-        maxWait: 30000,
-      },
+    await branchesWriteMutex.runExclusive(() =>
+      withDbRetry(
+        () =>
+          prisma.$transaction(
+            async (tx) => {
+              await tx.branchMaster.deleteMany({});
+              await tx.branchMaster.createMany({
+                data: finalBranches,
+              });
+            },
+            {
+              timeout: 120000,
+              maxWait: 30000,
+            },
+          ),
+        "[BranchesSync]",
+      ),
     );
 
     const msg = `Synced ${finalBranches.length} branches successfully from API.`;
@@ -465,81 +480,91 @@ export async function syncItemsData(isManual = false) {
       "updated_at",
     ];
 
-    const CHUNK_SIZE = 500;
-    // Perform atomic transaction: delete old and bulk insert in chunks of 500 rows
-    await prisma.$transaction(
-      async (tx) => {
-        await tx.$executeRawUnsafe(`DELETE FROM items`);
-
-        for (let i = 0; i < finalItems.length; i += CHUNK_SIZE) {
-          const chunk = finalItems.slice(i, i + CHUNK_SIZE);
-          const valueStrings = chunk.map((item) => {
-            const vals = [
-              formatSqlValue(item.id),
-              formatSqlValue(item.itemCodePrefix),
-              formatSqlValue(item.itemCode),
-              formatSqlValue(item.itemName),
-              formatSqlValue(item.oldBarCode),
-              formatSqlValue(item.itemDesc),
-              formatSqlValue(item.signageDesc),
-              formatSqlValue(item.printDesc),
-              formatSqlValue(item.size),
-              formatSqlValue(item.packing),
-              formatSqlValue(item.innerPacking),
-              formatSqlValue(item.cartonPacking),
-              formatSqlValue(item.shadeName),
-              formatSqlValue(item.shadeCode),
-              formatSqlValue(item.supplierName),
-              formatSqlValue(item.supplierCode),
-              formatSqlValue(item.department),
-              formatSqlValue(item.category),
-              formatSqlValue(item.subCategory),
-              formatSqlValue(item.material),
-              formatSqlValue(item.brand),
-              formatSqlValue(item.subClass),
-              formatSqlValue(item.priceRange),
-              formatSqlValue(item.gstCategory),
-              formatSqlValue(item.taxRate),
-              formatSqlValue(item.powerPrice),
-              formatSqlValue(item.activeInactive),
-              formatSqlValue(item.launchMonth),
-              formatSqlValue(item.basicRate),
-              formatSqlValue(item.purchaseRate),
-              formatSqlValue(item.saleRate),
-              formatSqlValue(item.mrp),
-              formatSqlValue(item.expImpSur),
-              formatSqlValue(item.itemType),
-              formatSqlValue(item.hsnCode),
-              formatSqlValue(item.cbm),
-              formatSqlValue(item.storeFormat),
-              formatSqlValue(item.fileName),
-              formatSqlValue(item.newfileName),
-              formatSqlValue(item.createdOn),
-              formatSqlValue(item.status),
-              formatSqlValue(item.status1),
-              formatSqlValue(item.promoType),
-              formatSqlValue(item.wmsDept),
-              formatSqlValue(item.buyPermission),
-              formatSqlValue(item.locationPermission),
-              formatSqlValue(item.updatedOn),
-              formatSqlValue(item.updatedBy),
-              formatSqlValue(item.delTimeByVendor),
-              formatSqlValue(item.grnMakeTime),
-              formatSqlValue(item.whStockDays),
-              "CURRENT_TIMESTAMP",
-              "CURRENT_TIMESTAMP",
-            ];
-            return `(${vals.join(",")})`;
-          });
-
-          const sql = `INSERT INTO items (${columns.join(",")}) VALUES ${valueStrings.join(",")}`;
-          await tx.$executeRawUnsafe(sql);
-        }
+    const insertBatches = buildSqlInsertBatches({
+      table: "items",
+      columns,
+      rows: finalItems,
+      chunkSize: 1000,
+      statementsPerBatch: 2,
+      formatRow: (item) => {
+        const vals = [
+          formatSqlValue(item.id),
+          formatSqlValue(item.itemCodePrefix),
+          formatSqlValue(item.itemCode),
+          formatSqlValue(item.itemName),
+          formatSqlValue(item.oldBarCode),
+          formatSqlValue(item.itemDesc),
+          formatSqlValue(item.signageDesc),
+          formatSqlValue(item.printDesc),
+          formatSqlValue(item.size),
+          formatSqlValue(item.packing),
+          formatSqlValue(item.innerPacking),
+          formatSqlValue(item.cartonPacking),
+          formatSqlValue(item.shadeName),
+          formatSqlValue(item.shadeCode),
+          formatSqlValue(item.supplierName),
+          formatSqlValue(item.supplierCode),
+          formatSqlValue(item.department),
+          formatSqlValue(item.category),
+          formatSqlValue(item.subCategory),
+          formatSqlValue(item.material),
+          formatSqlValue(item.brand),
+          formatSqlValue(item.subClass),
+          formatSqlValue(item.priceRange),
+          formatSqlValue(item.gstCategory),
+          formatSqlValue(item.taxRate),
+          formatSqlValue(item.powerPrice),
+          formatSqlValue(item.activeInactive),
+          formatSqlValue(item.launchMonth),
+          formatSqlValue(item.basicRate),
+          formatSqlValue(item.purchaseRate),
+          formatSqlValue(item.saleRate),
+          formatSqlValue(item.mrp),
+          formatSqlValue(item.expImpSur),
+          formatSqlValue(item.itemType),
+          formatSqlValue(item.hsnCode),
+          formatSqlValue(item.cbm),
+          formatSqlValue(item.storeFormat),
+          formatSqlValue(item.fileName),
+          formatSqlValue(item.newfileName),
+          formatSqlValue(item.createdOn),
+          formatSqlValue(item.status),
+          formatSqlValue(item.status1),
+          formatSqlValue(item.promoType),
+          formatSqlValue(item.wmsDept),
+          formatSqlValue(item.buyPermission),
+          formatSqlValue(item.locationPermission),
+          formatSqlValue(item.updatedOn),
+          formatSqlValue(item.updatedBy),
+          formatSqlValue(item.delTimeByVendor),
+          formatSqlValue(item.grnMakeTime),
+          formatSqlValue(item.whStockDays),
+          "CURRENT_TIMESTAMP",
+          "CURRENT_TIMESTAMP",
+        ];
+        return `(${vals.join(",")})`;
       },
-      {
-        timeout: 300000,
-        maxWait: 30000,
-      },
+    });
+
+    // Perform atomic transaction: delete old and bulk insert in batched round-trips
+    await itemsWriteMutex.runExclusive(() =>
+      withDbRetry(
+        () =>
+          prisma.$transaction(
+            async (tx) => {
+              await tx.$executeRawUnsafe(`DELETE FROM items`);
+
+              for (const batchSql of insertBatches) {
+                await tx.$executeRawUnsafe(batchSql);
+              }
+            },
+            {
+              timeout: 600000,
+              maxWait: 60000,
+            },
+          ),
+        "[ItemsSync]",
+      ),
     );
 
     const msg = `Synced ${finalItems.length} items successfully from API.`;
@@ -642,20 +667,26 @@ export async function syncSchemesData(isManual = false) {
 
     // Chunk inserts to stay well below SQL Server's 2100 parameter limit
     const CHUNK_SIZE = 100;
-    await prisma.$transaction(
-      async (tx) => {
-        await tx.schemeMaster.deleteMany({});
-        for (let i = 0; i < normalizedSchemes.length; i += CHUNK_SIZE) {
-          const chunk = normalizedSchemes.slice(i, i + CHUNK_SIZE);
-          await tx.schemeMaster.createMany({
-            data: chunk,
-          });
-        }
-      },
-      {
-        timeout: 120000,
-        maxWait: 30000,
-      },
+    await schemesWriteMutex.runExclusive(() =>
+      withDbRetry(
+        () =>
+          prisma.$transaction(
+            async (tx) => {
+              await tx.schemeMaster.deleteMany({});
+              for (let i = 0; i < normalizedSchemes.length; i += CHUNK_SIZE) {
+                const chunk = normalizedSchemes.slice(i, i + CHUNK_SIZE);
+                await tx.schemeMaster.createMany({
+                  data: chunk,
+                });
+              }
+            },
+            {
+              timeout: 300000,
+              maxWait: 30000,
+            },
+          ),
+        "[SchemesSync]",
+      ),
     );
 
     const msg = `Synced ${normalizedSchemes.length} schemes successfully from API.`;

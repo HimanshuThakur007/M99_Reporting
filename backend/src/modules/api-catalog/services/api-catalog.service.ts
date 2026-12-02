@@ -87,7 +87,8 @@ export async function syncApiCatalogToDb(): Promise<{
         BEGIN
           INSERT INTO api_catalog (
             module, name, method, endpoint, description, 
-            query_params, request_payload, example_request, example_response, headers
+            query_params, request_payload, example_request, example_response, headers,
+            created_at, updated_at
           ) VALUES (
             '${escapeSql(api.module)}',
             '${escapeSql(api.name)}',
@@ -98,7 +99,9 @@ export async function syncApiCatalogToDb(): Promise<{
             ${rPayload ? `'${escapeSql(rPayload)}'` : "NULL"},
             ${exReq ? `'${escapeSql(exReq)}'` : "NULL"},
             ${exRes ? `'${escapeSql(exRes)}'` : "NULL"},
-            ${hdrs ? `'${escapeSql(hdrs)}'` : "NULL"}
+            ${hdrs ? `'${escapeSql(hdrs)}'` : "NULL"},
+            CURRENT_TIMESTAMP,
+            CURRENT_TIMESTAMP
           );
         END
       `);

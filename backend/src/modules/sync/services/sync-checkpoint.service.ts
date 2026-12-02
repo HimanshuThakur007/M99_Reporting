@@ -1,4 +1,5 @@
 import prisma from "../../../database/prisma";
+import { withDbRetry } from "../../../utils/syncDbHelpers";
 
 export type CheckpointStatus = "IN_PROGRESS" | "COMPLETED" | "FAILED";
 
@@ -67,21 +68,25 @@ export async function markCheckpointInProgress(
   await ensureSyncCheckpointsTable();
   const dk = esc(datasetKey);
   const sk = esc(scopeKey);
-  await prisma.$executeRawUnsafe(`
-    MERGE sync_checkpoints AS target
-    USING (SELECT '${dk}' AS dataset_key, '${sk}' AS scope_key) AS src
-    ON target.dataset_key = src.dataset_key AND target.scope_key = src.scope_key
-    WHEN MATCHED THEN
-      UPDATE SET
-        status = 'IN_PROGRESS',
-        error_message = NULL,
-        started_at = CURRENT_TIMESTAMP,
-        completed_at = NULL,
-        updated_at = CURRENT_TIMESTAMP
-    WHEN NOT MATCHED THEN
-      INSERT (dataset_key, scope_key, status, rows_count, started_at, updated_at)
-      VALUES ('${dk}', '${sk}', 'IN_PROGRESS', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
-  `);
+  await withDbRetry(
+    () =>
+      prisma.$executeRawUnsafe(`
+        MERGE sync_checkpoints AS target
+        USING (SELECT '${dk}' AS dataset_key, '${sk}' AS scope_key) AS src
+        ON target.dataset_key = src.dataset_key AND target.scope_key = src.scope_key
+        WHEN MATCHED THEN
+          UPDATE SET
+            status = 'IN_PROGRESS',
+            error_message = NULL,
+            started_at = CURRENT_TIMESTAMP,
+            completed_at = NULL,
+            updated_at = CURRENT_TIMESTAMP
+        WHEN NOT MATCHED THEN
+          INSERT (dataset_key, scope_key, status, rows_count, started_at, updated_at)
+          VALUES ('${dk}', '${sk}', 'IN_PROGRESS', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+      `),
+    `[SyncCheckpoint] markInProgress(${datasetKey}:${scopeKey})`
+  );
 }
 
 export async function markCheckpointCompleted(
@@ -93,21 +98,25 @@ export async function markCheckpointCompleted(
   const dk = esc(datasetKey);
   const sk = esc(scopeKey);
   const rc = Number(rowsCount) || 0;
-  await prisma.$executeRawUnsafe(`
-    MERGE sync_checkpoints AS target
-    USING (SELECT '${dk}' AS dataset_key, '${sk}' AS scope_key) AS src
-    ON target.dataset_key = src.dataset_key AND target.scope_key = src.scope_key
-    WHEN MATCHED THEN
-      UPDATE SET
-        status = 'COMPLETED',
-        rows_count = ${rc},
-        error_message = NULL,
-        completed_at = CURRENT_TIMESTAMP,
-        updated_at = CURRENT_TIMESTAMP
-    WHEN NOT MATCHED THEN
-      INSERT (dataset_key, scope_key, status, rows_count, started_at, completed_at, updated_at)
-      VALUES ('${dk}', '${sk}', 'COMPLETED', ${rc}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
-  `);
+  await withDbRetry(
+    () =>
+      prisma.$executeRawUnsafe(`
+        MERGE sync_checkpoints AS target
+        USING (SELECT '${dk}' AS dataset_key, '${sk}' AS scope_key) AS src
+        ON target.dataset_key = src.dataset_key AND target.scope_key = src.scope_key
+        WHEN MATCHED THEN
+          UPDATE SET
+            status = 'COMPLETED',
+            rows_count = ${rc},
+            error_message = NULL,
+            completed_at = CURRENT_TIMESTAMP,
+            updated_at = CURRENT_TIMESTAMP
+        WHEN NOT MATCHED THEN
+          INSERT (dataset_key, scope_key, status, rows_count, started_at, completed_at, updated_at)
+          VALUES ('${dk}', '${sk}', 'COMPLETED', ${rc}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+      `),
+    `[SyncCheckpoint] markCompleted(${datasetKey}:${scopeKey})`
+  );
 }
 
 export async function markCheckpointFailed(
@@ -120,19 +129,23 @@ export async function markCheckpointFailed(
     const dk = esc(datasetKey);
     const sk = esc(scopeKey);
     const errEsc = esc(String(errorMessage || "Unknown error").slice(0, 2000));
-    await prisma.$executeRawUnsafe(`
-      MERGE sync_checkpoints AS target
-      USING (SELECT '${dk}' AS dataset_key, '${sk}' AS scope_key) AS src
-      ON target.dataset_key = src.dataset_key AND target.scope_key = src.scope_key
-      WHEN MATCHED THEN
-        UPDATE SET
-          status = 'FAILED',
-          error_message = '${errEsc}',
-          updated_at = CURRENT_TIMESTAMP
-      WHEN NOT MATCHED THEN
-        INSERT (dataset_key, scope_key, status, rows_count, error_message, started_at, updated_at)
-        VALUES ('${dk}', '${sk}', 'FAILED', 0, '${errEsc}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
-    `);
+    await withDbRetry(
+      () =>
+        prisma.$executeRawUnsafe(`
+          MERGE sync_checkpoints AS target
+          USING (SELECT '${dk}' AS dataset_key, '${sk}' AS scope_key) AS src
+          ON target.dataset_key = src.dataset_key AND target.scope_key = src.scope_key
+          WHEN MATCHED THEN
+            UPDATE SET
+              status = 'FAILED',
+              error_message = '${errEsc}',
+              updated_at = CURRENT_TIMESTAMP
+          WHEN NOT MATCHED THEN
+            INSERT (dataset_key, scope_key, status, rows_count, error_message, started_at, updated_at)
+            VALUES ('${dk}', '${sk}', 'FAILED', 0, '${errEsc}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+        `),
+      `[SyncCheckpoint] markFailed(${datasetKey}:${scopeKey})`
+    );
   } catch (err: any) {
     console.warn(`[SyncCheckpoint] Failed to mark failure: ${err?.message}`);
   }

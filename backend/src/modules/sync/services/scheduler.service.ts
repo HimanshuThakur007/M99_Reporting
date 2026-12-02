@@ -1,4 +1,3 @@
-import cron from "node-cron";
 import {
   syncBranchesData,
   syncItemsData,
@@ -25,14 +24,20 @@ import {
   releaseSyncLock,
   getCompletedScopes,
   isScopeCompleted,
+  getLockedSyncCount,
+  getLockedSyncKeys,
 } from "./sync-checkpoint.service";
 
 let isSchedulerPipelineRunning = false;
+let schedulerTimer: NodeJS.Timeout | null = null;
+let isSchedulerActive = false;
 let stockSyncAttemptCount = 0;
 let lastStockSyncAttemptDate = "";
 let lastStockSyncAttemptTime = 0;
 const MAX_DAILY_STOCK_ATTEMPTS = 3;
 const RETRY_COOLDOWN_MS = 30 * 60 * 1000; // 30 minutes cooldown between failed retries
+const STARTUP_DELAY_MS = 30 * 1000; // 30 seconds warm-up delay before first run
+const NEXT_CYCLE_DELAY_MS = 5 * 60 * 1000; // 5 minutes after previous cycle finishes
 
 function formatDateLocal(date: Date): string {
   const y = date.getFullYear();
@@ -73,28 +78,42 @@ async function hasStockSucceededToday(): Promise<boolean> {
 }
 
 /**
- * Acquires the shared sync lock for a stage, runs it sequentially, and guarantees
- * lock release and error isolation so one failed stage never blocks later stages.
+ * Acquires the shared sync lock for a stage and runs it sequentially.
+ * Returns true if the stage completed successfully, false if deferred or failed
+ * so the pipeline stops and waits before moving to the next stage.
  */
 async function runStageWithLock(
   lockKey: string,
   label: string,
-  fn: () => Promise<void>,
-): Promise<void> {
+  fn: () => Promise<boolean | void>,
+): Promise<boolean> {
+  if (getLockedSyncCount() > 0) {
+    console.log(
+      `⏰ Scheduler: Active sync (${getLockedSyncKeys().join(", ")}) in progress. Deferring ${label} until next cycle.`,
+    );
+    return false;
+  }
+
   if (!tryAcquireSyncLock(lockKey)) {
     console.log(
       `⏰ Scheduler: ${label} is already locked (manual sync in progress). Skipping.`,
     );
-    return;
+    return false;
   }
 
   try {
-    await fn();
+    const completed = await fn();
+    return completed !== false;
   } catch (err: any) {
     console.error(`⏰ Scheduler: ${label} failed:`, err?.message || err);
+    return false;
   } finally {
     releaseSyncLock(lockKey);
   }
+}
+
+function hasOtherActiveLock(ownLockKey: string): boolean {
+  return getLockedSyncKeys().some((k) => k !== ownLockKey);
 }
 
 /**
@@ -141,12 +160,12 @@ async function getMissingRollingDates(
 }
 
 /** Stage 1: Daily Branch, Item & Scheme Master Sync (9:00 AM+) */
-async function runMasterDataStage(now: Date, todayStr: string): Promise<void> {
+async function runMasterDataStage(now: Date, todayStr: string): Promise<boolean> {
   const currentHour = now.getHours();
   const currentMinute = now.getMinutes();
   const isBranchTimePassed =
     currentHour > 9 || (currentHour === 9 && currentMinute >= 0);
-  if (!isBranchTimePassed) return;
+  if (!isBranchTimePassed) return true;
 
   const [branchesDone, itemsDone, schemesDone] = await Promise.all([
     hasSucceededToday("SUCCESS_BRANCHES"),
@@ -158,7 +177,7 @@ async function runMasterDataStage(now: Date, todayStr: string): Promise<void> {
     console.log(
       "⏰ Scheduler: Daily Branch, Item & Scheme sync already completed today.",
     );
-    return;
+    return true;
   }
 
   console.log(
@@ -166,46 +185,54 @@ async function runMasterDataStage(now: Date, todayStr: string): Promise<void> {
   );
 
   if (!branchesDone) {
-    await runStageWithLock("branches", "Daily Branch sync", async () => {
+    const ok = await runStageWithLock("branches", "Daily Branch sync", async () => {
       const branchResult = await syncBranchesData(false);
       console.log(
         `⏰ Scheduler: Daily Branch sync finished. Result: ${branchResult.message}`,
       );
+      return Boolean(branchResult?.success);
     });
+    if (!ok) return false;
   }
 
   if (!(await hasSucceededToday("SUCCESS_ITEMS"))) {
-    await runStageWithLock("items", "Daily Item sync", async () => {
+    const ok = await runStageWithLock("items", "Daily Item sync", async () => {
       const itemResult = await syncItemsData(false);
       console.log(
         `⏰ Scheduler: Daily Item sync finished. Result: ${itemResult.message}`,
       );
+      return Boolean(itemResult?.success);
     });
+    if (!ok) return false;
   }
 
   if (!(await hasSucceededToday("SUCCESS_SCHEMES"))) {
-    await runStageWithLock("schemes", "Daily Scheme sync", async () => {
+    const ok = await runStageWithLock("schemes", "Daily Scheme sync", async () => {
       const schemeResult = await syncSchemesData(false);
       console.log(
         `⏰ Scheduler: Daily Scheme sync finished. Result: ${schemeResult.message}`,
       );
+      return Boolean(schemeResult?.success);
     });
+    if (!ok) return false;
   }
+
+  return true;
 }
 
 /** Stage 2: Daily FTP Stock Sync (9:30 AM+, with daily retry limit & cooldown) */
-async function runFtpStockStage(now: Date, todayStr: string): Promise<void> {
+async function runFtpStockStage(now: Date, todayStr: string): Promise<boolean> {
   const currentHour = now.getHours();
   const currentMinute = now.getMinutes();
   const isStockTimePassed =
     currentHour > 9 || (currentHour === 9 && currentMinute >= 30);
-  if (!isStockTimePassed) return;
+  if (!isStockTimePassed) return true;
 
   if (await hasStockSucceededToday()) {
     console.log(
       "⏰ Scheduler: Daily FTP Stock Sync already completed successfully today.",
     );
-    return;
+    return true;
   }
 
   if (lastStockSyncAttemptDate !== todayStr) {
@@ -219,9 +246,9 @@ async function runFtpStockStage(now: Date, todayStr: string): Promise<void> {
 
   if (stockSyncAttemptCount >= MAX_DAILY_STOCK_ATTEMPTS) {
     console.log(
-      `⏰ Scheduler: Max daily FTP stock sync attempts (${MAX_DAILY_STOCK_ATTEMPTS}) reached for today (${todayStr}). Will not retry until tomorrow.`,
+      `⏰ Scheduler: Max daily FTP stock sync attempts (${MAX_DAILY_STOCK_ATTEMPTS}) reached for today (${todayStr}). Proceeding to ERP stages.`,
     );
-    return;
+    return true;
   }
 
   if (inCooldown) {
@@ -229,16 +256,16 @@ async function runFtpStockStage(now: Date, todayStr: string): Promise<void> {
       (RETRY_COOLDOWN_MS - timeSinceLastAttempt) / 60000,
     );
     console.log(
-      `⏰ Scheduler: Stock sync cooldown active. Next retry attempt allowed in ${waitMins} minute(s).`,
+      `⏰ Scheduler: Stock sync cooldown active (${waitMins}m remaining). Proceeding to ERP stages.`,
     );
-    return;
+    return true;
   }
 
   console.log(
     `⏰ Scheduler: Pending FTP Stock sync detected for today (${todayStr}). Starting sync (attempt ${stockSyncAttemptCount + 1}/${MAX_DAILY_STOCK_ATTEMPTS})...`,
   );
 
-  await runStageWithLock("stock", "Daily FTP Stock sync", async () => {
+  return runStageWithLock("stock", "Daily FTP Stock sync", async () => {
     lastStockSyncAttemptTime = Date.now();
     stockSyncAttemptCount++;
 
@@ -247,19 +274,20 @@ async function runFtpStockStage(now: Date, todayStr: string): Promise<void> {
       console.log(
         `⏰ Scheduler: Stock data already synced today (${result.message}). Skipped duplicate.`,
       );
-    } else {
-      console.log(
-        `⏰ Scheduler: Daily FTP Stock Sync finished successfully. File: ${result.fileName}, Imported: ${result.totalImported} rows.`,
-      );
+      return true;
     }
+    console.log(
+      `⏰ Scheduler: Daily FTP Stock Sync finished successfully. File: ${result.fileName}, Imported: ${result.totalImported} rows.`,
+    );
+    return Boolean(result?.success);
   });
 }
 
 /** Stage 3: Daily Store Achievements Sync from Logic ERP */
-async function runStoreAchievementsStage(): Promise<void> {
-  if (await hasSucceededToday("SUCCESS_STORE_ACHIEVEMENTS")) return;
+async function runStoreAchievementsStage(): Promise<boolean> {
+  if (await hasSucceededToday("SUCCESS_STORE_ACHIEVEMENTS")) return true;
 
-  await runStageWithLock(
+  return runStageWithLock(
     "store_achievements",
     "Store Achievements daily sync",
     async () => {
@@ -296,6 +324,7 @@ async function runStoreAchievementsStage(): Promise<void> {
             `⏰ Scheduler: Store Achievements daily sync for ${t.monthYear} returned:`,
             result?.message,
           );
+          return false;
         }
       }
 
@@ -307,13 +336,15 @@ async function runStoreAchievementsStage(): Promise<void> {
         console.log(
           `⏰ Scheduler: Store Achievements daily sync completed successfully. Synced ${totalSynced} records.`,
         );
+        return true;
       }
+      return false;
     },
   );
 }
 
 /** Stage 4: Daily Day-Wise Store Sales Sync from Logic ERP (90-day rolling) */
-async function runDayWiseStoreSalesStage(now: Date): Promise<void> {
+async function runDayWiseStoreSalesStage(now: Date): Promise<boolean> {
   const dayWiseDoneToday = await hasSucceededToday(
     "SUCCESS_DAY_WISE_STORE_SALES",
   );
@@ -345,9 +376,9 @@ async function runDayWiseStoreSalesStage(now: Date): Promise<void> {
     );
   }
 
-  if (missingDayWiseMonths.length === 0 && dayWiseDoneToday) return;
+  if (missingDayWiseMonths.length === 0 && dayWiseDoneToday) return true;
 
-  await runStageWithLock(
+  return runStageWithLock(
     "day_wise_store_sales",
     "Day-Wise Store Sales daily sync",
     async () => {
@@ -362,7 +393,13 @@ async function runDayWiseStoreSalesStage(now: Date): Promise<void> {
       let lastRes: any = null;
       for (const m of monthsToRun) {
         const res = await syncDayWiseStoreSalesFromLogicDb({ monthYear: m });
-        if (res?.success) lastRes = res;
+        if (!res?.success) {
+          console.warn(
+            `⏰ Scheduler: Day-Wise Store Sales sync failed/incomplete for ${m}.`,
+          );
+          return false;
+        }
+        lastRes = res;
       }
       const cleanupRes = await cleanupOldDayWiseStoreSales(90);
       if (lastRes && lastRes.success) {
@@ -373,17 +410,18 @@ async function runDayWiseStoreSalesStage(now: Date): Promise<void> {
         console.log(
           `⏰ Scheduler: Day-Wise Store Sales sync completed successfully for [${monthsToRun.join(", ")}].`,
         );
-      } else {
-        console.warn(
-          "⏰ Scheduler: Day-Wise Store Sales sync returned no data.",
-        );
+        return true;
       }
+      console.warn(
+        "⏰ Scheduler: Day-Wise Store Sales sync returned no data.",
+      );
+      return false;
     },
   );
 }
 
 /** Stage 5: Daily AGG_SALE_MONTH Sync from Logic ERP */
-async function runAggSaleMonthStage(now: Date): Promise<void> {
+async function runAggSaleMonthStage(now: Date): Promise<boolean> {
   const missingPastMonths: number[] = [];
   const currentMonth = now.getMonth() + 1; // 1-12
   const currentFinMonthNo =
@@ -410,9 +448,9 @@ async function runAggSaleMonthStage(now: Date): Promise<void> {
   }
 
   const aggMonthDoneToday = await hasSucceededToday("SUCCESS_AGG_SALE_MONTH");
-  if (missingPastMonths.length === 0 && aggMonthDoneToday) return;
+  if (missingPastMonths.length === 0 && aggMonthDoneToday) return true;
 
-  await runStageWithLock(
+  return runStageWithLock(
     "agg_sale_month",
     "AGG_SALE_MONTH daily sync",
     async () => {
@@ -433,198 +471,215 @@ async function runAggSaleMonthStage(now: Date): Promise<void> {
         console.log(
           `⏰ Scheduler: AGG_SALE_MONTH daily sync completed successfully. Synced ${result.totalSyncedRows} rows for months [${monthsToRun.join(", ")}] in ${result.totalDurationMs}ms.`,
         );
-      } else {
-        console.warn(
-          "⏰ Scheduler: AGG_SALE_MONTH daily sync returned:",
-          result?.message,
-        );
+        return true;
       }
-    },
-  );
-}
-
-/** Stage 6: Daily AGG_SALE_DAY Sync from Logic ERP (90-day rolling, 1 missing day per cycle) */
-async function runAggSaleDayStage(
-  yesterdayStr: string,
-  cutoffStr: string,
-): Promise<void> {
-  const [missingDaysToSync, aggDayDoneToday] = await Promise.all([
-    getMissingRollingDates(
-      "agg_sale_day",
-      "sale_date",
-      "agg_sale_day",
-      yesterdayStr,
-      cutoffStr,
-    ),
-    hasSucceededToday("SUCCESS_AGG_SALE_DAY"),
-  ]);
-
-  if (missingDaysToSync.length === 0 && aggDayDoneToday) return;
-
-  await runStageWithLock(
-    "agg_sale_day",
-    "AGG_SALE_DAY daily sync",
-    async () => {
-      const targetDates =
-        missingDaysToSync.length > 0
-          ? [missingDaysToSync[0]]
-          : !aggDayDoneToday
-            ? [yesterdayStr]
-            : [];
-
-      for (const targetDate of targetDates) {
-        console.log(
-          `⏰ Scheduler: Running AGG_SALE_DAY sync for date ${targetDate} (${missingDaysToSync.length} day(s) pending in 90-day window)...`,
-        );
-        const result = await syncAggSaleDayToInternalDb({
-          startDate: targetDate,
-          endDate: targetDate,
-          retentionDays: 90,
-        });
-
-        if (result && result.success) {
-          console.log(
-            `⏰ Scheduler: AGG_SALE_DAY sync completed for ${targetDate}. Synced ${result.totalSyncedRows} rows.`,
-          );
-        } else {
-          console.warn(
-            "⏰ Scheduler: AGG_SALE_DAY sync returned:",
-            result?.message,
-          );
-        }
-      }
-    },
-  );
-}
-
-/** Stage 7: Daily Closing Stock Sync from Logic ERP (90-day rolling, 1 missing day per cycle) */
-async function runClosingStockStage(
-  yesterdayStr: string,
-  cutoffStr: string,
-): Promise<void> {
-  const [missingClosingDays, closingStockDoneToday] = await Promise.all([
-    getMissingRollingDates(
-      "closing_stock WITH (NOLOCK)",
-      "report_date",
-      "closing_stock",
-      yesterdayStr,
-      cutoffStr,
-    ),
-    hasSucceededToday("SUCCESS_CLOSING_STOCK"),
-  ]);
-
-  if (missingClosingDays.length === 0 && closingStockDoneToday) return;
-
-  await runStageWithLock(
-    "closing_stock",
-    "Closing Stock sync",
-    async () => {
-      const targetDates =
-        missingClosingDays.length > 0
-          ? [missingClosingDays[0]]
-          : !closingStockDoneToday
-            ? [yesterdayStr]
-            : [];
-
-      for (const targetDate of targetDates) {
-        console.log(
-          `⏰ Scheduler: Running Closing Stock sync for date ${targetDate} (${missingClosingDays.length} day(s) missing in 90-day window)...`,
-        );
-        const result = await syncClosingStockToReportingDb({
-          reportEndDate: targetDate,
-          retentionDays: 90,
-        });
-
-        if (result && result.success) {
-          console.log(
-            `⏰ Scheduler: Closing Stock sync completed for ${targetDate}. Synced ${result.rowsSaved} rows across ${result.branchesWithStock} branches.`,
-          );
-          await insertSyncLog(
-            "SUCCESS_CLOSING_STOCK",
-            `Closing Stock sync completed for ${targetDate}: ${result.rowsSaved} rows across ${result.branchesWithStock} branches.`,
-          );
-        } else {
-          console.warn(
-            "⏰ Scheduler: Closing Stock sync returned:",
-            result?.message,
-          );
-        }
-      }
-    },
-  );
-}
-
-/** Stage 8: Warehouse Inventory Sync from Logic ERP (90-day rolling, 1 missing day per cycle) */
-async function runWarehouseInventoryStage(
-  yesterdayStr: string,
-  cutoffStr: string,
-): Promise<void> {
-  const [missingWarehouseDays, warehouseInventoryDoneToday] = await Promise.all([
-    getMissingRollingDates(
-      "daily_warehouse_inventory WITH (NOLOCK)",
-      "closing_date",
-      "warehouse_inventory",
-      yesterdayStr,
-      cutoffStr,
-    ),
-    hasSucceededToday("SUCCESS_WAREHOUSE_INVENTORY"),
-  ]);
-
-  if (missingWarehouseDays.length === 0 && warehouseInventoryDoneToday) return;
-
-  await runStageWithLock(
-    "warehouse_inventory",
-    "Warehouse Inventory sync",
-    async () => {
-      const targetDates =
-        missingWarehouseDays.length > 0
-          ? [missingWarehouseDays[0]]
-          : !warehouseInventoryDoneToday
-            ? [yesterdayStr]
-            : [];
-
-      for (const targetDate of targetDates) {
-        console.log(
-          `⏰ Scheduler: Running Warehouse Inventory sync for date ${targetDate} (${missingWarehouseDays.length} day(s) missing in 90-day window)...`,
-        );
-        const result = await syncWarehouseInventoryToReportingDb({
-          closingDate: targetDate,
-          retentionDays: 90,
-        });
-
-        if (result && result.success) {
-          console.log(
-            `⏰ Scheduler: Warehouse Inventory sync completed for ${targetDate}. Synced ${result.rowsSaved} rows.`,
-          );
-          await insertSyncLog(
-            "SUCCESS_WAREHOUSE_INVENTORY",
-            `Warehouse Inventory sync completed for ${targetDate}: ${result.rowsSaved} rows.`,
-          );
-        } else {
-          console.warn(
-            "⏰ Scheduler: Warehouse Inventory sync returned:",
-            result?.message,
-          );
-        }
-      }
+      console.warn(
+        "⏰ Scheduler: AGG_SALE_MONTH daily sync returned:",
+        result?.message,
+      );
+      return false;
     },
   );
 }
 
 /**
+ * Shared sequential runner for 90-day rolling datasets (AGG_SALE_DAY, Closing Stock, Warehouse Inventory).
+ * Processes ALL pending dates one-by-one before returning true so downstream stages
+ * never start while this dataset still has incomplete days.
+ */
+async function runRollingDateStage(options: {
+  lockKey: string;
+  label: string;
+  tableWithHint: string;
+  dateColumn: string;
+  datasetKey: string;
+  successSyncType: string;
+  yesterdayStr: string;
+  cutoffStr: string;
+  syncOneDate: (targetDate: string) => Promise<{
+    success: boolean;
+    message?: string;
+    logSummary?: string;
+  }>;
+  writeSuccessLog?: boolean;
+}): Promise<boolean> {
+  const {
+    lockKey,
+    label,
+    tableWithHint,
+    dateColumn,
+    datasetKey,
+    successSyncType,
+    yesterdayStr,
+    cutoffStr,
+    syncOneDate,
+    writeSuccessLog = false,
+  } = options;
+
+  const [missingDays, doneToday] = await Promise.all([
+    getMissingRollingDates(
+      tableWithHint,
+      dateColumn,
+      datasetKey,
+      yesterdayStr,
+      cutoffStr,
+    ),
+    hasSucceededToday(successSyncType),
+  ]);
+
+  const targetDates = [...missingDays];
+  if (!doneToday && !targetDates.includes(yesterdayStr)) {
+    targetDates.unshift(yesterdayStr);
+  }
+
+  if (targetDates.length === 0) return true;
+
+  return runStageWithLock(lockKey, label, async () => {
+    let lastLogSummary = "";
+
+    for (let i = 0; i < targetDates.length; i++) {
+      if (hasOtherActiveLock(lockKey)) {
+        console.log(
+          `⏰ Scheduler: Stopping ${label} at [${i + 1}/${targetDates.length}] because another sync started (${getLockedSyncKeys().join(", ")}).`,
+        );
+        return false;
+      }
+
+      const targetDate = targetDates[i];
+      console.log(
+        `⏰ Scheduler: Running ${label} for date ${targetDate} [${i + 1}/${targetDates.length}]...`,
+      );
+
+      const result = await syncOneDate(targetDate);
+      if (!result || !result.success) {
+        console.warn(
+          `⏰ Scheduler: ${label} failed/incomplete on ${targetDate}:`,
+          result?.message,
+        );
+        return false;
+      }
+
+      lastLogSummary =
+        result.logSummary || `${label} completed for ${targetDate}.`;
+      console.log(`⏰ Scheduler: ${lastLogSummary}`);
+    }
+
+    if (writeSuccessLog && lastLogSummary) {
+      await insertSyncLog(successSyncType, lastLogSummary);
+    }
+    return true;
+  });
+}
+
+/** Stage 6: Daily AGG_SALE_DAY Sync from Logic ERP (all pending days in 90-day rolling window) */
+async function runAggSaleDayStage(
+  yesterdayStr: string,
+  cutoffStr: string,
+): Promise<boolean> {
+  return runRollingDateStage({
+    lockKey: "agg_sale_day",
+    label: "AGG_SALE_DAY sync",
+    tableWithHint: "agg_sale_day",
+    dateColumn: "sale_date",
+    datasetKey: "agg_sale_day",
+    successSyncType: "SUCCESS_AGG_SALE_DAY",
+    yesterdayStr,
+    cutoffStr,
+    syncOneDate: async (targetDate) => {
+      const res = await syncAggSaleDayToInternalDb({
+        startDate: targetDate,
+        endDate: targetDate,
+        retentionDays: 90,
+      });
+      return {
+        success: Boolean(res?.success),
+        message: res?.message,
+        logSummary: `AGG_SALE_DAY sync completed for ${targetDate}. Synced ${res?.totalSyncedRows ?? 0} rows.`,
+      };
+    },
+  });
+}
+
+/** Stage 7: Daily Closing Stock Sync from Logic ERP (all pending days in 90-day rolling window) */
+async function runClosingStockStage(
+  yesterdayStr: string,
+  cutoffStr: string,
+): Promise<boolean> {
+  return runRollingDateStage({
+    lockKey: "closing_stock",
+    label: "Closing Stock sync",
+    tableWithHint: "closing_stock WITH (NOLOCK)",
+    dateColumn: "report_date",
+    datasetKey: "closing_stock",
+    successSyncType: "SUCCESS_CLOSING_STOCK",
+    yesterdayStr,
+    cutoffStr,
+    writeSuccessLog: true,
+    syncOneDate: async (targetDate) => {
+      const res = await syncClosingStockToReportingDb({
+        reportEndDate: targetDate,
+        retentionDays: 90,
+      });
+      return {
+        success: Boolean(res?.success),
+        message: res?.message,
+        logSummary: `Closing Stock sync completed for ${targetDate}: ${res?.rowsSaved ?? 0} rows across ${res?.branchesWithStock ?? 0} branches.`,
+      };
+    },
+  });
+}
+
+/** Stage 8: Warehouse Inventory Sync from Logic ERP (all pending days in 90-day rolling window) */
+async function runWarehouseInventoryStage(
+  yesterdayStr: string,
+  cutoffStr: string,
+): Promise<boolean> {
+  return runRollingDateStage({
+    lockKey: "warehouse_inventory",
+    label: "Warehouse Inventory sync",
+    tableWithHint: "daily_warehouse_inventory WITH (NOLOCK)",
+    dateColumn: "closing_date",
+    datasetKey: "warehouse_inventory",
+    successSyncType: "SUCCESS_WAREHOUSE_INVENTORY",
+    yesterdayStr,
+    cutoffStr,
+    writeSuccessLog: true,
+    syncOneDate: async (targetDate) => {
+      const res = await syncWarehouseInventoryToReportingDb({
+        closingDate: targetDate,
+        retentionDays: 90,
+      });
+      return {
+        success: Boolean(res?.success),
+        message: res?.message,
+        logSummary: `Warehouse Inventory sync completed for ${targetDate}: ${res?.rowsSaved ?? 0} rows.`,
+      };
+    },
+  });
+}
+
+/**
  * Sequential sync pipeline: runs one stage at a time in priority order
  * (Master Data -> FTP Stock -> Achievements -> Sales -> Aggregations -> Inventory)
- * to avoid DB connection pool exhaustion, ERP load spikes, and memory contention.
+ * and stops if any stage fails or remains incomplete so later stages wait.
  */
 export async function checkAndRunScheduledJobs() {
   if (isSchedulerPipelineRunning) {
     console.log(
-      "⏰ Scheduler: Sync pipeline is already running. Skipping overlapping tick.",
+      "⏰ Scheduler: Sync pipeline is already running. Skipping overlapping run.",
+    );
+    return;
+  }
+
+  if (getLockedSyncCount() > 0) {
+    console.log(
+      `⏰ Scheduler: Manual sync in progress (${getLockedSyncKeys().join(", ")}). Waiting until it finishes.`,
     );
     return;
   }
 
   isSchedulerPipelineRunning = true;
+  const startedAt = Date.now();
   const now = new Date();
   const todayStr = now.toDateString();
 
@@ -640,43 +695,78 @@ export async function checkAndRunScheduledJobs() {
     `⏰ Scheduler: Starting sequential sync pipeline check at ${now.toLocaleTimeString()}...`,
   );
 
+  const tasks: Array<{ name: string; run: () => Promise<boolean> }> = [
+    { name: "Master Data Sync", run: () => runMasterDataStage(now, todayStr) },
+    { name: "FTP Stock Sync", run: () => runFtpStockStage(now, todayStr) },
+    { name: "Store Achievements Sync", run: () => runStoreAchievementsStage() },
+    { name: "Day-Wise Store Sales Sync", run: () => runDayWiseStoreSalesStage(now) },
+    { name: "AGG_SALE_MONTH Sync", run: () => runAggSaleMonthStage(now) },
+    { name: "AGG_SALE_DAY Sync", run: () => runAggSaleDayStage(yesterdayStr, cutoffStr) },
+    { name: "Closing Stock Sync", run: () => runClosingStockStage(yesterdayStr, cutoffStr) },
+    { name: "Warehouse Inventory Sync", run: () => runWarehouseInventoryStage(yesterdayStr, cutoffStr) },
+  ];
+
   try {
-    await runMasterDataStage(now, todayStr);
-    await runFtpStockStage(now, todayStr);
-    await runStoreAchievementsStage();
-    await runDayWiseStoreSalesStage(now);
-    await runAggSaleMonthStage(now);
-    await runAggSaleDayStage(yesterdayStr, cutoffStr);
-    await runClosingStockStage(yesterdayStr, cutoffStr);
-    await runWarehouseInventoryStage(yesterdayStr, cutoffStr);
+    for (let i = 0; i < tasks.length; i++) {
+      const task = tasks[i];
+      if (getLockedSyncCount() > 0) {
+        console.log(
+          `⏰ Scheduler: Stopping pipeline before [${i + 1}/${tasks.length}] ${task.name} because an external sync started (${getLockedSyncKeys().join(", ")}).`,
+        );
+        break;
+      }
+      const completed = await task.run();
+      if (!completed) {
+        console.warn(
+          `⏰ Scheduler: Stopping pipeline after [${i + 1}/${tasks.length}] ${task.name} because it did not complete. Remaining stages will wait.`,
+        );
+        break;
+      }
+    }
+    console.log(
+      `⏰ Scheduler: Sequential sync pipeline cycle finished in ${Date.now() - startedAt}ms.`,
+    );
   } finally {
     isSchedulerPipelineRunning = false;
   }
 }
 
+function scheduleNextCycle(delayMs: number) {
+  if (!isSchedulerActive) return;
+  if (schedulerTimer) {
+    clearTimeout(schedulerTimer);
+    schedulerTimer = null;
+  }
+
+  schedulerTimer = setTimeout(async () => {
+    schedulerTimer = null;
+    try {
+      await checkAndRunScheduledJobs();
+    } catch (err: any) {
+      console.error("⏰ Scheduler: Error during scheduled cycle:", err?.message || err);
+    } finally {
+      scheduleNextCycle(NEXT_CYCLE_DELAY_MS);
+    }
+  }, delayMs);
+}
+
+export function stopScheduler() {
+  isSchedulerActive = false;
+  if (schedulerTimer) {
+    clearTimeout(schedulerTimer);
+    schedulerTimer = null;
+  }
+  console.log("⏰ Scheduler: Stopped sequential scheduler service.");
+}
+
 export function startScheduler() {
-  console.log("⏰ Scheduler: Starting cron scheduler service...");
-
-  // Run the check every 5 minutes
-  cron.schedule("*/5 * * * *", async () => {
-    try {
-      await checkAndRunScheduledJobs();
-    } catch (err: any) {
-      console.error("⏰ Scheduler: Error during periodic check:", err.message);
-    }
-  });
-
-  // Run a startup check after 30 seconds to allow DB warm-up
-  console.log("⏰ Scheduler: Queued warm-up startup check in 30 seconds...");
-  setTimeout(async () => {
-    console.log("⏰ Scheduler: Executing warm-up startup check...");
-    try {
-      await checkAndRunScheduledJobs();
-    } catch (err: any) {
-      console.error(
-        "⏰ Scheduler: Error during startup warm-up check:",
-        err.message,
-      );
-    }
-  }, 30000);
+  if (isSchedulerActive) {
+    console.log("⏰ Scheduler: Sequential scheduler service is already active.");
+    return;
+  }
+  isSchedulerActive = true;
+  console.log(
+    `⏰ Scheduler: Starting sequential scheduler service (first check in ${STARTUP_DELAY_MS / 1000}s, then ${NEXT_CYCLE_DELAY_MS / 60000}m after each cycle finishes)...`,
+  );
+  scheduleNextCycle(STARTUP_DELAY_MS);
 }

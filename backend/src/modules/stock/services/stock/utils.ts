@@ -1,5 +1,6 @@
 import prisma from "../../../../database/prisma";
 import { summaryCache } from "../../../../utils/cache";
+import { withDbRetry } from "../../../../utils/syncDbHelpers";
 
 export function escapeString(val: string): string {
   return val.replace(/'/g, "''");
@@ -66,7 +67,10 @@ export async function bulkInsertStockReports(batch: any[]) {
     }
 
     const sql = `INSERT INTO stock_reports (${columns.join(",")}) VALUES ${valueStrings.join(",")}`;
-    await prisma.$executeRawUnsafe(sql);
+    await withDbRetry(
+      () => prisma.$executeRawUnsafe(sql),
+      "[StockReports] bulkInsertStockReports"
+    );
   }
 }
 
@@ -199,7 +203,10 @@ export function parseString(val: any): string | null {
 export async function clearStockReportData() {
   console.log("🧹 Clearing old stock reports from database using TRUNCATE...");
   try {
-    await prisma.$executeRawUnsafe(`TRUNCATE TABLE stock_reports`);
+    await withDbRetry(
+      () => prisma.$executeRawUnsafe(`TRUNCATE TABLE stock_reports`),
+      "[StockReports] clearStockReportData"
+    );
   } catch (err: any) {
     console.warn("⚠️ TRUNCATE failed, falling back to deleteMany:", err?.message || err);
     await prisma.stockReport.deleteMany({});

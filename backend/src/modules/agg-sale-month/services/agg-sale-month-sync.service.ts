@@ -6,6 +6,13 @@ import {
   markCheckpointCompleted,
   markCheckpointFailed,
 } from "../../sync/services/sync-checkpoint.service";
+import {
+  createAsyncMutex,
+  withDbRetry,
+  buildSqlInsertBatches,
+  toFiniteNumber,
+  escapeSqlLiteral,
+} from "../../../utils/syncDbHelpers";
 
 export interface SyncAggSaleMonthOptions {
   finYear?: string;
@@ -26,6 +33,53 @@ export interface SyncAggSaleMonthResult {
     durationMs: number;
   }[];
   totalDurationMs: number;
+}
+
+const TX_TIMEOUT_MS = 600000; // 10 minutes for ~370k+ row months
+const TX_MAX_WAIT_MS = 60000;
+const aggSaleMonthWriteMutex = createAsyncMutex();
+
+function buildAggSaleMonthInsertBatches(rows: any[]): string[] {
+  return buildSqlInsertBatches({
+    table: "agg_sale_month",
+    columns: [
+      "fin_year",
+      "fin_month_no",
+      "fin_year_month",
+      "store_code",
+      "item_code",
+      "sale_qty",
+      "gross_sale_value",
+      "discount_value",
+      "coupon_value",
+      "net_sale_value",
+      "gst_value",
+      "cogs_value",
+      "net_sale_incl_coupon",
+      "margin_value_incl_coupon",
+      "margin_pct_incl_coupon",
+      "created_at",
+      "updated_at",
+    ],
+    rows,
+    formatRow: (r: any) => {
+      const itemCodeEsc = escapeSqlLiteral(r.ITEM_CODE);
+      const saleQty = toFiniteNumber(r.SALE_QTY);
+      const grossVal = toFiniteNumber(r.GROSS_SALE_VALUE);
+      const discVal = toFiniteNumber(r.DISCOUNT_VALUE);
+      const cpnVal = toFiniteNumber(r.COUPON_VALUE);
+      const netVal = toFiniteNumber(r.NET_SALE_VALUE);
+      const gstVal = toFiniteNumber(r.GST_VALUE);
+      const cogsVal = toFiniteNumber(r.COGS_VALUE);
+      const netInclCpn = toFiniteNumber(r.NET_SALE_INCL_COUPON);
+      const marginVal = toFiniteNumber(r.MARGIN_VALUE_INCL_COUPON);
+      const marginPctNum =
+        r.MARGIN_PCT_INCL_COUPON != null ? Number(r.MARGIN_PCT_INCL_COUPON) : NaN;
+      const marginPct = Number.isFinite(marginPctNum) ? marginPctNum : "NULL";
+
+      return `(${toFiniteNumber(r.FIN_YEAR)}, ${toFiniteNumber(r.FIN_MONTH_NO)}, ${toFiniteNumber(r.FIN_YEAR_MONTH)}, ${toFiniteNumber(r.STORE_CODE)}, '${itemCodeEsc}', ${saleQty}, ${grossVal}, ${discVal}, ${cpnVal}, ${netVal}, ${gstVal}, ${cogsVal}, ${netInclCpn}, ${marginVal}, ${marginPct}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`;
+    },
+  });
 }
 
 function formatDate(d: Date): string {
@@ -225,52 +279,37 @@ OPTION (RECOMPILE);
       console.log(`[AggSaleMonthSync] Month ${finMonthNo} query returned ${rows.length} rows in ${Date.now() - monthStartT}ms`);
 
       if (rows.length > 0) {
+        const writeStartT = Date.now();
         const deleteWhere = options.branchCode
           ? `fin_year_month = ${finYearMonth} AND store_code = ${options.branchCode}`
           : `fin_year_month = ${finYearMonth}`;
+        const insertBatches = buildAggSaleMonthInsertBatches(rows);
 
-        await prisma.$transaction(
-          async (tx) => {
-            await tx.$executeRawUnsafe(`
-              DECLARE @deleted INT = 1;
-              WHILE @deleted > 0
-              BEGIN
-                DELETE TOP (5000) FROM agg_sale_month WHERE ${deleteWhere};
-                SET @deleted = @@ROWCOUNT;
-              END
-            `);
+        await aggSaleMonthWriteMutex.runExclusive(() =>
+          withDbRetry(
+            () =>
+              prisma.$transaction(
+                async (tx) => {
+                  await tx.$executeRawUnsafe(`
+                    DECLARE @deleted INT = 1;
+                    WHILE @deleted > 0
+                    BEGIN
+                      DELETE TOP (10000) FROM agg_sale_month WHERE ${deleteWhere};
+                      SET @deleted = @@ROWCOUNT;
+                    END
+                  `);
 
-            const chunkSize = 500;
-            for (let i = 0; i < rows.length; i += chunkSize) {
-              const chunk = rows.slice(i, i + chunkSize);
-              const valuesList = chunk.map((r: any) => {
-                const itemCodeEsc = String(r.ITEM_CODE || "").replace(/'/g, "''");
-                const saleQty = Number(r.SALE_QTY) || 0;
-                const grossVal = Number(r.GROSS_SALE_VALUE) || 0;
-                const discVal = Number(r.DISCOUNT_VALUE) || 0;
-                const cpnVal = Number(r.COUPON_VALUE) || 0;
-                const netVal = Number(r.NET_SALE_VALUE) || 0;
-                const gstVal = Number(r.GST_VALUE) || 0;
-                const cogsVal = Number(r.COGS_VALUE) || 0;
-                const netInclCpn = Number(r.NET_SALE_INCL_COUPON) || 0;
-                const marginVal = Number(r.MARGIN_VALUE_INCL_COUPON) || 0;
-                const marginPct = r.MARGIN_PCT_INCL_COUPON != null ? Number(r.MARGIN_PCT_INCL_COUPON) : "NULL";
-
-                return `(${Number(r.FIN_YEAR)}, ${Number(r.FIN_MONTH_NO)}, ${Number(r.FIN_YEAR_MONTH)}, ${Number(r.STORE_CODE)}, '${itemCodeEsc}', ${saleQty}, ${grossVal}, ${discVal}, ${cpnVal}, ${netVal}, ${gstVal}, ${cogsVal}, ${netInclCpn}, ${marginVal}, ${marginPct}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`;
-              }).join(",\n");
-
-              await tx.$executeRawUnsafe(`
-                INSERT INTO agg_sale_month (
-                  fin_year, fin_month_no, fin_year_month, store_code, item_code,
-                  sale_qty, gross_sale_value, discount_value, coupon_value, net_sale_value,
-                  gst_value, cogs_value, net_sale_incl_coupon, margin_value_incl_coupon, margin_pct_incl_coupon,
-                  created_at, updated_at
-                ) VALUES
-                ${valuesList}
-              `);
-            }
-          },
-          { timeout: 180000, maxWait: 30000 }
+                  for (const batchSql of insertBatches) {
+                    await tx.$executeRawUnsafe(batchSql);
+                  }
+                },
+                { timeout: TX_TIMEOUT_MS, maxWait: TX_MAX_WAIT_MS }
+              ),
+            `[AggSaleMonthSync] Month ${finMonthNo}`
+          )
+        );
+        console.log(
+          `[AggSaleMonthSync] Month ${finMonthNo} saved ${rows.length} rows in ${Date.now() - writeStartT}ms (${insertBatches.length} insert batches)`
         );
       }
 

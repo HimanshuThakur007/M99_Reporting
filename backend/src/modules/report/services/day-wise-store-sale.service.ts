@@ -7,6 +7,9 @@ import {
   detectLogicFinYearSuffix,
   getCurrentMonthYearStr,
 } from "./logic-achievement.service";
+import { createAsyncMutex, withDbRetry } from "../../../utils/syncDbHelpers";
+
+const dayWiseStoreSalesWriteMutex = createAsyncMutex();
 
 /**
  * Normalizes month strings into standard dash ("2026-10") and text ("OCT-2026") formats
@@ -283,36 +286,42 @@ OPTION (RECOMPILE);
     });
   }
 
-  // Save into internal database tables in transaction (60s timeout for 46-day Diwali periods)
-  await prisma.$transaction(async (tx) => {
-    await tx.dayWiseStoreSale.deleteMany({
-      where: {
-        monthYear: { in: [norm.dashFormat, norm.textFormat] },
-      },
-    });
+  // Save into internal database tables in transaction (serialized & retried on deadlocks)
+  await dayWiseStoreSalesWriteMutex.runExclusive(() =>
+    withDbRetry(
+      () =>
+        prisma.$transaction(async (tx) => {
+          await tx.dayWiseStoreSale.deleteMany({
+            where: {
+              monthYear: { in: [norm.dashFormat, norm.textFormat] },
+            },
+          });
 
-    for (const item of storeRowsToSave) {
-      await tx.dayWiseStoreSale.create({
-        data: {
-          monthYear: norm.dashFormat,
-          srNo: item.srNo,
-          storeName: item.storeName,
-          region: item.region,
-          prevYearSale: item.prevYearSale,
-          target: item.target,
-          totalSale: item.totalSale,
-          achievePercent: item.achievePercent,
-          dailySales: {
-            create: item.dailyValues.map((d: any) => ({
-              date: d.date,
-              dayName: d.dayName,
-              saleValue: d.saleValue,
-            })),
-          },
-        },
-      });
-    }
-  }, { timeout: 60000 });
+          for (const item of storeRowsToSave) {
+            await tx.dayWiseStoreSale.create({
+              data: {
+                monthYear: norm.dashFormat,
+                srNo: item.srNo,
+                storeName: item.storeName,
+                region: item.region,
+                prevYearSale: item.prevYearSale,
+                target: item.target,
+                totalSale: item.totalSale,
+                achievePercent: item.achievePercent,
+                dailySales: {
+                  create: item.dailyValues.map((d: any) => ({
+                    date: d.date,
+                    dayName: d.dayName,
+                    saleValue: d.saleValue,
+                  })),
+                },
+              },
+            });
+          }
+        }, { timeout: 120000, maxWait: 30000 }),
+      `[DayWiseStoreSaleSync] ${norm.dashFormat}`
+    )
+  );
 
   // Automatically purge data older than 90 days to maintain strictly 90 days retention
   await cleanupOldDayWiseStoreSales(90);
