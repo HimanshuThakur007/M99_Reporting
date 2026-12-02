@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import {
   Menu,
   SlidersHorizontal,
@@ -29,6 +30,25 @@ export default function Header({
 }: HeaderProps) {
   const navigate = useNavigate();
   const { isDark, setThemeMode } = useTheme();
+  const [profileOpen, setProfileOpen] = useState(false);
+  const profileRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (profileRef.current && !profileRef.current.contains(event.target as Node)) {
+        setProfileOpen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setProfileOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, []);
 
   const toggleDarkMode = () => {
     setThemeMode(isDark ? "light" : "dark");
@@ -134,32 +154,62 @@ export default function Header({
         )}
 
         {/* Profile Avatar with dropdown */}
-        <div className="h-8 w-8 rounded-full bg-primary text-white font-black text-xs flex items-center justify-center border border-white/20 dark:border-slate-700 shadow-sm cursor-pointer relative group">
-          AD
-          <div className="absolute right-0 top-full mt-2 bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 p-2 rounded-xl shadow-xl hidden group-hover:block w-36 text-[10px] font-bold text-slate-700 dark:text-slate-300 z-50">
-            <div className="px-2 py-1 border-b border-slate-100 dark:border-slate-800 mb-1">
-              <span className="block font-black text-slate-900 dark:text-white">
-                Admin User
-              </span>
-              <span className="text-[8px] text-slate-400 uppercase tracking-wider">
-                ERP Operations
-              </span>
+        <div
+          ref={profileRef}
+          onMouseEnter={() => setProfileOpen(true)}
+          onMouseLeave={() => setProfileOpen(false)}
+          className="relative"
+        >
+          <button
+            type="button"
+            onClick={() => setProfileOpen((prev) => !prev)}
+            aria-expanded={profileOpen}
+            aria-haspopup="menu"
+            className="h-8 w-8 rounded-full bg-primary text-white font-black text-xs flex items-center justify-center border border-white/20 dark:border-slate-700 shadow-sm cursor-pointer"
+          >
+            AD
+          </button>
+          {profileOpen && (
+            <div className="absolute right-0 top-full pt-2 z-50">
+              <div
+                role="menu"
+                className="bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 p-2 rounded-xl shadow-xl w-36 text-[10px] font-bold text-slate-700 dark:text-slate-300"
+              >
+                <div className="px-2 py-1 border-b border-slate-100 dark:border-slate-800 mb-1">
+                  <span className="block font-black text-slate-900 dark:text-white">
+                    Admin User
+                  </span>
+                  <span className="text-[8px] text-slate-400 uppercase tracking-wider">
+                    ERP Operations
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setProfileOpen(false);
+                    navigate("/settings");
+                  }}
+                  className="w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-left cursor-pointer transition-colors mb-0.5"
+                >
+                  <Settings size={11} />
+                  <span>Settings</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setProfileOpen(false);
+                    navigate("/");
+                  }}
+                  className="w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/30 text-rose-600 text-left cursor-pointer transition-colors"
+                >
+                  <LogOut size={11} />
+                  <span>Sign Out</span>
+                </button>
+              </div>
             </div>
-            <button
-              onClick={() => navigate("/settings")}
-              className="w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-left cursor-pointer transition-colors mb-0.5"
-            >
-              <Settings size={11} />
-              <span>Settings</span>
-            </button>
-            <button
-              onClick={() => navigate("/")}
-              className="w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/30 text-rose-600 text-left cursor-pointer transition-colors"
-            >
-              <LogOut size={11} />
-              <span>Sign Out</span>
-            </button>
-          </div>
+          )}
         </div>
       </div>
     </header>

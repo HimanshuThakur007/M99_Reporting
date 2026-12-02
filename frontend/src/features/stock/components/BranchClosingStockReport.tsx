@@ -7,11 +7,9 @@ import {
   Loader2,
   Package,
   RefreshCw,
-  Search,
   SlidersHorizontal,
   Store,
   TrendingUp,
-  X,
 } from "lucide-react";
 import type { ColDef } from "ag-grid-community";
 import GridTable from "../../../components/GridTable/GridTable";
@@ -72,12 +70,13 @@ export default function BranchClosingStockReport() {
   } = useBranchClosingStock();
 
   const [showFiltersBar, setShowFiltersBar] = useState(false);
-  const [draftSearch, setDraftSearch] = useState(appliedFilters.search);
   const [draftBarValues, setDraftBarValues] = useState<ReportFilterValues>({
     startDate: "",
     endDate: "",
     itemCode: appliedFilters.itemCode,
     branches: appliedFilters.branches,
+    states: appliedFilters.states,
+    cities: appliedFilters.cities,
     departments: appliedFilters.departments,
     categories: appliedFilters.categories,
     subcategories: appliedFilters.subcategories,
@@ -86,12 +85,13 @@ export default function BranchClosingStockReport() {
   });
 
   useEffect(() => {
-    setDraftSearch(appliedFilters.search);
     setDraftBarValues({
       startDate: "",
       endDate: "",
       itemCode: appliedFilters.itemCode,
       branches: appliedFilters.branches,
+      states: appliedFilters.states,
+      cities: appliedFilters.cities,
       departments: appliedFilters.departments,
       categories: appliedFilters.categories,
       subcategories: appliedFilters.subcategories,
@@ -106,6 +106,8 @@ export default function BranchClosingStockReport() {
       endDate: "",
       itemCode: appliedFilters.itemCode,
       branches: appliedFilters.branches,
+      states: appliedFilters.states,
+      cities: appliedFilters.cities,
       departments: appliedFilters.departments,
       categories: appliedFilters.categories,
       subcategories: appliedFilters.subcategories,
@@ -119,32 +121,34 @@ export default function BranchClosingStockReport() {
     const sameList = (a: any[] = [], b: any[] = []) =>
       a.length === b.length && a.every((item, idx) => item.value === b[idx]?.value);
     return (
-      draftSearch.trim() !== appliedFilters.search.trim() ||
       (draftBarValues.itemCode || "") !== appliedFilters.itemCode ||
       !sameList(draftBarValues.branches, appliedFilters.branches) ||
+      !sameList(draftBarValues.states, appliedFilters.states) ||
+      !sameList(draftBarValues.cities, appliedFilters.cities) ||
       !sameList(draftBarValues.departments, appliedFilters.departments) ||
       !sameList(draftBarValues.categories, appliedFilters.categories) ||
       !sameList(draftBarValues.subcategories, appliedFilters.subcategories) ||
       !sameList(draftBarValues.status, appliedFilters.status) ||
       !sameList(draftBarValues.sourcing, appliedFilters.sourcing)
     );
-  }, [draftBarValues, draftSearch, appliedFilters]);
+  }, [draftBarValues, appliedFilters]);
 
   const handleApplyBar = useCallback(() => {
     applyFilters({
       itemCode: (draftBarValues.itemCode || "").trim(),
       branches: draftBarValues.branches,
+      states: draftBarValues.states || [],
+      cities: draftBarValues.cities || [],
       departments: draftBarValues.departments,
       categories: draftBarValues.categories,
       subcategories: draftBarValues.subcategories || [],
       status: draftBarValues.status || [],
       sourcing: draftBarValues.sourcing || [],
-      search: draftSearch.trim(),
+      search: "",
     });
-  }, [applyFilters, draftBarValues, draftSearch]);
+  }, [applyFilters, draftBarValues]);
 
   const handleResetAll = useCallback(() => {
-    setDraftSearch("");
     resetFilters();
   }, [resetFilters]);
 
@@ -156,6 +160,8 @@ export default function BranchClosingStockReport() {
       }
       if (
         key === "branches" ||
+        key === "states" ||
+        key === "cities" ||
         key === "departments" ||
         key === "categories" ||
         key === "subcategories" ||
@@ -625,59 +631,8 @@ export default function BranchClosingStockReport() {
             </div>
           </div>
 
-          {/* Right Side: Month Selector + Quick Search + Filters + Rows + Refresh + Excel */}
+          {/* Right Side: Filters + Rows + Refresh + Excel */}
           <div className="flex flex-wrap items-center gap-1.5">
-            {availableMonths.length > 0 && (
-              <select
-                value={monthYear}
-                onChange={(e) => setMonthYear(e.target.value)}
-                title="Select Closing Stock Month"
-                className="h-7 px-2 rounded-md text-[11px] font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer focus:outline-none focus:border-primary"
-              >
-                {availableMonths.map((m) => (
-                  <option key={m.monthYear} value={m.monthYear}>
-                    {m.monthYear} ({m.reportDate}
-                    {m.branchCount != null ? ` • ${m.branchCount} br` : ""})
-                  </option>
-                ))}
-              </select>
-            )}
-
-            {/* Quick Inline Search */}
-            <div className="relative flex items-center">
-              <Search size={12} className="absolute left-2 text-slate-400 pointer-events-none" />
-              <input
-                type="text"
-                value={draftSearch}
-                onChange={(e) => setDraftSearch(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    handleApplyBar();
-                  }
-                }}
-                placeholder={
-                  selectedBranch
-                    ? "Search item, category, desc..."
-                    : "Search branch, city, state..."
-                }
-                className="h-7 w-40 sm:w-48 pl-6 pr-6 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-[11px] text-slate-700 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:border-primary focus:bg-white dark:focus:bg-slate-900 transition-all"
-              />
-              {draftSearch && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDraftSearch("");
-                    if (appliedFilters.search) {
-                      applyFilters({ search: "" });
-                    }
-                  }}
-                  className="absolute right-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                >
-                  <X size={11} />
-                </button>
-              )}
-            </div>
-
             {/* Inline Filter Panel Toggle */}
             <button
               type="button"
@@ -762,13 +717,22 @@ export default function BranchClosingStockReport() {
         hasPendingChanges={hasPendingChanges}
         activeFiltersCount={activeFiltersCount}
         showDateRange={false}
+        showMonthSelect={true}
+        monthOptions={availableMonths.map((m) => ({
+          value: m.monthYear,
+          label: `${m.monthYear} (${m.reportDate}${m.branchCount != null ? ` • ${m.branchCount} br` : ""})`,
+        }))}
+        selectedMonth={monthYear}
+        onMonthChange={setMonthYear}
         showBranches={!selectedBranch}
-        showDepartments={true}
-        showCategories={true}
-        showSubcategories={true}
-        showStatus={true}
-        showSourcing={true}
-        showItemCode={true}
+        showStates={!selectedBranch}
+        showCities={!selectedBranch}
+        showDepartments={!!selectedBranch}
+        showCategories={!!selectedBranch}
+        showSubcategories={!!selectedBranch}
+        showStatus={!!selectedBranch}
+        showSourcing={!!selectedBranch}
+        showItemCode={!!selectedBranch}
       />
 
       {/* Main Grid View Container - Maximized Viewport Space */}

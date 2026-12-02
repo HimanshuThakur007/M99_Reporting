@@ -70,18 +70,21 @@ const CompactValueContainer = ({
   );
 };
 
-export default function CompactMultiSelect({
-  options,
-  value,
-  onChange,
-  placeholder = "Select...",
-  isLoading = false,
-  isDisabled = false,
-  className = "",
-}: CompactMultiSelectProps) {
+export interface CompactSingleSelectProps {
+  options: OptionType[];
+  value: OptionType | null;
+  onChange: (value: OptionType | null) => void;
+  placeholder?: string;
+  isLoading?: boolean;
+  isDisabled?: boolean;
+  isClearable?: boolean;
+  className?: string;
+}
+
+function useCompactSelectStyles() {
   const { isDark, activeAccent } = useTheme();
 
-  const styles = useMemo(
+  return useMemo(
     () => ({
       control: (provided: any, state: any) => ({
         ...provided,
@@ -108,6 +111,13 @@ export default function CompactMultiSelect({
         overflow: "hidden",
         display: "flex",
         alignItems: "center",
+      }),
+      singleValue: (provided: any) => ({
+        ...provided,
+        color: isDark ? "#f8fafc" : "#0f172a",
+        fontSize: "11px",
+        fontWeight: 700,
+        margin: 0,
       }),
       input: (provided: any) => ({
         ...provided,
@@ -152,17 +162,63 @@ export default function CompactMultiSelect({
         ...provided,
         fontSize: "11px",
         padding: "6px 8px",
-        backgroundColor: state.isFocused
+        backgroundColor: state.isSelected
           ? isDark
             ? "#1e293b"
-            : "#f1f5f9"
-          : "transparent",
+            : "#e2e8f0"
+          : state.isFocused
+            ? isDark
+              ? "#1e293b"
+              : "#f1f5f9"
+            : "transparent",
         color: isDark ? "#e2e8f0" : "#1e293b",
+        fontWeight: state.isSelected ? 700 : 400,
         cursor: "pointer",
       }),
     }),
     [isDark, activeAccent]
   );
+}
+
+export function CompactSingleSelect({
+  options,
+  value,
+  onChange,
+  placeholder = "Select...",
+  isLoading = false,
+  isDisabled = false,
+  isClearable = false,
+  className = "",
+}: CompactSingleSelectProps) {
+  const styles = useCompactSelectStyles();
+
+  return (
+    <div className={className}>
+      <Select<OptionType, false>
+        options={options}
+        value={value}
+        onChange={(val) => onChange((val as OptionType | null) ?? null)}
+        placeholder={placeholder}
+        styles={styles}
+        isClearable={isClearable}
+        isLoading={isLoading}
+        isDisabled={isDisabled}
+        menuPortalTarget={typeof document !== "undefined" ? document.body : null}
+      />
+    </div>
+  );
+}
+
+export default function CompactMultiSelect({
+  options,
+  value,
+  onChange,
+  placeholder = "Select...",
+  isLoading = false,
+  isDisabled = false,
+  className = "",
+}: CompactMultiSelectProps) {
+  const styles = useCompactSelectStyles();
 
   return (
     <div className={className}>

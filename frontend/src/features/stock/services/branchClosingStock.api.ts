@@ -3,6 +3,8 @@ import { api, API_BASE_URL } from "../../../services/api";
 export interface BranchClosingStockFilterParams {
   monthYear?: string;
   branches?: (string | number)[];
+  states?: string[];
+  cities?: string[];
   departments?: string[];
   categories?: string[];
   subcategories?: string[];
@@ -116,6 +118,8 @@ function buildSearchParams(
   if (filters.monthYear) params.append("monthYear", filters.monthYear);
   if (extra?.branchCode != null) params.append("branchCode", String(extra.branchCode));
   if (filters.branches?.length) filters.branches.forEach((b) => params.append("branches", String(b)));
+  if (filters.states?.length) filters.states.forEach((s) => params.append("states", s));
+  if (filters.cities?.length) filters.cities.forEach((c) => params.append("cities", c));
   if (filters.departments?.length) filters.departments.forEach((d) => params.append("departments", d));
   if (filters.categories?.length) filters.categories.forEach((c) => params.append("categories", c));
   if (filters.subcategories?.length) filters.subcategories.forEach((s) => params.append("subcategories", s));

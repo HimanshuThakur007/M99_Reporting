@@ -3,12 +3,26 @@ import prisma from "../../../database/prisma";
 export const getDropdownOptionsData = async (query?: { category?: string[] }) => {
   const categoriesFilter = query?.category;
 
-  const [branches, categories, subcategories, departments, vendors, months] = await Promise.all([
+  const [branches, states, cities, categories, subcategories, departments, vendors, months] = await Promise.all([
     // Branches (only valid ones)
     prisma.branchMaster.findMany({
       where: { branchCode: { gt: 0 } },
       select: { branchCode: true, branchName: true },
       orderBy: { branchName: "asc" },
+    }),
+    // States
+    prisma.branchMaster.findMany({
+      where: { branchCode: { gt: 0 }, state: { not: null, notIn: [""] } },
+      select: { state: true },
+      distinct: ["state"],
+      orderBy: { state: "asc" },
+    }),
+    // Cities
+    prisma.branchMaster.findMany({
+      where: { branchCode: { gt: 0 }, city: { not: null, notIn: [""] } },
+      select: { city: true },
+      distinct: ["city"],
+      orderBy: { city: "asc" },
     }),
     // Categories
     prisma.item.findMany({
@@ -54,10 +68,23 @@ export const getDropdownOptionsData = async (query?: { category?: string[] }) =>
     `).catch(() => []),
   ]);
 
+  const cleanDistinct = (vals: Array<string | null | undefined>) => {
+    const seen = new Set<string>();
+    for (const v of vals) {
+      const trimmed = (v || "").trim();
+      if (trimmed) seen.add(trimmed);
+    }
+    return Array.from(seen)
+      .sort((a, b) => a.localeCompare(b))
+      .map((val) => ({ value: val, label: val }));
+  };
+
   return {
     success: true,
     data: {
       branches: branches.map((b) => ({ value: b.branchCode, label: `${b.branchCode} - ${b.branchName}` })),
+      states: cleanDistinct(states.map((s) => s.state)),
+      cities: cleanDistinct(cities.map((c) => c.city)),
       categories: categories.map((c) => ({ value: c.category, label: c.category })),
       subcategories: subcategories.map((s) => ({ value: s.subCategory, label: s.subCategory })),
       departments: departments.map((d) => ({ value: d.department, label: d.department })),

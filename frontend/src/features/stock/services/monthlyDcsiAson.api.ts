@@ -3,6 +3,8 @@ import type { MonthlyDcsiAsonRow } from "../data/monthlyDcsiAsonData";
 
 export interface MonthlyDcsiAsonFilterParams {
   branches?: (string | number)[];
+  states?: string[];
+  cities?: string[];
   departments?: string[];
   categories?: string[];
   subcategories?: string[];
@@ -33,6 +35,8 @@ export interface MonthlyDcsiAsonApiResponse {
 function buildSearchParams(filters: MonthlyDcsiAsonFilterParams = {}): URLSearchParams {
   const params = new URLSearchParams();
   if (filters.branches?.length) filters.branches.forEach((b) => params.append("branches", String(b)));
+  if (filters.states?.length) filters.states.forEach((s) => params.append("states", s));
+  if (filters.cities?.length) filters.cities.forEach((c) => params.append("cities", c));
   if (filters.departments?.length) filters.departments.forEach((d) => params.append("departments", d));
   if (filters.categories?.length) filters.categories.forEach((c) => params.append("categories", c));
   if (filters.subcategories?.length) filters.subcategories.forEach((s) => params.append("subcategories", s));

@@ -1,15 +1,12 @@
 import { useMemo, useState, useCallback, useEffect } from "react";
 import {
-  CalendarRange,
   Database,
   FileSpreadsheet,
   Layers,
   Loader2,
   RefreshCw,
-  Search,
   SlidersHorizontal,
   TrendingUp,
-  X,
 } from "lucide-react";
 import type { ColDef } from "ag-grid-community";
 import GridTable from "../../../components/GridTable/GridTable";
@@ -65,11 +62,12 @@ export default function MonthlyDcsiAsonReport() {
 
   const [selectedMonth, setSelectedMonth] = useState<"ALL" | DcsiMonth>("ALL");
   const [showFiltersBar, setShowFiltersBar] = useState(false);
-  const [draftSearch, setDraftSearch] = useState(appliedFilters.search);
   const [draftBarValues, setDraftBarValues] = useState<ReportFilterValues>({
     startDate: "",
     endDate: "",
     branches: appliedFilters.branches,
+    states: appliedFilters.states,
+    cities: appliedFilters.cities,
     departments: appliedFilters.departments,
     categories: appliedFilters.categories,
     subcategories: appliedFilters.subcategories,
@@ -77,11 +75,12 @@ export default function MonthlyDcsiAsonReport() {
   });
 
   useEffect(() => {
-    setDraftSearch(appliedFilters.search);
     setDraftBarValues({
       startDate: "",
       endDate: "",
       branches: appliedFilters.branches,
+      states: appliedFilters.states,
+      cities: appliedFilters.cities,
       departments: appliedFilters.departments,
       categories: appliedFilters.categories,
       subcategories: appliedFilters.subcategories,
@@ -94,6 +93,8 @@ export default function MonthlyDcsiAsonReport() {
       startDate: "",
       endDate: "",
       branches: appliedFilters.branches,
+      states: appliedFilters.states,
+      cities: appliedFilters.cities,
       departments: appliedFilters.departments,
       categories: appliedFilters.categories,
       subcategories: appliedFilters.subcategories,
@@ -106,28 +107,30 @@ export default function MonthlyDcsiAsonReport() {
     const sameList = (a: any[] = [], b: any[] = []) =>
       a.length === b.length && a.every((item, idx) => item.value === b[idx]?.value);
     return (
-      draftSearch.trim() !== appliedFilters.search.trim() ||
       !sameList(draftBarValues.branches, appliedFilters.branches) ||
+      !sameList(draftBarValues.states, appliedFilters.states) ||
+      !sameList(draftBarValues.cities, appliedFilters.cities) ||
       !sameList(draftBarValues.departments, appliedFilters.departments) ||
       !sameList(draftBarValues.categories, appliedFilters.categories) ||
       !sameList(draftBarValues.subcategories, appliedFilters.subcategories) ||
       !sameList(draftBarValues.sourcing, appliedFilters.sourcing)
     );
-  }, [draftSearch, appliedFilters, draftBarValues]);
+  }, [appliedFilters, draftBarValues]);
 
   const handleApplyFilters = useCallback(() => {
     applyFilters({
       branches: draftBarValues.branches,
+      states: draftBarValues.states || [],
+      cities: draftBarValues.cities || [],
       departments: draftBarValues.departments,
       categories: draftBarValues.categories,
       subcategories: draftBarValues.subcategories || [],
       sourcing: draftBarValues.sourcing || [],
-      search: draftSearch.trim(),
+      search: "",
     });
-  }, [applyFilters, draftBarValues, draftSearch]);
+  }, [applyFilters, draftBarValues]);
 
   const handleResetFilters = useCallback(() => {
-    setDraftSearch("");
     resetFilters();
   }, [resetFilters]);
 
@@ -135,6 +138,8 @@ export default function MonthlyDcsiAsonReport() {
     (key: FilterKey, value?: string | number) => {
       if (
         key === "branches" ||
+        key === "states" ||
+        key === "cities" ||
         key === "departments" ||
         key === "categories" ||
         key === "subcategories" ||
@@ -479,51 +484,8 @@ export default function MonthlyDcsiAsonReport() {
             </div>
           </div>
 
-          {/* Right Side: Month Filter + Search + Filters + Rows + Refresh + Excel */}
+          {/* Right Side: Filters + Rows + Refresh + Excel */}
           <div className="flex flex-wrap items-center gap-1.5">
-            <div className="flex items-center gap-1 h-7 px-2 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px]">
-              <CalendarRange size={12} className="text-primary shrink-0" />
-              <select
-                value={selectedMonth}
-                onChange={(e) => setSelectedMonth(e.target.value as "ALL" | DcsiMonth)}
-                className="bg-transparent text-[11px] font-bold text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer"
-                title="Filter Displayed Months"
-              >
-                <option value="ALL">All Months (Apr–Nov)</option>
-                {DCSI_MONTHS.map((m) => (
-                  <option key={m} value={m}>
-                    {m} Only
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="relative flex items-center">
-              <Search size={12} className="absolute left-2 text-slate-400 pointer-events-none" />
-              <input
-                type="text"
-                value={draftSearch}
-                onChange={(e) => setDraftSearch(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") handleApplyFilters();
-                }}
-                placeholder="Search branch, dept, subcat..."
-                className="h-7 w-40 sm:w-48 pl-6 pr-6 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-[11px] text-slate-700 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:border-primary focus:bg-white dark:focus:bg-slate-900 transition-all"
-              />
-              {draftSearch && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDraftSearch("");
-                    if (appliedFilters.search) applyFilters({ search: "" });
-                  }}
-                  className="absolute right-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                >
-                  <X size={11} />
-                </button>
-              )}
-            </div>
-
             <button
               type="button"
               onClick={() => setShowFiltersBar((prev) => !prev)}
@@ -602,7 +564,16 @@ export default function MonthlyDcsiAsonReport() {
         hasPendingChanges={hasPendingChanges}
         activeFiltersCount={activeFiltersCount}
         showDateRange={false}
+        showMonthSelect={true}
+        monthOptions={[
+          { value: "ALL", label: "All Months (Apr–Nov)" },
+          ...DCSI_MONTHS.map((m) => ({ value: m, label: `${m} Only` })),
+        ]}
+        selectedMonth={selectedMonth}
+        onMonthChange={(val) => setSelectedMonth(val as "ALL" | DcsiMonth)}
         showBranches={true}
+        showStates={true}
+        showCities={true}
         showDepartments={true}
         showCategories={true}
         showSubcategories={true}

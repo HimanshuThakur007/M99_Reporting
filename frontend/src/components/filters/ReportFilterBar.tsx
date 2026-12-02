@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import { Check, FilterX, X } from "lucide-react";
-import CompactMultiSelect from "../ui/CompactMultiSelect";
+import CompactMultiSelect, {
+  CompactSingleSelect,
+} from "../ui/CompactMultiSelect";
 import DateRangePicker from "../ui/DateRangePicker";
 import {
   useFilterOptions,
@@ -13,6 +15,8 @@ export interface ReportFilterValues {
   endDate: string;
   itemCode?: string;
   branches: OptionType[];
+  states?: OptionType[];
+  cities?: OptionType[];
   departments: OptionType[];
   categories: OptionType[];
   subcategories?: OptionType[];
@@ -25,6 +29,8 @@ export const EMPTY_REPORT_FILTER_VALUES: ReportFilterValues = {
   endDate: "",
   itemCode: "",
   branches: [],
+  states: [],
+  cities: [],
   departments: [],
   categories: [],
   subcategories: [],
@@ -47,6 +53,8 @@ export type FilterKey =
   | "dateRange"
   | "itemCode"
   | "branches"
+  | "states"
+  | "cities"
   | "departments"
   | "categories"
   | "subcategories"
@@ -65,8 +73,14 @@ export interface ReportFilterBarProps {
   hasPendingChanges?: boolean;
   activeFiltersCount?: number;
   showDateRange?: boolean;
+  showMonthSelect?: boolean;
+  monthOptions?: OptionType[];
+  selectedMonth?: string;
+  onMonthChange?: (monthYear: string) => void;
   showItemCode?: boolean;
   showBranches?: boolean;
+  showStates?: boolean;
+  showCities?: boolean;
   showDepartments?: boolean;
   showCategories?: boolean;
   showSubcategories?: boolean;
@@ -88,8 +102,14 @@ export default function ReportFilterBar({
   hasPendingChanges = false,
   activeFiltersCount = 0,
   showDateRange = true,
+  showMonthSelect = false,
+  monthOptions = [],
+  selectedMonth = "",
+  onMonthChange,
   showItemCode = false,
   showBranches = true,
+  showStates = false,
+  showCities = false,
   showDepartments = true,
   showCategories = true,
   showSubcategories = false,
@@ -131,6 +151,8 @@ export default function ReportFilterBar({
       applied.endDate ||
       Boolean((applied.itemCode || "").trim()) ||
       applied.branches.length > 0 ||
+      (applied.states?.length || 0) > 0 ||
+      (applied.cities?.length || 0) > 0 ||
       applied.departments.length > 0 ||
       applied.categories.length > 0 ||
       (applied.subcategories?.length || 0) > 0 ||
@@ -190,6 +212,42 @@ export default function ReportFilterBar({
                   type="button"
                   onClick={() => onRemoveApplied("branches", b.value)}
                   className="hover:text-blue-950 dark:hover:text-white cursor-pointer"
+                >
+                  <X size={10} strokeWidth={2.5} />
+                </button>
+              )}
+            </span>
+          ))}
+
+          {(applied.states || []).map((s) => (
+            <span
+              key={`st-${s.value}`}
+              className="inline-flex items-center gap-1 bg-cyan-500/10 dark:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 border border-cyan-500/25 px-2 py-0.5 rounded-md text-[10px] font-bold"
+            >
+              <span>State: {s.label}</span>
+              {onRemoveApplied && (
+                <button
+                  type="button"
+                  onClick={() => onRemoveApplied("states", s.value)}
+                  className="hover:text-cyan-950 dark:hover:text-white cursor-pointer"
+                >
+                  <X size={10} strokeWidth={2.5} />
+                </button>
+              )}
+            </span>
+          ))}
+
+          {(applied.cities || []).map((c) => (
+            <span
+              key={`ct-${c.value}`}
+              className="inline-flex items-center gap-1 bg-teal-500/10 dark:bg-teal-500/20 text-teal-700 dark:text-teal-300 border border-teal-500/25 px-2 py-0.5 rounded-md text-[10px] font-bold"
+            >
+              <span>City: {c.label}</span>
+              {onRemoveApplied && (
+                <button
+                  type="button"
+                  onClick={() => onRemoveApplied("cities", c.value)}
+                  className="hover:text-teal-950 dark:hover:text-white cursor-pointer"
                 >
                   <X size={10} strokeWidth={2.5} />
                 </button>
@@ -307,6 +365,24 @@ export default function ReportFilterBar({
       {show && (
         <div className="bg-slate-50/95 dark:bg-[#0b1120] border-b border-slate-200 dark:border-slate-800 px-3 py-2 shrink-0 animate-fadeIn">
           <div className="flex flex-wrap items-end gap-2">
+            {showMonthSelect && monthOptions.length > 0 && (
+              <div className="flex-1 min-w-[155px] space-y-0.5">
+                <label className="block text-[9px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Month
+                </label>
+                <CompactSingleSelect
+                  options={monthOptions}
+                  value={
+                    monthOptions.find((m) => m.value === selectedMonth) ?? null
+                  }
+                  onChange={(opt) => {
+                    if (opt) onMonthChange?.(String(opt.value));
+                  }}
+                  placeholder="Select Month..."
+                />
+              </div>
+            )}
+
             {showDateRange && (
               <div className="flex-1 min-w-[155px] space-y-0.5">
                 <label className="block text-[9px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -366,6 +442,36 @@ export default function ReportFilterBar({
                   value={values.branches}
                   onChange={(branches) => onChange({ ...values, branches })}
                   placeholder="All Branches..."
+                  isLoading={isLoadingOptions}
+                />
+              </div>
+            )}
+
+            {showStates && (
+              <div className="flex-1 min-w-[155px] space-y-0.5">
+                <label className="block text-[9px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  State
+                </label>
+                <CompactMultiSelect
+                  options={options.states || []}
+                  value={values.states || []}
+                  onChange={(states) => onChange({ ...values, states })}
+                  placeholder="All States..."
+                  isLoading={isLoadingOptions}
+                />
+              </div>
+            )}
+
+            {showCities && (
+              <div className="flex-1 min-w-[155px] space-y-0.5">
+                <label className="block text-[9px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  City
+                </label>
+                <CompactMultiSelect
+                  options={options.cities || []}
+                  value={values.cities || []}
+                  onChange={(cities) => onChange({ ...values, cities })}
+                  placeholder="All Cities..."
                   isLoading={isLoadingOptions}
                 />
               </div>

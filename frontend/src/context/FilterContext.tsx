@@ -8,6 +8,8 @@ export interface OptionType {
 
 export interface DropdownOptions {
   branches: OptionType[];
+  states?: OptionType[];
+  cities?: OptionType[];
   categories: OptionType[];
   subcategories: OptionType[];
   departments: OptionType[];

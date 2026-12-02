@@ -9,6 +9,8 @@ export interface SubcategoryWithCategories extends OptionType {
 
 const EMPTY_OPTIONS: DropdownOptions = {
   branches: [],
+  states: [],
+  cities: [],
   categories: [],
   subcategories: [],
   departments: [],
@@ -23,7 +25,7 @@ const EMPTY_OPTIONS: DropdownOptions = {
  */
 export function useFilterOptions() {
   const query = useQuery<DropdownOptions>({
-    queryKey: ["report-dropdown-options"],
+    queryKey: ["report-dropdown-options", "v2"],
     queryFn: async () => {
       const json = await api.get("/reports/dropdown-options");
       if (json?.success && json?.data) {

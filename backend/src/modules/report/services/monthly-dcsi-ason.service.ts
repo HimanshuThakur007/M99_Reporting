@@ -7,6 +7,8 @@ export type DcsiMonth = (typeof DCSI_MONTHS)[number];
 
 export interface MonthlyDcsiAsonFilters {
   branches?: string | string[];
+  states?: string | string[];
+  cities?: string | string[];
   departments?: string | string[];
   categories?: string | string[];
   subcategories?: string | string[];
@@ -426,6 +428,16 @@ function buildSummaryWhere(filters: MonthlyDcsiAsonFilters): string {
     .filter((n) => !Number.isNaN(n));
   if (branches.length > 0) {
     conditions.push(`branch_code IN (${branches.join(",")})`);
+  }
+
+  const states = toArray(filters.states);
+  if (states.length > 0) {
+    conditions.push(`state IN (${states.map((s) => `'${escapeSql(s)}'`).join(",")})`);
+  }
+
+  const cities = toArray(filters.cities);
+  if (cities.length > 0) {
+    conditions.push(`city IN (${cities.map((c) => `'${escapeSql(c)}'`).join(",")})`);
   }
 
   const departments = toArray(filters.departments);

@@ -8,11 +8,9 @@ import {
   Loader2,
   Package,
   RefreshCw,
-  Search,
   SlidersHorizontal,
   Tag,
   TrendingUp,
-  X,
 } from "lucide-react";
 import type { ColDef } from "ag-grid-community";
 import GridTable from "../../../components/GridTable/GridTable";
@@ -104,12 +102,13 @@ export default function ClosingStockDimensionReport({ dimension }: Props) {
   } = useClosingStockDimension(dimension);
 
   const [showFiltersBar, setShowFiltersBar] = useState(false);
-  const [draftSearch, setDraftSearch] = useState(appliedFilters.search);
   const [draftBarValues, setDraftBarValues] = useState<ReportFilterValues>({
     startDate: "",
     endDate: "",
     itemCode: appliedFilters.itemCode,
     branches: appliedFilters.branches,
+    states: appliedFilters.states,
+    cities: appliedFilters.cities,
     departments: appliedFilters.departments,
     categories: appliedFilters.categories,
     subcategories: appliedFilters.subcategories,
@@ -118,12 +117,13 @@ export default function ClosingStockDimensionReport({ dimension }: Props) {
   });
 
   useEffect(() => {
-    setDraftSearch(appliedFilters.search);
     setDraftBarValues({
       startDate: "",
       endDate: "",
       itemCode: appliedFilters.itemCode,
       branches: appliedFilters.branches,
+      states: appliedFilters.states,
+      cities: appliedFilters.cities,
       departments: appliedFilters.departments,
       categories: appliedFilters.categories,
       subcategories: appliedFilters.subcategories,
@@ -138,6 +138,8 @@ export default function ClosingStockDimensionReport({ dimension }: Props) {
       endDate: "",
       itemCode: appliedFilters.itemCode,
       branches: appliedFilters.branches,
+      states: appliedFilters.states,
+      cities: appliedFilters.cities,
       departments: appliedFilters.departments,
       categories: appliedFilters.categories,
       subcategories: appliedFilters.subcategories,
@@ -151,32 +153,34 @@ export default function ClosingStockDimensionReport({ dimension }: Props) {
     const sameList = (a: any[] = [], b: any[] = []) =>
       a.length === b.length && a.every((item, idx) => item.value === b[idx]?.value);
     return (
-      draftSearch.trim() !== appliedFilters.search.trim() ||
       (draftBarValues.itemCode || "") !== appliedFilters.itemCode ||
       !sameList(draftBarValues.branches, appliedFilters.branches) ||
+      !sameList(draftBarValues.states, appliedFilters.states) ||
+      !sameList(draftBarValues.cities, appliedFilters.cities) ||
       !sameList(draftBarValues.departments, appliedFilters.departments) ||
       !sameList(draftBarValues.categories, appliedFilters.categories) ||
       !sameList(draftBarValues.subcategories, appliedFilters.subcategories) ||
       !sameList(draftBarValues.status, appliedFilters.status) ||
       !sameList(draftBarValues.sourcing, appliedFilters.sourcing)
     );
-  }, [draftBarValues, draftSearch, appliedFilters]);
+  }, [draftBarValues, appliedFilters]);
 
   const handleApplyBar = useCallback(() => {
     applyFilters({
       itemCode: (draftBarValues.itemCode || "").trim(),
       branches: draftBarValues.branches,
+      states: draftBarValues.states || [],
+      cities: draftBarValues.cities || [],
       departments: draftBarValues.departments,
       categories: draftBarValues.categories,
       subcategories: draftBarValues.subcategories || [],
       status: draftBarValues.status || [],
       sourcing: draftBarValues.sourcing || [],
-      search: draftSearch.trim(),
+      search: "",
     });
-  }, [applyFilters, draftBarValues, draftSearch]);
+  }, [applyFilters, draftBarValues]);
 
   const handleResetAll = useCallback(() => {
-    setDraftSearch("");
     resetFilters();
   }, [resetFilters]);
 
@@ -188,6 +192,8 @@ export default function ClosingStockDimensionReport({ dimension }: Props) {
       }
       if (
         key === "branches" ||
+        key === "states" ||
+        key === "cities" ||
         key === "departments" ||
         key === "categories" ||
         key === "subcategories" ||
@@ -664,54 +670,6 @@ export default function ClosingStockDimensionReport({ dimension }: Props) {
 
           {/* Right Side */}
           <div className="flex flex-wrap items-center gap-1.5">
-            {availableMonths.length > 0 && (
-              <select
-                value={monthYear}
-                onChange={(e) => setMonthYear(e.target.value)}
-                title="Select Closing Stock Month"
-                className="h-7 px-2 rounded-md text-[11px] font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer focus:outline-none focus:border-primary"
-              >
-                {availableMonths.map((m) => (
-                  <option key={m.monthYear} value={m.monthYear}>
-                    {m.monthYear} ({m.reportDate}
-                    {m.branchCount != null ? ` • ${m.branchCount} br` : ""})
-                  </option>
-                ))}
-              </select>
-            )}
-
-            <div className="relative flex items-center">
-              <Search size={12} className="absolute left-2 text-slate-400 pointer-events-none" />
-              <input
-                type="text"
-                value={draftSearch}
-                onChange={(e) => setDraftSearch(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    handleApplyBar();
-                  }
-                }}
-                placeholder={
-                  selectedGroup ? "Search item, category, desc..." : meta.searchPlaceholder
-                }
-                className="h-7 w-40 sm:w-48 pl-6 pr-6 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-[11px] text-slate-700 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:border-primary focus:bg-white dark:focus:bg-slate-900 transition-all"
-              />
-              {draftSearch && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDraftSearch("");
-                    if (appliedFilters.search) {
-                      applyFilters({ search: "" });
-                    }
-                  }}
-                  className="absolute right-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                >
-                  <X size={11} />
-                </button>
-              )}
-            </div>
-
             <button
               type="button"
               onClick={() => setShowFiltersBar((prev) => !prev)}
@@ -792,13 +750,34 @@ export default function ClosingStockDimensionReport({ dimension }: Props) {
         hasPendingChanges={hasPendingChanges}
         activeFiltersCount={activeFiltersCount}
         showDateRange={false}
+        showMonthSelect={true}
+        monthOptions={availableMonths.map((m) => ({
+          value: m.monthYear,
+          label: `${m.monthYear} (${m.reportDate}${m.branchCount != null ? ` • ${m.branchCount} br` : ""})`,
+        }))}
+        selectedMonth={monthYear}
+        onMonthChange={setMonthYear}
         showBranches={true}
-        showDepartments={true}
-        showCategories={true}
-        showSubcategories={true}
-        showStatus={true}
-        showSourcing={true}
-        showItemCode={true}
+        showStates={true}
+        showCities={true}
+        showDepartments={
+          !selectedGroup
+            ? dimension === "department" || dimension === "subcategory"
+            : dimension === "scheme"
+        }
+        showCategories={
+          !selectedGroup
+            ? dimension === "subcategory"
+            : dimension === "department" || dimension === "scheme"
+        }
+        showSubcategories={
+          !selectedGroup
+            ? dimension === "subcategory"
+            : dimension === "department" || dimension === "scheme"
+        }
+        showStatus={!!selectedGroup}
+        showSourcing={!!selectedGroup}
+        showItemCode={!!selectedGroup}
       />
 
       {/* Main Grid View Container */}

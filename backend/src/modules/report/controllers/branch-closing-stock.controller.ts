@@ -13,6 +13,8 @@ function extractFilters(query: any) {
   return {
     monthYear: query.monthYear as string | undefined,
     branches: query.branches as string | string[] | undefined,
+    states: query.states as string | string[] | undefined,
+    cities: query.cities as string | string[] | undefined,
     departments: query.departments as string | string[] | undefined,
     categories: query.categories as string | string[] | undefined,
     subcategories: query.subcategories as string | string[] | undefined,

@@ -10,6 +10,8 @@ import type { MonthlyDcsiAsonRow } from "../data/monthlyDcsiAsonData";
 
 export interface MonthlyDcsiAppliedFilters {
   branches: OptionType[];
+  states: OptionType[];
+  cities: OptionType[];
   departments: OptionType[];
   categories: OptionType[];
   subcategories: OptionType[];
@@ -19,6 +21,8 @@ export interface MonthlyDcsiAppliedFilters {
 
 const EMPTY_FILTERS: MonthlyDcsiAppliedFilters = {
   branches: [],
+  states: [],
+  cities: [],
   departments: [],
   categories: [],
   subcategories: [],
@@ -39,6 +43,12 @@ export const useMonthlyDcsiAson = () => {
     const params: MonthlyDcsiAsonFilterParams = { page, limit };
     if (appliedFilters.branches.length > 0) {
       params.branches = appliedFilters.branches.map((b) => b.value);
+    }
+    if (appliedFilters.states.length > 0) {
+      params.states = appliedFilters.states.map((s) => String(s.value));
+    }
+    if (appliedFilters.cities.length > 0) {
+      params.cities = appliedFilters.cities.map((c) => String(c.value));
     }
     if (appliedFilters.departments.length > 0) {
       params.departments = appliedFilters.departments.map((d) => String(d.value));
@@ -137,6 +147,8 @@ export const useMonthlyDcsiAson = () => {
   const activeFiltersCount = useMemo(() => {
     let count = 0;
     if (appliedFilters.branches.length > 0) count++;
+    if (appliedFilters.states.length > 0) count++;
+    if (appliedFilters.cities.length > 0) count++;
     if (appliedFilters.departments.length > 0) count++;
     if (appliedFilters.categories.length > 0) count++;
     if (appliedFilters.subcategories.length > 0) count++;

@@ -6,6 +6,8 @@ export interface BranchClosingStockFilters {
   monthYear?: string;
   branchCode?: number;
   branches?: string | string[];
+  states?: string | string[];
+  cities?: string | string[];
   departments?: string | string[];
   categories?: string | string[];
   subcategories?: string | string[];
@@ -42,6 +44,16 @@ function buildWhereClause(
       .filter((n) => !Number.isNaN(n));
     if (branches.length > 0) {
       conditions.push(`mcs.branch_code IN (${branches.join(",")})`);
+    }
+
+    const states = toArray(filters.states);
+    if (states.length > 0) {
+      conditions.push(`bm.state IN (${states.map((s) => `'${escapeSql(s)}'`).join(",")})`);
+    }
+
+    const cities = toArray(filters.cities);
+    if (cities.length > 0) {
+      conditions.push(`bm.city IN (${cities.map((c) => `'${escapeSql(c)}'`).join(",")})`);
     }
   }
 
