@@ -1,4 +1,4 @@
-import { logicDb, poolManager } from "../../../database/external";
+import { logicDb } from "../../../database/external";
 import prisma from "../../../database/prisma";
 import { ensureAllTablesExist } from "../../../database/init";
 import { detectLogicFinYearSuffix } from "../../report/services/logic-achievement.service";
@@ -18,44 +18,6 @@ import {
 
 const closingStockWriteMutex = createAsyncMutex();
 const monthlyClosingStockWriteMutex = createAsyncMutex();
-
-function isLogicConnectionError(err: any): boolean {
-  const code = String(err?.code || "").toUpperCase();
-  const msg = String(err?.message || "").toLowerCase();
-  return (
-    ["ESOCKET", "ECONNRESET", "ETIMEDOUT", "ECONNREFUSED", "EPIPE", "ENOTFOUND", "EHOSTUNREACH"].includes(code) ||
-    err?.name === "ConnectionError" ||
-    msg.includes("connection") ||
-    msg.includes("socket") ||
-    msg.includes("timeout") ||
-    msg.includes("closed")
-  );
-}
-
-async function queryLogicClosingStockWithRetry(
-  query: string,
-  logPrefix: string,
-  maxAttempts = 3
-): Promise<RawClosingStockRow[]> {
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      const res = await logicDb.query<RawClosingStockRow>(query, {}, { timeoutMs: 300000 });
-      return res.rows || [];
-    } catch (queryErr: any) {
-      if (attempt < maxAttempts && isLogicConnectionError(queryErr)) {
-        const backoffMs = attempt * 3000;
-        console.warn(
-          `${logPrefix} 🔁 attempt ${attempt}/${maxAttempts} failed (${queryErr?.message || queryErr}). Resetting pool & retrying in ${backoffMs / 1000}s...`
-        );
-        await poolManager.closePool(logicDb.databaseName).catch(() => {});
-        await new Promise((r) => setTimeout(r, backoffMs));
-        continue;
-      }
-      throw queryErr;
-    }
-  }
-  return [];
-}
 
 /**
  * Serializes internal SQL Server writes across concurrent branch workers and
@@ -528,10 +490,8 @@ export async function syncClosingStockToReportingDb(
     );
 
     try {
-      const rows = await queryLogicClosingStockWithRetry(
-        query,
-        `[ClosingStockSync] Branch ${b.code}`
-      );
+      const res = await logicDb.query<RawClosingStockRow>(query, {}, { timeoutMs: 300000 });
+      const rows = res.rows || [];
       const queryMs = Date.now() - t0;
 
       if (rows.length > 0) {
@@ -989,10 +949,8 @@ export async function syncMonthlyClosingStockToReportingDb(
       );
 
       try {
-        const rows = await queryLogicClosingStockWithRetry(
-          query,
-          `[MonthlyClosingStockSync] (${target.monthYear}) branch ${b.code}`
-        );
+        const res = await logicDb.query<RawClosingStockRow>(query, {}, { timeoutMs: 300000 });
+        const rows = res.rows || [];
         consecutiveFailures = 0;
 
         if (rows.length > 0) {

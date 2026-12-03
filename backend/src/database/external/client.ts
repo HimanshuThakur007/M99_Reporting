@@ -59,10 +59,62 @@ export function bindParameters(request: sql.Request, params?: SqlParams): void {
   }
 }
 
+export function isTransientExternalConnectionError(err: any): boolean {
+  if (!err) return false;
+  const code = String(err?.code || err?.originalError?.code || "").toUpperCase();
+  const msg = String(err?.message || err?.originalError?.message || "").toLowerCase();
+
+  return (
+    [
+      "ESOCKET",
+      "ECONNRESET",
+      "ETIMEDOUT",
+      "ECONNREFUSED",
+      "EPIPE",
+      "ECONNABORTED",
+      "ENOTFOUND",
+      "EHOSTUNREACH",
+    ].includes(code) ||
+    err?.name === "ConnectionError" ||
+    msg.includes("econnreset") ||
+    msg.includes("socket hang up") ||
+    msg.includes("connection is closed") ||
+    msg.includes("connection lost") ||
+    msg.includes("failed to connect") ||
+    msg.includes("aborted")
+  );
+}
+
 /**
  * Core query executor for external MSSQL queries.
  */
 export class ExternalMssqlExecutor {
+  private static async runWithConnectionRetry<T>(
+    targetDb: ExternalDbTarget,
+    run: (pool: sql.ConnectionPool) => Promise<T>,
+    maxAttempts = 3
+  ): Promise<T> {
+    let lastErr: any;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const pool = await poolManager.getPool(targetDb);
+        return await run(pool);
+      } catch (err: any) {
+        lastErr = err;
+        if (attempt >= maxAttempts || !isTransientExternalConnectionError(err)) {
+          throw err;
+        }
+        const backoffMs = attempt * 2000;
+        console.warn(
+          `[External MSSQL] Transient connection error on "${targetDb}" (attempt ${attempt}/${maxAttempts}): ${err?.message || err}. Resetting pool & retrying in ${backoffMs / 1000}s...`
+        );
+        await poolManager.closePool(targetDb).catch(() => {});
+        await new Promise((resolve) => setTimeout(resolve, backoffMs));
+      }
+    }
+    throw lastErr;
+  }
+
   /**
    * Execute a parameterized SQL query and return results.
    */
@@ -73,16 +125,14 @@ export class ExternalMssqlExecutor {
     options?: QueryOptions
   ): Promise<QueryResult<T>> {
     const startTime = Date.now();
-    const pool = await poolManager.getPool(targetDb);
-    const request = pool.request();
-
-    if (options?.timeoutMs) {
-      (request as any).timeout = options.timeoutMs;
-    }
-
-    bindParameters(request, params);
-
-    const result = await request.query<T>(queryText);
+    const result = await this.runWithConnectionRetry(targetDb, async (pool) => {
+      const request = pool.request();
+      if (options?.timeoutMs) {
+        (request as any).timeout = options.timeoutMs;
+      }
+      bindParameters(request, params);
+      return request.query<T>(queryText);
+    });
     const executionTimeMs = Date.now() - startTime;
 
     return {
@@ -116,16 +166,14 @@ export class ExternalMssqlExecutor {
     options?: QueryOptions
   ): Promise<QueryResult<T>> {
     const startTime = Date.now();
-    const pool = await poolManager.getPool(targetDb);
-    const request = pool.request();
-
-    if (options?.timeoutMs) {
-      (request as any).timeout = options.timeoutMs;
-    }
-
-    bindParameters(request, params);
-
-    const result = await request.execute<T>(procedureName);
+    const result = await this.runWithConnectionRetry(targetDb, async (pool) => {
+      const request = pool.request();
+      if (options?.timeoutMs) {
+        (request as any).timeout = options.timeoutMs;
+      }
+      bindParameters(request, params);
+      return request.execute<T>(procedureName);
+    });
     const executionTimeMs = Date.now() - startTime;
 
     return {

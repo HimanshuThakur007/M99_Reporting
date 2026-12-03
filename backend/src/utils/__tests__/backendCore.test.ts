@@ -17,6 +17,7 @@ import {
   toFiniteNumber,
   escapeSqlLiteral,
 } from "../syncDbHelpers";
+import { isTransientExternalConnectionError } from "../../database/external/client";
 
 test("sqlHelpers sanitize and build safe IN clauses", () => {
   assert.equal(escapeSql("O'Reilly"), "O''Reilly");
@@ -128,4 +129,19 @@ test("buildSqlInsertBatches respects 1000-row cap and groups statements per roun
   assert.ok(batches[0].includes("'O''0'"));
   assert.equal(toFiniteNumber(Infinity, 0), 0);
   assert.equal(toFiniteNumber("42.5"), 42.5);
+});
+
+test("isTransientExternalConnectionError detects ECONNRESET and ignores SQL syntax errors", () => {
+  assert.equal(
+    isTransientExternalConnectionError({ code: "ECONNRESET", message: "read ECONNRESET" }),
+    true
+  );
+  assert.equal(
+    isTransientExternalConnectionError({ name: "ConnectionError", message: "Connection is closed." }),
+    true
+  );
+  assert.equal(
+    isTransientExternalConnectionError({ code: "EREQUEST", message: "Invalid object name 'SL_Head'" }),
+    false
+  );
 });
