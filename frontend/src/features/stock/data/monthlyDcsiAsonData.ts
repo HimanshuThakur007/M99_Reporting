@@ -1,5 +1,24 @@
-export const DCSI_MONTHS = ["Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov"] as const;
+export const DCSI_MONTHS = [
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+  "Jan",
+  "Feb",
+  "Mar",
+] as const;
 export type DcsiMonth = (typeof DCSI_MONTHS)[number];
+
+export function getActiveDcsiMonths(now: Date = new Date()): DcsiMonth[] {
+  const calMonth = now.getMonth();
+  const activeCount = calMonth >= 3 ? calMonth - 3 + 1 : calMonth + 10;
+  return DCSI_MONTHS.slice(0, activeCount) as DcsiMonth[];
+}
 
 export interface DcsiMonthMetrics {
   osq: number | null;
@@ -35,6 +54,10 @@ export interface MonthlyDcsiAsonRow {
   Sep: DcsiMonthMetrics;
   Oct: DcsiMonthMetrics;
   Nov: DcsiMonthMetrics;
+  Dec?: DcsiMonthMetrics;
+  Jan?: DcsiMonthMetrics;
+  Feb?: DcsiMonthMetrics;
+  Mar?: DcsiMonthMetrics;
 }
 
 export const MONTHLY_DCSI_GRAND_TOTAL: MonthlyDcsiAsonRow = {

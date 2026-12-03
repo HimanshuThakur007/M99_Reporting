@@ -46,6 +46,7 @@ export function isRetryableDbError(err: any): boolean {
   const msg = String(err?.message || err?.cause?.message || "").toLowerCase();
 
   if (number === 1205 || number === 1222) return true;
+  if (code === "P2028") return true;
   if (
     ["ESOCKET", "ECONNRESET", "ETIMEDOUT", "EPIPE", "ECONNABORTED"].includes(code)
   ) {
@@ -58,7 +59,11 @@ export function isRetryableDbError(err: any): boolean {
     msg.includes("rerun the transaction") ||
     msg.includes("lock request time out") ||
     msg.includes("connection is closed") ||
-    msg.includes("connection lost")
+    msg.includes("connection lost") ||
+    msg.includes("transaction api error") ||
+    msg.includes("commit cannot be executed") ||
+    msg.includes("transaction already closed") ||
+    msg.includes("unable to start a transaction")
   );
 }
 

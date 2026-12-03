@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { PrismaClient } from "@prisma/client";
 import { PrismaMssql } from "@prisma/adapter-mssql";
-import type sql from "mssql";
+import sql from "mssql";
 import { env } from "../config/env";
 
 function buildMssqlConfig(): sql.config {
@@ -59,6 +59,38 @@ function buildMssqlConfig(): sql.config {
   }
 
   return config;
+}
+
+/**
+ * Connects to SQL Server `master` and creates the target reporting database if it doesn't exist yet.
+ */
+export async function ensureDatabaseExists(): Promise<void> {
+  const baseConfig = buildMssqlConfig();
+  const targetDb = (baseConfig.database || "reporting_db").trim();
+  if (!targetDb || targetDb.toLowerCase() === "master") return;
+
+  const masterConfig: sql.config = {
+    ...baseConfig,
+    database: "master",
+    pool: { min: 0, max: 2, idleTimeoutMillis: 5000 },
+  };
+
+  const escapedLiteral = targetDb.replace(/'/g, "''");
+  const escapedIdent = targetDb.replace(/\]/g, "]]");
+
+  const pool = new sql.ConnectionPool(masterConfig);
+  try {
+    await pool.connect();
+    await pool.request().query(`
+      IF DB_ID(N'${escapedLiteral}') IS NULL
+      BEGIN
+        CREATE DATABASE [${escapedIdent}];
+      END
+    `);
+    console.log(`✅ Verified SQL Server database "${targetDb}" exists.`);
+  } finally {
+    await pool.close().catch(() => {});
+  }
 }
 
 const adapter = new PrismaMssql(buildMssqlConfig());

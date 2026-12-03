@@ -14,7 +14,7 @@ import ReportFilterBar, {
   type FilterKey,
   type ReportFilterValues,
 } from "../../../components/filters/ReportFilterBar";
-import { DCSI_MONTHS, type DcsiMonth } from "../data/monthlyDcsiAsonData";
+import { getActiveDcsiMonths, type DcsiMonth } from "../data/monthlyDcsiAsonData";
 import { useMonthlyDcsiAson } from "../hooks/useMonthlyDcsiAson";
 
 const formatInt = (val: any) => {
@@ -154,9 +154,14 @@ export default function MonthlyDcsiAsonReport() {
     [appliedFilters, applyFilters]
   );
 
+  const activeMonths: readonly DcsiMonth[] = useMemo(
+    () => summaryMetrics?.months ?? getActiveDcsiMonths(),
+    [summaryMetrics?.months]
+  );
+
   const visibleMonths: readonly DcsiMonth[] = useMemo(
-    () => (selectedMonth === "ALL" ? DCSI_MONTHS : [selectedMonth]),
-    [selectedMonth]
+    () => (selectedMonth === "ALL" ? activeMonths : [selectedMonth]),
+    [selectedMonth, activeMonths]
   );
 
   const columnDefs: ColDef[] = useMemo(() => {
@@ -567,7 +572,7 @@ export default function MonthlyDcsiAsonReport() {
         showMonthSelect={true}
         monthOptions={[
           { value: "ALL", label: "All Months (Apr–Nov)" },
-          ...DCSI_MONTHS.map((m) => ({ value: m, label: `${m} Only` })),
+          ...activeMonths.map((m) => ({ value: m, label: `${m} Only` })),
         ]}
         selectedMonth={selectedMonth}
         onMonthChange={(val) => setSelectedMonth(val as "ALL" | DcsiMonth)}

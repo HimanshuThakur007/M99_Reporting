@@ -474,8 +474,19 @@ export async function syncClosingStockToReportingDb(
   const uniqueItemsSet = new Set<number>();
   const uniqueBranchesSet = new Set<number>();
 
+  const MAX_RETRY_DELAY_MS = 30_000;
+  const MAX_BRANCH_RETRY_MS = 15 * 60 * 1000; // 15 min cap so a hard outage doesn't hold the lock forever
+  const NON_RETRYABLE_SQL_NUMBERS = new Set([102, 156, 207, 208, 245, 515, 547, 2627, 8114, 8152]);
+  let activeRetryCount = 0;
+  let abortRemainingBranches = false;
+
+  const waitIfAnyBranchRetrying = async () => {
+    while (activeRetryCount > 0 && !abortRemainingBranches) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  };
+
   const processBranch = async (b: { code: number; name: string }, index: number) => {
-    const t0 = Date.now();
     const query = buildClosingStockQuery(
       {
         reportEndDate: effectiveReportDate,
@@ -489,101 +500,140 @@ export async function syncClosingStockToReportingDb(
       fySuffix
     );
 
+    const branchStartMs = Date.now();
+    let attempt = 0;
+    let isInRetry = false;
+
     try {
-      const res = await logicDb.query<RawClosingStockRow>(query, {}, { timeoutMs: 300000 });
-      const rows = res.rows || [];
-      const queryMs = Date.now() - t0;
+      while (!abortRemainingBranches) {
+        attempt++;
+        const t0 = Date.now();
+        try {
+          const res = await logicDb.query<RawClosingStockRow>(query, {}, { timeoutMs: 300000 });
+          const rows = res.rows || [];
+          const queryMs = Date.now() - t0;
 
-      if (rows.length > 0) {
-        branchesWithStockCount++;
-        totalRowsExtracted += rows.length;
-        uniqueBranchesSet.add(b.code);
-
-        // Print data type analysis on the very first batch with data
-        if (!firstBatchLogged) {
-          dataTypes = inspectAndLogDataTypes(rows);
-          firstBatchLogged = true;
-        }
-
-        for (const r of rows) {
-          totalQty += toFiniteNumber(r.CS_Qty);
-          totalValBcp += toFiniteNumber(r.CS_Val_BCP);
-          totalValSp += toFiniteNumber(r.CS_Val_SP);
-          uniqueItemsSet.add(toFiniteNumber(r.Item_Det_Code));
-        }
-
-        // Atomic per-branch transaction: serialized via mutex & retried on deadlocks
-        let deleteWhere = `report_date = '${effectiveReportDate}' AND branch_code = ${b.code}`;
-        if (options.items && options.items.length > 0) {
-          deleteWhere += ` AND item_det_code IN (${options.items.join(",")})`;
-        }
-
-        const insertBatches = buildSqlInsertBatches({
-          table: "closing_stock",
-          columns: [
-            "report_date",
-            "branch_code",
-            "item_det_code",
-            "user_code",
-            "godown_code",
-            "godown_name",
-            "item_sp",
-            "item_bcp",
-            "cs_qty",
-            "cs_val_bcp",
-            "cs_val_sp",
-            "created_at",
-            "updated_at",
-          ],
-          rows,
-          formatRow: (r) => {
-            let dateStr = effectiveReportDate;
-            if (r.Report_End_Date instanceof Date) {
-              dateStr = formatDate(r.Report_End_Date);
-            } else if (typeof r.Report_End_Date === "string") {
-              dateStr = r.Report_End_Date.split("T")[0];
+          if (rows.length > 0) {
+            // Atomic per-branch transaction: serialized via mutex & retried on deadlocks/transaction errors
+            let deleteWhere = `report_date = '${effectiveReportDate}' AND branch_code = ${b.code}`;
+            if (options.items && options.items.length > 0) {
+              deleteWhere += ` AND item_det_code IN (${options.items.join(",")})`;
             }
 
-            const branchCode = toFiniteNumber(r.Branch_Code, b.code);
-            const itemDetCode = toFiniteNumber(r.Item_Det_Code);
-            const userCodeEsc = escapeSqlLiteral(r.User_Code);
-            const godownCode = toFiniteNumber(r.Godown_Code);
-            const godownNameEsc = escapeSqlLiteral(r.Godown_Name);
-            const itemSpNum = r.Item_SP != null ? Number(r.Item_SP) : NaN;
-            const itemSp = Number.isFinite(itemSpNum) ? itemSpNum : "NULL";
-            const itemBcpNum = r.Item_BCP != null ? Number(r.Item_BCP) : NaN;
-            const itemBcp = Number.isFinite(itemBcpNum) ? itemBcpNum : "NULL";
-            const csQty = toFiniteNumber(r.CS_Qty);
-            const csValBcp = toFiniteNumber(r.CS_Val_BCP);
-            const csValSp = toFiniteNumber(r.CS_Val_SP);
+            const insertBatches = buildSqlInsertBatches({
+              table: "closing_stock",
+              columns: [
+                "report_date",
+                "branch_code",
+                "item_det_code",
+                "user_code",
+                "godown_code",
+                "godown_name",
+                "item_sp",
+                "item_bcp",
+                "cs_qty",
+                "cs_val_bcp",
+                "cs_val_sp",
+                "created_at",
+                "updated_at",
+              ],
+              rows,
+              formatRow: (r) => {
+                let dateStr = effectiveReportDate;
+                if (r.Report_End_Date instanceof Date) {
+                  dateStr = formatDate(r.Report_End_Date);
+                } else if (typeof r.Report_End_Date === "string") {
+                  dateStr = r.Report_End_Date.split("T")[0];
+                }
 
-            return `('${dateStr}', ${branchCode}, ${itemDetCode}, '${userCodeEsc}', ${godownCode}, '${godownNameEsc}', ${itemSp}, ${itemBcp}, ${csQty}, ${csValBcp}, ${csValSp}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`;
-          },
-        });
+                const branchCode = toFiniteNumber(r.Branch_Code, b.code);
+                const itemDetCode = toFiniteNumber(r.Item_Det_Code);
+                const userCodeEsc = escapeSqlLiteral(r.User_Code);
+                const godownCode = toFiniteNumber(r.Godown_Code);
+                const godownNameEsc = escapeSqlLiteral(r.Godown_Name);
+                const itemSpNum = r.Item_SP != null ? Number(r.Item_SP) : NaN;
+                const itemSp = Number.isFinite(itemSpNum) ? itemSpNum : "NULL";
+                const itemBcpNum = r.Item_BCP != null ? Number(r.Item_BCP) : NaN;
+                const itemBcp = Number.isFinite(itemBcpNum) ? itemBcpNum : "NULL";
+                const csQty = toFiniteNumber(r.CS_Qty);
+                const csValBcp = toFiniteNumber(r.CS_Val_BCP);
+                const csValSp = toFiniteNumber(r.CS_Val_SP);
 
-        await saveClosingStockBranchRows({
-          table: "closing_stock",
-          mutex: closingStockWriteMutex,
-          deleteWhere,
-          insertBatches,
-          label: `[ClosingStockSync] Branch ${b.code}`,
-        });
+                return `('${dateStr}', ${branchCode}, ${itemDetCode}, '${userCodeEsc}', ${godownCode}, '${godownNameEsc}', ${itemSp}, ${itemBcp}, ${csQty}, ${csValBcp}, ${csValSp}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`;
+              },
+            });
 
-        totalRowsSaved += rows.length;
-        console.log(
-          `[${index + 1}/${branchList.length}] Branch ${b.code} (${b.name}) -> ${rows.length.toLocaleString()} rows saved (${queryMs}ms) | Total so far: ${totalRowsSaved.toLocaleString()} rows`
-        );
-      } else {
-        console.log(`[${index + 1}/${branchList.length}] Branch ${b.code} (${b.name}) -> 0 stock rows (${queryMs}ms)`);
+            await saveClosingStockBranchRows({
+              table: "closing_stock",
+              mutex: closingStockWriteMutex,
+              deleteWhere,
+              insertBatches,
+              label: `[ClosingStockSync] Branch ${b.code}`,
+            });
+
+            // Only accumulate metrics after the DB write succeeds so retries never double-count
+            branchesWithStockCount++;
+            totalRowsExtracted += rows.length;
+            totalRowsSaved += rows.length;
+            uniqueBranchesSet.add(b.code);
+
+            if (!firstBatchLogged) {
+              dataTypes = inspectAndLogDataTypes(rows);
+              firstBatchLogged = true;
+            }
+
+            for (const r of rows) {
+              totalQty += toFiniteNumber(r.CS_Qty);
+              totalValBcp += toFiniteNumber(r.CS_Val_BCP);
+              totalValSp += toFiniteNumber(r.CS_Val_SP);
+              uniqueItemsSet.add(toFiniteNumber(r.Item_Det_Code));
+            }
+
+            console.log(
+              `[${index + 1}/${branchList.length}] Branch ${b.code} (${b.name}) -> ${rows.length.toLocaleString()} rows saved (${queryMs}ms)${attempt > 1 ? ` [resolved on attempt ${attempt}]` : ""} | Total so far: ${totalRowsSaved.toLocaleString()} rows`
+            );
+          } else {
+            console.log(
+              `[${index + 1}/${branchList.length}] Branch ${b.code} (${b.name}) -> 0 stock rows (${queryMs}ms)${attempt > 1 ? ` [resolved on attempt ${attempt}]` : ""}`
+            );
+          }
+          return;
+        } catch (err: any) {
+          const sqlErrNum = Number(err?.number ?? err?.cause?.number ?? NaN);
+          const isPermanentSqlError = NON_RETRYABLE_SQL_NUMBERS.has(sqlErrNum);
+          const elapsedMs = Date.now() - branchStartMs;
+
+          if (isPermanentSqlError || elapsedMs >= MAX_BRANCH_RETRY_MS) {
+            failedBranchCount++;
+            abortRemainingBranches = true;
+            console.error(
+              `[ClosingStockSync] ❌ Branch ${b.code} (${b.name}) aborted after ${attempt} attempt(s) (${Math.round(elapsedMs / 1000)}s): ${err?.message || err}. Stopping remaining branches so none are skipped.`
+            );
+            return;
+          }
+
+          if (!isInRetry) {
+            isInRetry = true;
+            activeRetryCount++;
+          }
+          const delayMs = Math.min(MAX_RETRY_DELAY_MS, 2000 * Math.pow(2, Math.min(attempt - 1, 4)));
+          console.warn(
+            `[ClosingStockSync] ⚠️ Branch ${b.code} (${b.name}) failed on attempt ${attempt}: ${err?.message || err}. Holding other branches and retrying in ${delayMs}ms...`
+          );
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+        }
       }
-    } catch (err: any) {
-      failedBranchCount++;
-      console.error(`[ClosingStockSync] ⚠️ Error querying branch ${b.code} (${b.name}):`, err?.message || err);
+    } finally {
+      if (isInRetry) {
+        activeRetryCount = Math.max(0, activeRetryCount - 1);
+      }
     }
   };
 
   const workers = Array.from({ length: concurrency }, async () => {
-    while (currentIndex < branchList.length) {
+    while (!abortRemainingBranches) {
+      await waitIfAnyBranchRetrying();
+      if (abortRemainingBranches || currentIndex >= branchList.length) break;
       const idx = currentIndex++;
       await processBranch(branchList[idx], idx);
     }

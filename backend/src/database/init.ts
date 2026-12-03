@@ -1,4 +1,4 @@
-import prisma from "./prisma";
+import prisma, { ensureDatabaseExists } from "./prisma";
 import {
   ensureMonthlyStockSalesTableExists,
   ensureMonthlySaleSummariesTableExists,
@@ -7,9 +7,11 @@ import { syncApiCatalogToDb } from "../modules/api-catalog/services/api-catalog.
 import { ensureSyncCheckpointsTable } from "../modules/sync/services/sync-checkpoint.service";
 
 export async function ensureAllTablesExist() {
-  console.log("🔍 Checking database tables and creating any missing tables in MSSQL...");
+  console.log("🔍 Checking database & tables and creating any missing ones in MSSQL...");
 
   try {
+    await ensureDatabaseExists();
+
     // 1. Users table
     await prisma.$executeRawUnsafe(`
       IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'users')

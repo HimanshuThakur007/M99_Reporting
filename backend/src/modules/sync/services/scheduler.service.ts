@@ -18,6 +18,7 @@ import { syncAggSaleMonthToInternalDb } from "../../agg-sale-month/services/agg-
 import { syncAggSaleDayToInternalDb } from "../../agg-sale-day/services/agg-sale-day-sync.service";
 import { syncClosingStockToReportingDb } from "../../stock/services/stock-closing-sync.service";
 import { syncWarehouseInventoryToReportingDb } from "../../stock/services/warehouse-inventory-sync.service";
+import { refreshMonthlyDcsiAsonSummary } from "../../report/services/monthly-dcsi-ason.service";
 import prisma from "../../../database/prisma";
 import {
   tryAcquireSyncLock,
@@ -658,9 +659,28 @@ async function runWarehouseInventoryStage(
   });
 }
 
+/** Stage 9: Refresh Monthly DCSI As-On Summary after daily sales & monthly data are synced */
+async function runMonthlyDcsiSummaryStage(): Promise<boolean> {
+  if (await hasSucceededToday("SUCCESS_MONTHLY_DCSI_SUMMARY")) {
+    return true;
+  }
+
+  return runStageWithLock(
+    "monthly_dcsi_summary",
+    "Monthly DCSI Summary refresh",
+    async () => {
+      const rowCount = await refreshMonthlyDcsiAsonSummary();
+      const summary = `Refreshed monthly_dcsi_ason_summary with ${rowCount} rows.`;
+      console.log(`⏰ Scheduler: ${summary}`);
+      await insertSyncLog("SUCCESS_MONTHLY_DCSI_SUMMARY", summary);
+      return true;
+    },
+  );
+}
+
 /**
  * Sequential sync pipeline: runs one stage at a time in priority order
- * (Master Data -> FTP Stock -> Achievements -> Sales -> Aggregations -> Inventory)
+ * (Master Data -> FTP Stock -> Achievements -> Sales -> Aggregations -> Inventory -> DCSI Summary)
  * and stops if any stage fails or remains incomplete so later stages wait.
  */
 export async function checkAndRunScheduledJobs() {
@@ -704,6 +724,7 @@ export async function checkAndRunScheduledJobs() {
     { name: "AGG_SALE_DAY Sync", run: () => runAggSaleDayStage(yesterdayStr, cutoffStr) },
     { name: "Closing Stock Sync", run: () => runClosingStockStage(yesterdayStr, cutoffStr) },
     { name: "Warehouse Inventory Sync", run: () => runWarehouseInventoryStage(yesterdayStr, cutoffStr) },
+    { name: "Monthly DCSI Summary Refresh", run: () => runMonthlyDcsiSummaryStage() },
   ];
 
   try {

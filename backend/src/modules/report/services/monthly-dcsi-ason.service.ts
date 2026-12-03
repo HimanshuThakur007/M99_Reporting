@@ -2,7 +2,20 @@ import type { Response } from "express";
 import ExcelJS from "exceljs";
 import prisma from "../../../database/prisma";
 
-export const DCSI_MONTHS = ["Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov"] as const;
+export const DCSI_MONTHS = [
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+  "Jan",
+  "Feb",
+  "Mar",
+] as const;
 export type DcsiMonth = (typeof DCSI_MONTHS)[number];
 
 export interface MonthlyDcsiAsonFilters {
@@ -54,6 +67,10 @@ export interface MonthlyDcsiAsonRow {
   Sep: DcsiMonthMetrics;
   Oct: DcsiMonthMetrics;
   Nov: DcsiMonthMetrics;
+  Dec: DcsiMonthMetrics;
+  Jan: DcsiMonthMetrics;
+  Feb: DcsiMonthMetrics;
+  Mar: DcsiMonthMetrics;
 }
 
 function escapeSql(val: string): string {
@@ -66,26 +83,67 @@ function toArray(val?: string | string[]): string[] {
   return raw.map((s) => s.trim()).filter(Boolean);
 }
 
-const CLOSING_TO_OPENING_MONTH: Record<string, DcsiMonth> = {
-  "2026-04": "May",
-  "2026-05": "Jun",
-  "2026-06": "Jul",
-  "2026-07": "Aug",
-  "2026-08": "Sep",
-  "2026-09": "Oct",
-  "2026-10": "Nov",
-};
+function formatDateLocal(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
 
-const SALE_YM_TO_MONTH: Record<number, DcsiMonth> = {
-  202604: "Apr",
-  202605: "May",
-  202606: "Jun",
-  202607: "Jul",
-  202608: "Aug",
-  202609: "Sep",
-  202610: "Oct",
-  202611: "Nov",
-};
+/**
+ * Computes the active Indian Financial Year (Apr–Mar) months and date boundaries
+ * dynamically from the current date so no month list or year is hardcoded.
+ */
+export function getDynamicDcsiFiscalContext(now: Date = new Date()) {
+  const calMonth = now.getMonth(); // 0=Jan .. 11=Dec
+  const fyStartYear = calMonth >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+  const activeCount = calMonth >= 3 ? calMonth - 3 + 1 : calMonth + 10; // Apr=1 .. Mar=12
+  const activeMonths = DCSI_MONTHS.slice(0, activeCount) as DcsiMonth[];
+
+  const closingToOpeningMonth: Record<string, DcsiMonth> = {};
+  const saleYmToMonth: Record<number, DcsiMonth> = {};
+  const closingMonthYears: string[] = [];
+
+  for (let i = 0; i < activeMonths.length; i++) {
+    const mName = activeMonths[i];
+    const calIdx = (3 + i) % 12; // 3=Apr .. 11=Dec, 0=Jan .. 2=Mar
+    const year = calIdx >= 3 ? fyStartYear : fyStartYear + 1;
+    const ymNum = year * 100 + (calIdx + 1);
+    saleYmToMonth[ymNum] = mName;
+
+    if (i > 0) {
+      const prevCalIdx = (3 + i - 1) % 12;
+      const prevYear = prevCalIdx >= 3 ? fyStartYear : fyStartYear + 1;
+      const prevKey = `${prevYear}-${String(prevCalIdx + 1).padStart(2, "0")}`;
+      closingToOpeningMonth[prevKey] = mName;
+      closingMonthYears.push(prevKey);
+    }
+  }
+
+  // Use agg_sale_day for the current month + previous month (always <= 62 days, safely inside 90-day retention)
+  // and agg_sale_month for all earlier FY months.
+  const asdStartDateObj = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const fyStartDateObj = new Date(fyStartYear, 3, 1);
+  const effectiveAsdStart = asdStartDateObj > fyStartDateObj ? asdStartDateObj : fyStartDateObj;
+  const asdStartDate = formatDateLocal(effectiveAsdStart);
+  const asdEndDate = formatDateLocal(now);
+  const asdStartYm = effectiveAsdStart.getFullYear() * 100 + (effectiveAsdStart.getMonth() + 1);
+
+  const asmYearMonths = Object.keys(saleYmToMonth)
+    .map(Number)
+    .filter((ym) => ym < asdStartYm);
+
+  return {
+    fyStartYear,
+    activeMonths,
+    closingToOpeningMonth,
+    saleYmToMonth,
+    closingMonthYears,
+    asmYearMonths,
+    asdStartDate,
+    asdEndDate,
+  };
+}
 
 function createEmptyMonthMetrics(month: DcsiMonth): DcsiMonthMetrics {
   const hasOpening = month !== "Apr";
@@ -107,9 +165,8 @@ let tableEnsured = false;
 let summaryPopulated = false;
 let refreshPromise: Promise<number> | null = null;
 
-export async function ensureMonthlyDcsiAsonSummaryTable() {
-  if (tableEnsured) return;
-  const monthColsSql = DCSI_MONTHS.map((m) => {
+function getDcsiSummaryMonthColsSql(): string {
+  return DCSI_MONTHS.map((m) => {
     const p = m.toLowerCase();
     return `
       ${p}_osq FLOAT NULL,
@@ -124,35 +181,91 @@ export async function ensureMonthlyDcsiAsonSummaryTable() {
       ${p}_dept_sale_val_contb_pct FLOAT NOT NULL DEFAULT 0
     `;
   }).join(",\n");
+}
+
+function getDcsiSummaryTableBodySql(): string {
+  return `
+    id INT IDENTITY(1,1) PRIMARY KEY,
+    row_key NVARCHAR(500) NOT NULL,
+    branch_code INT NOT NULL,
+    branch_name NVARCHAR(255) NULL,
+    city NVARCHAR(150) NULL,
+    state NVARCHAR(150) NULL,
+    department NVARCHAR(150) NOT NULL,
+    category NVARCHAR(150) NOT NULL,
+    sub_category NVARCHAR(200) NOT NULL,
+    imp_local NVARCHAR(50) NOT NULL,
+    total_sale_qty FLOAT NOT NULL DEFAULT 0,
+    total_sale_val FLOAT NOT NULL DEFAULT 0,
+    total_sale_val_contb_pct FLOAT NOT NULL DEFAULT 0,
+    ${getDcsiSummaryMonthColsSql()},
+    updated_at DATETIME2 NOT NULL DEFAULT CURRENT_TIMESTAMP
+  `;
+}
+
+function getDcsiSummaryIndexesSql(tableName: string): string {
+  return `
+    CREATE INDEX idx_dcsi_summary_branch_val ON ${tableName} (branch_code, total_sale_val DESC);
+    CREATE INDEX idx_dcsi_summary_dept ON ${tableName} (department);
+    CREATE INDEX idx_dcsi_summary_cat ON ${tableName} (category);
+    CREATE INDEX idx_dcsi_summary_subcat ON ${tableName} (sub_category);
+    CREATE INDEX idx_dcsi_summary_imp ON ${tableName} (imp_local);
+  `;
+}
+
+export async function ensureMonthlyDcsiAsonSummaryTable() {
+  if (tableEnsured) return;
 
   await prisma.$executeRawUnsafe(`
     IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'monthly_dcsi_ason_summary')
     BEGIN
       CREATE TABLE monthly_dcsi_ason_summary (
-        id INT IDENTITY(1,1) PRIMARY KEY,
-        row_key NVARCHAR(500) NOT NULL,
-        branch_code INT NOT NULL,
-        branch_name NVARCHAR(255) NULL,
-        city NVARCHAR(150) NULL,
-        state NVARCHAR(150) NULL,
-        department NVARCHAR(150) NOT NULL,
-        category NVARCHAR(150) NOT NULL,
-        sub_category NVARCHAR(200) NOT NULL,
-        imp_local NVARCHAR(50) NOT NULL,
-        total_sale_qty FLOAT NOT NULL DEFAULT 0,
-        total_sale_val FLOAT NOT NULL DEFAULT 0,
-        total_sale_val_contb_pct FLOAT NOT NULL DEFAULT 0,
-        ${monthColsSql},
-        updated_at DATETIME2 NOT NULL DEFAULT CURRENT_TIMESTAMP
+        ${getDcsiSummaryTableBodySql()}
       );
-      CREATE INDEX idx_dcsi_summary_branch_val ON monthly_dcsi_ason_summary (branch_code, total_sale_val DESC);
-      CREATE INDEX idx_dcsi_summary_dept ON monthly_dcsi_ason_summary (department);
-      CREATE INDEX idx_dcsi_summary_cat ON monthly_dcsi_ason_summary (category);
-      CREATE INDEX idx_dcsi_summary_subcat ON monthly_dcsi_ason_summary (sub_category);
-      CREATE INDEX idx_dcsi_summary_imp ON monthly_dcsi_ason_summary (imp_local);
+      ${getDcsiSummaryIndexesSql("monthly_dcsi_ason_summary")}
     END
   `);
+
+  // Upgrade existing tables that were created before Dec–Mar columns existed
+  for (const m of ["dec", "jan", "feb", "mar"]) {
+    await prisma.$executeRawUnsafe(`
+      IF COL_LENGTH('monthly_dcsi_ason_summary', '${m}_sale_qty') IS NULL
+      BEGIN
+        ALTER TABLE monthly_dcsi_ason_summary ADD
+          ${m}_osq FLOAT NULL,
+          ${m}_osv FLOAT NULL,
+          ${m}_stock_contb_pct FLOAT NULL,
+          ${m}_dept_osv_contb_pct FLOAT NULL,
+          ${m}_stiq FLOAT NULL,
+          ${m}_stiv FLOAT NULL,
+          ${m}_sale_qty FLOAT NOT NULL DEFAULT 0,
+          ${m}_sale_val FLOAT NOT NULL DEFAULT 0,
+          ${m}_sale_val_contb_pct FLOAT NOT NULL DEFAULT 0,
+          ${m}_dept_sale_val_contb_pct FLOAT NOT NULL DEFAULT 0;
+      END
+    `);
+  }
+
   tableEnsured = true;
+}
+
+/**
+ * Check if `monthly_dcsi_ason_summary` is populated; if empty, build it.
+ */
+export async function ensureMonthlyDcsiAsonSummaryPopulated(): Promise<void> {
+  try {
+    await ensureMonthlyDcsiAsonSummaryTable();
+    const res = await prisma.$queryRawUnsafe<any[]>(
+      `SELECT TOP 1 1 AS hasRow FROM monthly_dcsi_ason_summary WITH (NOLOCK);`
+    );
+    if (res && res.length > 0) {
+      summaryPopulated = true;
+      return;
+    }
+    await refreshMonthlyDcsiAsonSummary();
+  } catch (err: any) {
+    console.warn("[MonthlyDcsiAson] Init check notice:", err?.message || err);
+  }
 }
 
 export async function refreshMonthlyDcsiAsonSummary(): Promise<number> {
@@ -161,6 +274,19 @@ export async function refreshMonthlyDcsiAsonSummary(): Promise<number> {
   refreshPromise = (async () => {
     const startMs = Date.now();
     await ensureMonthlyDcsiAsonSummaryTable();
+
+    const {
+      activeMonths,
+      closingToOpeningMonth,
+      saleYmToMonth,
+      closingMonthYears,
+      asmYearMonths,
+      asdStartDate,
+      asdEndDate,
+    } = getDynamicDcsiFiscalContext();
+
+    const closingInList = closingMonthYears.map((ym) => `'${ym}'`).join(",");
+    const asmInList = asmYearMonths.join(",");
 
     const [branchRows, openingRows, asmRows, asdRows] = await Promise.all([
       prisma.$queryRawUnsafe<any[]>(`
@@ -171,50 +297,54 @@ export async function refreshMonthlyDcsiAsonSummary(): Promise<number> {
           ISNULL(state, '') AS state
         FROM branch_master WITH (NOLOCK);
       `),
-      prisma.$queryRawUnsafe<any[]>(`
-        SELECT
-          mcs.branch_code AS branchCode,
-          COALESCE(NULLIF(LTRIM(RTRIM(it.department)), ''), 'UNASSIGNED') AS department,
-          COALESCE(NULLIF(LTRIM(RTRIM(it.category)), ''), 'UNASSIGNED') AS category,
-          COALESCE(NULLIF(LTRIM(RTRIM(it.sub_category)), ''), 'UNASSIGNED') AS subCategory,
-          CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(it.exp_imp_sur, '')))) = 'IMPORT' THEN 'IMPORT' ELSE 'LOCAL' END AS impLocal,
-          mcs.month_year AS monthYear,
-          SUM(mcs.cs_qty) AS csQty,
-          SUM(mcs.cs_val_sp) AS csValSp
-        FROM monthly_closing_stock mcs WITH (NOLOCK)
-        LEFT JOIN items it WITH (NOLOCK) ON mcs.user_code = it.item_code
-        WHERE mcs.month_year IN ('2026-04','2026-05','2026-06','2026-07','2026-08','2026-09','2026-10')
-        GROUP BY
-          mcs.branch_code,
-          COALESCE(NULLIF(LTRIM(RTRIM(it.department)), ''), 'UNASSIGNED'),
-          COALESCE(NULLIF(LTRIM(RTRIM(it.category)), ''), 'UNASSIGNED'),
-          COALESCE(NULLIF(LTRIM(RTRIM(it.sub_category)), ''), 'UNASSIGNED'),
-          CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(it.exp_imp_sur, '')))) = 'IMPORT' THEN 'IMPORT' ELSE 'LOCAL' END,
-          mcs.month_year
-        OPTION (HASH GROUP, HASH JOIN);
-      `),
-      prisma.$queryRawUnsafe<any[]>(`
-        SELECT
-          a.store_code AS branchCode,
-          COALESCE(NULLIF(LTRIM(RTRIM(it.department)), ''), 'UNASSIGNED') AS department,
-          COALESCE(NULLIF(LTRIM(RTRIM(it.category)), ''), 'UNASSIGNED') AS category,
-          COALESCE(NULLIF(LTRIM(RTRIM(it.sub_category)), ''), 'UNASSIGNED') AS subCategory,
-          CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(it.exp_imp_sur, '')))) = 'IMPORT' THEN 'IMPORT' ELSE 'LOCAL' END AS impLocal,
-          a.fin_year_month AS finYearMonth,
-          SUM(a.sale_qty) AS saleQty,
-          SUM(a.net_sale_incl_coupon) AS saleVal
-        FROM agg_sale_month a WITH (NOLOCK)
-        LEFT JOIN items it WITH (NOLOCK) ON a.item_code = it.item_code
-        WHERE a.fin_year_month IN (202604, 202605, 202606, 202607, 202608)
-        GROUP BY
-          a.store_code,
-          COALESCE(NULLIF(LTRIM(RTRIM(it.department)), ''), 'UNASSIGNED'),
-          COALESCE(NULLIF(LTRIM(RTRIM(it.category)), ''), 'UNASSIGNED'),
-          COALESCE(NULLIF(LTRIM(RTRIM(it.sub_category)), ''), 'UNASSIGNED'),
-          CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(it.exp_imp_sur, '')))) = 'IMPORT' THEN 'IMPORT' ELSE 'LOCAL' END,
-          a.fin_year_month
-        OPTION (HASH GROUP, HASH JOIN);
-      `),
+      closingInList
+        ? prisma.$queryRawUnsafe<any[]>(`
+            SELECT
+              mcs.branch_code AS branchCode,
+              COALESCE(NULLIF(LTRIM(RTRIM(it.department)), ''), 'UNASSIGNED') AS department,
+              COALESCE(NULLIF(LTRIM(RTRIM(it.category)), ''), 'UNASSIGNED') AS category,
+              COALESCE(NULLIF(LTRIM(RTRIM(it.sub_category)), ''), 'UNASSIGNED') AS subCategory,
+              CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(it.exp_imp_sur, '')))) = 'IMPORT' THEN 'IMPORT' ELSE 'LOCAL' END AS impLocal,
+              mcs.month_year AS monthYear,
+              SUM(mcs.cs_qty) AS csQty,
+              SUM(mcs.cs_val_sp) AS csValSp
+            FROM monthly_closing_stock mcs WITH (NOLOCK)
+            LEFT JOIN items it WITH (NOLOCK) ON mcs.user_code = it.item_code
+            WHERE mcs.month_year IN (${closingInList})
+            GROUP BY
+              mcs.branch_code,
+              COALESCE(NULLIF(LTRIM(RTRIM(it.department)), ''), 'UNASSIGNED'),
+              COALESCE(NULLIF(LTRIM(RTRIM(it.category)), ''), 'UNASSIGNED'),
+              COALESCE(NULLIF(LTRIM(RTRIM(it.sub_category)), ''), 'UNASSIGNED'),
+              CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(it.exp_imp_sur, '')))) = 'IMPORT' THEN 'IMPORT' ELSE 'LOCAL' END,
+              mcs.month_year
+            OPTION (HASH GROUP, HASH JOIN);
+          `)
+        : Promise.resolve([]),
+      asmInList
+        ? prisma.$queryRawUnsafe<any[]>(`
+            SELECT
+              a.store_code AS branchCode,
+              COALESCE(NULLIF(LTRIM(RTRIM(it.department)), ''), 'UNASSIGNED') AS department,
+              COALESCE(NULLIF(LTRIM(RTRIM(it.category)), ''), 'UNASSIGNED') AS category,
+              COALESCE(NULLIF(LTRIM(RTRIM(it.sub_category)), ''), 'UNASSIGNED') AS subCategory,
+              CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(it.exp_imp_sur, '')))) = 'IMPORT' THEN 'IMPORT' ELSE 'LOCAL' END AS impLocal,
+              a.fin_year_month AS finYearMonth,
+              SUM(a.sale_qty) AS saleQty,
+              SUM(a.net_sale_incl_coupon) AS saleVal
+            FROM agg_sale_month a WITH (NOLOCK)
+            LEFT JOIN items it WITH (NOLOCK) ON a.item_code = it.item_code
+            WHERE a.fin_year_month IN (${asmInList})
+            GROUP BY
+              a.store_code,
+              COALESCE(NULLIF(LTRIM(RTRIM(it.department)), ''), 'UNASSIGNED'),
+              COALESCE(NULLIF(LTRIM(RTRIM(it.category)), ''), 'UNASSIGNED'),
+              COALESCE(NULLIF(LTRIM(RTRIM(it.sub_category)), ''), 'UNASSIGNED'),
+              CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(it.exp_imp_sur, '')))) = 'IMPORT' THEN 'IMPORT' ELSE 'LOCAL' END,
+              a.fin_year_month
+            OPTION (HASH GROUP, HASH JOIN);
+          `)
+        : Promise.resolve([]),
       prisma.$queryRawUnsafe<any[]>(`
         SELECT
           a.store_code AS branchCode,
@@ -227,7 +357,7 @@ export async function refreshMonthlyDcsiAsonSummary(): Promise<number> {
           SUM(a.net_sale_incl_coupon) AS saleVal
         FROM agg_sale_day a WITH (NOLOCK)
         LEFT JOIN items it WITH (NOLOCK) ON a.item_code = it.item_code
-        WHERE a.sale_date >= '2026-09-01' AND a.sale_date <= '2026-11-30'
+        WHERE a.sale_date >= '${asdStartDate}' AND a.sale_date <= '${asdEndDate}'
         GROUP BY
           a.store_code,
           COALESCE(NULLIF(LTRIM(RTRIM(it.department)), ''), 'UNASSIGNED'),
@@ -281,6 +411,10 @@ export async function refreshMonthlyDcsiAsonSummary(): Promise<number> {
           Sep: createEmptyMonthMetrics("Sep"),
           Oct: createEmptyMonthMetrics("Oct"),
           Nov: createEmptyMonthMetrics("Nov"),
+          Dec: createEmptyMonthMetrics("Dec"),
+          Jan: createEmptyMonthMetrics("Jan"),
+          Feb: createEmptyMonthMetrics("Feb"),
+          Mar: createEmptyMonthMetrics("Mar"),
         };
         rowMap.set(key, existing);
       }
@@ -288,7 +422,7 @@ export async function refreshMonthlyDcsiAsonSummary(): Promise<number> {
     };
 
     for (const r of openingRows || []) {
-      const m = CLOSING_TO_OPENING_MONTH[String(r.monthYear)];
+      const m = closingToOpeningMonth[String(r.monthYear)];
       if (!m) continue;
       const row = getOrCreateRow(r);
       row[m].osq = Math.round((Number(row[m].osq || 0) + Number(r.csQty || 0)) * 100) / 100;
@@ -296,7 +430,7 @@ export async function refreshMonthlyDcsiAsonSummary(): Promise<number> {
     }
 
     for (const r of [...(asmRows || []), ...(asdRows || [])]) {
-      const m = SALE_YM_TO_MONTH[Number(r.finYearMonth)];
+      const m = saleYmToMonth[Number(r.finYearMonth)];
       if (!m) continue;
       const row = getOrCreateRow(r);
       row[m].saleQty = Math.round((row[m].saleQty + Number(r.saleQty || 0)) * 100) / 100;
@@ -315,7 +449,7 @@ export async function refreshMonthlyDcsiAsonSummary(): Promise<number> {
       let rowTotalQty = 0;
       let rowTotalVal = 0;
 
-      for (const m of DCSI_MONTHS) {
+      for (const m of activeMonths) {
         const mm = row[m];
         rowTotalQty += mm.saleQty;
         rowTotalVal += mm.saleVal;
@@ -379,33 +513,60 @@ export async function refreshMonthlyDcsiAsonSummary(): Promise<number> {
     }).join(", ");
 
     const numOrNull = (v: number | null) => (v == null ? "NULL" : Number(v));
+    const stagingTable = "monthly_dcsi_ason_summary_staging";
 
-    await prisma.$executeRawUnsafe(`TRUNCATE TABLE monthly_dcsi_ason_summary;`);
+    await prisma.$executeRawUnsafe(`
+      IF OBJECT_ID('${stagingTable}', 'U') IS NOT NULL
+        DROP TABLE ${stagingTable};
+      CREATE TABLE ${stagingTable} (
+        ${getDcsiSummaryTableBodySql()}
+      );
+    `);
 
-    const chunkSize = 500;
-    const totalChunks = Math.ceil(allRows.length / chunkSize);
-    console.log(`[MonthlyDcsiAson] Inserting ${allRows.length} summary rows in ${totalChunks} sequential chunks...`);
+    try {
+      const chunkSize = 500;
+      const totalChunks = Math.ceil(allRows.length / chunkSize);
+      console.log(`[MonthlyDcsiAson] Inserting ${allRows.length} summary rows into staging in ${totalChunks} sequential chunks...`);
 
-    for (let i = 0; i < allRows.length; i += chunkSize) {
-      const slice = allRows.slice(i, i + chunkSize);
-      const valuesSql = slice
-        .map((r) => {
-          const mVals = DCSI_MONTHS.map((m) => {
-            const mm = r[m];
-            return `${numOrNull(mm.osq)}, ${numOrNull(mm.osv)}, ${numOrNull(mm.stockContbPct)}, ${numOrNull(mm.deptOsvContbPct)}, NULL, NULL, ${mm.saleQty}, ${mm.saleVal}, ${mm.saleValContbPct}, ${mm.deptSaleValContbPct}`;
-          }).join(", ");
+      for (let i = 0; i < allRows.length; i += chunkSize) {
+        const slice = allRows.slice(i, i + chunkSize);
+        const valuesSql = slice
+          .map((r) => {
+            const mVals = DCSI_MONTHS.map((m) => {
+              const mm = r[m];
+              return `${numOrNull(mm.osq)}, ${numOrNull(mm.osv)}, ${numOrNull(mm.stockContbPct)}, ${numOrNull(mm.deptOsvContbPct)}, NULL, NULL, ${mm.saleQty}, ${mm.saleVal}, ${mm.saleValContbPct}, ${mm.deptSaleValContbPct}`;
+            }).join(", ");
 
-          return `('${escapeSql(r.id)}', ${Number(r.branchCode)}, '${escapeSql(r.branchName)}', '${escapeSql(r.city)}', '${escapeSql(r.state)}', '${escapeSql(r.department)}', '${escapeSql(r.category)}', '${escapeSql(r.subCategory)}', '${escapeSql(r.impLocal)}', ${r.totalSaleQty}, ${r.totalSaleVal}, ${r.totalSaleValContbPct}, ${mVals})`;
-        })
-        .join(",\n");
+            return `('${escapeSql(r.id)}', ${Number(r.branchCode)}, '${escapeSql(r.branchName)}', '${escapeSql(r.city)}', '${escapeSql(r.state)}', '${escapeSql(r.department)}', '${escapeSql(r.category)}', '${escapeSql(r.subCategory)}', '${escapeSql(r.impLocal)}', ${r.totalSaleQty}, ${r.totalSaleVal}, ${r.totalSaleValContbPct}, ${mVals})`;
+          })
+          .join(",\n");
 
+        await prisma.$executeRawUnsafe(`
+          INSERT INTO ${stagingTable} (
+            row_key, branch_code, branch_name, city, state, department, category, sub_category, imp_local,
+            total_sale_qty, total_sale_val, total_sale_val_contb_pct, ${monthColNames}
+          ) VALUES
+          ${valuesSql};
+        `);
+      }
+
+      // Build indexes on staging before swap so readers never hit an unindexed table
+      await prisma.$executeRawUnsafe(getDcsiSummaryIndexesSql(stagingTable));
+
+      // Atomic swap: drop live table and rename staging -> live in one transaction
       await prisma.$executeRawUnsafe(`
-        INSERT INTO monthly_dcsi_ason_summary (
-          row_key, branch_code, branch_name, city, state, department, category, sub_category, imp_local,
-          total_sale_qty, total_sale_val, total_sale_val_contb_pct, ${monthColNames}
-        ) VALUES
-        ${valuesSql};
+        BEGIN TRAN;
+        IF OBJECT_ID('monthly_dcsi_ason_summary', 'U') IS NOT NULL
+          DROP TABLE monthly_dcsi_ason_summary;
+        EXEC sp_rename '${stagingTable}', 'monthly_dcsi_ason_summary';
+        COMMIT TRAN;
       `);
+    } catch (err) {
+      await prisma.$executeRawUnsafe(`
+        IF OBJECT_ID('${stagingTable}', 'U') IS NOT NULL
+          DROP TABLE ${stagingTable};
+      `).catch(() => {});
+      throw err;
     }
 
     summaryPopulated = true;
@@ -530,21 +691,24 @@ export async function getMonthlyDcsiAsonData(filters: MonthlyDcsiAsonFilters = {
     }
   }
 
+  const { activeMonths } = getDynamicDcsiFiscalContext();
   const isExport = Boolean(filters.isExport);
   const page = isExport ? 1 : Math.max(1, Number(filters.page || 1));
   const limit = isExport ? 500000 : Math.min(2000, Math.max(1, Number(filters.limit || 100)));
   const offset = (page - 1) * limit;
   const whereSql = buildSummaryWhere(filters);
 
-  const sumColsSql = DCSI_MONTHS.map((m) => {
-    const p = m.toLowerCase();
-    return `
+  const sumColsSql = activeMonths
+    .map((m) => {
+      const p = m.toLowerCase();
+      return `
       ${m === "Apr" ? "NULL" : `SUM(${p}_osq)`} AS ${p}_osq,
       ${m === "Apr" ? "NULL" : `SUM(${p}_osv)`} AS ${p}_osv,
       SUM(${p}_sale_qty) AS ${p}_sale_qty,
       SUM(${p}_sale_val) AS ${p}_sale_val
     `;
-  }).join(",\n");
+    })
+    .join(",\n");
 
   const [totalsRes, pageRows] = await Promise.all([
     prisma.$queryRawUnsafe<any[]>(`
@@ -625,6 +789,7 @@ export async function getMonthlyDcsiAsonData(filters: MonthlyDcsiAsonFilters = {
       totalPages,
       hasMore: page < totalPages,
       limit,
+      months: activeMonths,
     },
   };
 }
@@ -634,6 +799,7 @@ export async function exportMonthlyDcsiAsonExcelStream(
   filters: MonthlyDcsiAsonFilters = {}
 ) {
   const result = await getMonthlyDcsiAsonData({ ...filters, isExport: true });
+  const exportMonths = result.summaryMetrics.months;
 
   res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
   res.setHeader("Content-Disposition", `attachment; filename="monthly_dcsi_ason.xlsx"`);
@@ -663,7 +829,7 @@ export async function exportMonthlyDcsiAsonExcelStream(
 
   const colWidths = [12, 28, 14, 14, 18, 20, 24, 12, 16, 18, 20];
 
-  for (const m of DCSI_MONTHS) {
+  for (const m of exportMonths) {
     headers.push(
       `${m}_OSQ`,
       `${m}_OSV`,
@@ -702,7 +868,7 @@ export async function exportMonthlyDcsiAsonExcelStream(
       r.totalSaleVal,
       isTotal ? "" : r.totalSaleValContbPct,
     ];
-    for (const m of DCSI_MONTHS) {
+    for (const m of exportMonths) {
       arr.push(
         r[m].osq ?? "",
         r[m].osv ?? "",

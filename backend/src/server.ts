@@ -7,11 +7,13 @@ import {
   ensureAggSaleDayDeptSummaryPopulated,
   warmReportCaches,
 } from "./modules/report/services/summary-refresh.service";
+import { ensureMonthlyDcsiAsonSummaryPopulated } from "./modules/report/services/monthly-dcsi-ason.service";
 
 async function bootstrap() {
   // ── 1. Local DB init + summary table & cache warming ─────────────────────
   ensureAllTablesExist()
     .then(() => ensureAggSaleDayDeptSummaryPopulated())
+    .then(() => ensureMonthlyDcsiAsonSummaryPopulated())
     .then(() => warmReportCaches())
     .catch((err) => {
       console.warn("Database initialization notice:", err?.message || err);

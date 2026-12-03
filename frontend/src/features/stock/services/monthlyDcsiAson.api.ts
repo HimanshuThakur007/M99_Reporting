@@ -1,5 +1,5 @@
 import { api, API_BASE_URL } from "../../../services/api";
-import type { MonthlyDcsiAsonRow } from "../data/monthlyDcsiAsonData";
+import type { DcsiMonth, MonthlyDcsiAsonRow } from "../data/monthlyDcsiAsonData";
 
 export interface MonthlyDcsiAsonFilterParams {
   branches?: (string | number)[];
@@ -28,6 +28,7 @@ export interface MonthlyDcsiAsonApiResponse {
       totalPages: number;
       hasMore: boolean;
       limit: number;
+      months?: DcsiMonth[];
     };
   };
 }
