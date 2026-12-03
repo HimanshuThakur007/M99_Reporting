@@ -9,6 +9,11 @@ import {
   getSyncSummary,
   getActiveSyncs,
   triggerSyncByKey,
+  getPipelineStatusHandler,
+  getPipelineStuckHandler,
+  getPipelineBranchIssuesHandler,
+  getPipelineHistoryHandler,
+  getPipelineHealthHandler,
 } from "../controllers/sync.controller";
 
 const router = Router();
@@ -16,6 +21,11 @@ const router = Router();
 router.get("/status", getSyncStatus);
 router.get("/summary", getSyncSummary);
 router.get("/active", getActiveSyncs);
+router.get("/pipeline", getPipelineStatusHandler);
+router.get("/pipeline/stuck", getPipelineStuckHandler);
+router.get("/pipeline/branches", getPipelineBranchIssuesHandler);
+router.get("/pipeline/history", getPipelineHistoryHandler);
+router.get("/pipeline/health", getPipelineHealthHandler);
 router.post("/trigger/:key", triggerSyncByKey);
 router.post("/branches", triggerSyncBranches);
 router.post("/items", triggerSyncItems);

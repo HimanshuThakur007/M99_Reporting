@@ -9,6 +9,10 @@ import {
   isScopeCompleted,
 } from "../../sync/services/sync-checkpoint.service";
 import {
+  recordStageHeartbeat,
+  recordBranchSyncStatus,
+} from "../../sync/services/sync-pipeline-monitor.service";
+import {
   createAsyncMutex,
   withDbRetry,
   buildSqlInsertBatches,
@@ -486,6 +490,14 @@ export async function syncClosingStockToReportingDb(
     }
   };
 
+  let processedBranchCount = 0;
+  recordStageHeartbeat("closing_stock", {
+    scopeKey: effectiveReportDate,
+    totalBranches: branchList.length,
+    processedBranches: 0,
+    status: "RUNNING",
+  });
+
   const processBranch = async (b: { code: number; name: string }, index: number) => {
     const query = buildClosingStockQuery(
       {
@@ -508,6 +520,16 @@ export async function syncClosingStockToReportingDb(
       while (!abortRemainingBranches) {
         attempt++;
         const t0 = Date.now();
+        recordStageHeartbeat("closing_stock", {
+          status: attempt > 1 ? "RETRYING" : "RUNNING",
+          scopeKey: effectiveReportDate,
+          currentBranchCode: b.code,
+          currentBranchName: b.name,
+          processedBranches: processedBranchCount,
+          totalBranches: branchList.length,
+          attempt,
+        });
+
         try {
           const res = await logicDb.query<RawClosingStockRow>(query, {}, { timeoutMs: 300000 });
           const rows = res.rows || [];
@@ -597,17 +619,53 @@ export async function syncClosingStockToReportingDb(
               `[${index + 1}/${branchList.length}] Branch ${b.code} (${b.name}) -> 0 stock rows (${queryMs}ms)${attempt > 1 ? ` [resolved on attempt ${attempt}]` : ""}`
             );
           }
+
+          processedBranchCount++;
+          recordStageHeartbeat("closing_stock", {
+            status: "RUNNING",
+            processedBranches: processedBranchCount,
+            rowsSaved: totalRowsSaved,
+            lastError: null,
+          });
+          if (attempt > 1) {
+            await recordBranchSyncStatus({
+              syncKey: "closing_stock",
+              scopeKey: effectiveReportDate,
+              branchCode: b.code,
+              branchName: b.name,
+              status: "SYNCED",
+              attemptCount: attempt,
+              rowsSaved: rows.length,
+            });
+          }
           return;
         } catch (err: any) {
           const sqlErrNum = Number(err?.number ?? err?.cause?.number ?? NaN);
           const isPermanentSqlError = NON_RETRYABLE_SQL_NUMBERS.has(sqlErrNum);
           const elapsedMs = Date.now() - branchStartMs;
+          const errMsg = err?.message || String(err);
 
           if (isPermanentSqlError || elapsedMs >= MAX_BRANCH_RETRY_MS) {
             failedBranchCount++;
             abortRemainingBranches = true;
+            recordStageHeartbeat("closing_stock", {
+              status: "FAILED",
+              currentBranchCode: b.code,
+              currentBranchName: b.name,
+              attempt,
+              lastError: errMsg,
+            });
+            await recordBranchSyncStatus({
+              syncKey: "closing_stock",
+              scopeKey: effectiveReportDate,
+              branchCode: b.code,
+              branchName: b.name,
+              status: "FAILED",
+              attemptCount: attempt,
+              errorMessage: errMsg,
+            });
             console.error(
-              `[ClosingStockSync] ❌ Branch ${b.code} (${b.name}) aborted after ${attempt} attempt(s) (${Math.round(elapsedMs / 1000)}s): ${err?.message || err}. Stopping remaining branches so none are skipped.`
+              `[ClosingStockSync] ❌ Branch ${b.code} (${b.name}) aborted after ${attempt} attempt(s) (${Math.round(elapsedMs / 1000)}s): ${errMsg}. Stopping remaining branches so none are skipped.`
             );
             return;
           }
@@ -616,9 +674,25 @@ export async function syncClosingStockToReportingDb(
             isInRetry = true;
             activeRetryCount++;
           }
+          recordStageHeartbeat("closing_stock", {
+            status: "RETRYING",
+            currentBranchCode: b.code,
+            currentBranchName: b.name,
+            attempt,
+            lastError: errMsg,
+          });
+          await recordBranchSyncStatus({
+            syncKey: "closing_stock",
+            scopeKey: effectiveReportDate,
+            branchCode: b.code,
+            branchName: b.name,
+            status: "RETRYING",
+            attemptCount: attempt,
+            errorMessage: errMsg,
+          });
           const delayMs = Math.min(MAX_RETRY_DELAY_MS, 2000 * Math.pow(2, Math.min(attempt - 1, 4)));
           console.warn(
-            `[ClosingStockSync] ⚠️ Branch ${b.code} (${b.name}) failed on attempt ${attempt}: ${err?.message || err}. Holding other branches and retrying in ${delayMs}ms...`
+            `[ClosingStockSync] ⚠️ Branch ${b.code} (${b.name}) failed on attempt ${attempt}: ${errMsg}. Holding other branches and retrying in ${delayMs}ms...`
           );
           await new Promise((resolve) => setTimeout(resolve, delayMs));
         }
@@ -1069,6 +1143,15 @@ export async function syncMonthlyClosingStockToReportingDb(
       } catch (err: any) {
         failedBranchCount++;
         consecutiveFailures++;
+        await recordBranchSyncStatus({
+          syncKey: "monthly_closing_stock",
+          scopeKey: target.monthYear,
+          branchCode: b.code,
+          branchName: b.name,
+          status: "FAILED",
+          attemptCount: 1,
+          errorMessage: err?.message || String(err),
+        });
         console.error(
           `[MonthlyClosingStockSync] ⚠️ Error (${target.monthYear}) branch ${b.code}:`,
           err?.message || err

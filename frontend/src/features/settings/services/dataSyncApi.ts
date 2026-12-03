@@ -74,6 +74,121 @@ export interface TriggerSyncResponse {
   details?: any;
 }
 
+export interface PipelineStageState {
+  runId: string | null;
+  cycleId: string | null;
+  triggerType: "SCHEDULER" | "MANUAL";
+  stageKey: string;
+  label: string;
+  status: "IDLE" | "RUNNING" | "RETRYING" | "STUCK" | "COMPLETED" | "FAILED";
+  scopeKey: string | null;
+  currentBranchCode: number | null;
+  currentBranchName: string | null;
+  processedBranches: number;
+  totalBranches: number;
+  rowsSaved: number;
+  attempt: number;
+  lastError: string | null;
+  startedAt: string | null;
+  heartbeatAt: string | null;
+  finishedAt: string | null;
+  durationMs: number | null;
+}
+
+export interface PipelineStuckStage extends PipelineStageState {
+  idleSeconds: number;
+  stuckReason: string;
+}
+
+export interface PipelineBranchIssue {
+  id: number;
+  sync_key: string;
+  scope_key: string;
+  branch_code: number;
+  branch_name: string | null;
+  status: "RETRYING" | "FAILED" | "SYNCED";
+  attempt_count: number;
+  rows_saved: number;
+  last_error: string | null;
+  last_attempt_at: string;
+  resolved_at: string | null;
+  updated_at: string;
+}
+
+export interface PipelineRunHistoryItem {
+  id: number;
+  run_id: string;
+  cycle_id: string | null;
+  trigger_type: "SCHEDULER" | "MANUAL";
+  stage_key: string;
+  stage_label: string;
+  scope_key: string | null;
+  status: string;
+  rows_saved: number;
+  branches_total: number;
+  branches_processed: number;
+  retry_count: number;
+  error_message: string | null;
+  started_at: string;
+  finished_at: string | null;
+  duration_ms: number | null;
+}
+
+export interface PipelineDatasetHealth {
+  stageKey: string;
+  label: string;
+  healthStatus: string;
+  latestStatus: string;
+  lastSuccessAt: string | null;
+  hoursSinceLastSuccess: number | null;
+  successRatePct: number;
+  totalRunsSampled: number;
+  failedRunsSampled: number;
+  totalRetries: number;
+  avgDurationMs: number | null;
+  openBranchIssues: number;
+  latestError: string | null;
+}
+
+export interface PipelineSnapshotResponse {
+  success: boolean;
+  data: {
+    pipeline: {
+      isPipelineRunning: boolean;
+      currentCycleId: string | null;
+      pipelineStartedAt: string | null;
+      pipelineLastFinishedAt: string | null;
+      pipelineLastDurationMs: number | null;
+      currentStageKey: string | null;
+      activeLocks: string[];
+      stages: PipelineStageState[];
+      stuckStages: PipelineStuckStage[];
+    };
+    problematicBranches: PipelineBranchIssue[];
+    failedCheckpoints: Array<{
+      dataset_key: string;
+      scope_key: string;
+      status: string;
+      rows_count: number;
+      error_message: string | null;
+      started_at: string;
+      updated_at: string;
+    }>;
+    recentRuns: PipelineRunHistoryItem[];
+  };
+}
+
+export interface PipelineHealthResponse {
+  success: boolean;
+  data: {
+    overallHealth: "HEALTHY" | "DEGRADED" | "CRITICAL";
+    isPipelineRunning: boolean;
+    stuckCount: number;
+    openBranchIssuesCount: number;
+    datasets: PipelineDatasetHealth[];
+  };
+}
+
 const SYNC_SUMMARY_CACHE_KEY = "data_sync_summary_cache_v1";
 let memoryCache: { date: string; response: SyncSummaryResponse } | null = null;
 
@@ -131,5 +246,43 @@ export const dataSyncApi = {
 
   getActiveSyncs: async (): Promise<{ success: boolean; activeKeys: SyncDatasetKey[] }> => {
     return apiRequest<{ success: boolean; activeKeys: SyncDatasetKey[] }>("/sync/active");
+  },
+
+  getPipeline: async (): Promise<PipelineSnapshotResponse> => {
+    return apiRequest<PipelineSnapshotResponse>("/sync/pipeline");
+  },
+
+  getPipelineHealth: async (): Promise<PipelineHealthResponse> => {
+    return apiRequest<PipelineHealthResponse>("/sync/pipeline/health");
+  },
+
+  getPipelineBranches: async (filters?: {
+    syncKey?: string;
+    scopeKey?: string;
+    status?: string;
+    limit?: number;
+  }): Promise<{ success: boolean; count: number; data: PipelineBranchIssue[] }> => {
+    const params = new URLSearchParams();
+    if (filters?.syncKey) params.set("syncKey", filters.syncKey);
+    if (filters?.scopeKey) params.set("scopeKey", filters.scopeKey);
+    if (filters?.status) params.set("status", filters.status);
+    if (filters?.limit) params.set("limit", String(filters.limit));
+    const qs = params.toString();
+    return apiRequest(`/sync/pipeline/branches${qs ? `?${qs}` : ""}`);
+  },
+
+  getPipelineHistory: async (filters?: {
+    stageKey?: string;
+    status?: string;
+    triggerType?: string;
+    limit?: number;
+  }): Promise<{ success: boolean; count: number; data: PipelineRunHistoryItem[] }> => {
+    const params = new URLSearchParams();
+    if (filters?.stageKey) params.set("stageKey", filters.stageKey);
+    if (filters?.status) params.set("status", filters.status);
+    if (filters?.triggerType) params.set("triggerType", filters.triggerType);
+    if (filters?.limit) params.set("limit", String(filters.limit));
+    const qs = params.toString();
+    return apiRequest(`/sync/pipeline/history${qs ? `?${qs}` : ""}`);
   },
 };

@@ -8,6 +8,12 @@ import {
   type SyncDatasetKey,
 } from "../services/sync-summary.service";
 import { getLockedSyncKeys } from "../services/sync-checkpoint.service";
+import {
+  getPipelineSnapshot,
+  getBranchSyncIssues,
+  getRunHistory,
+  getPipelineHealth,
+} from "../services/sync-pipeline-monitor.service";
 
 export const triggerSyncBranches = async (req: Request, res: Response) => {
   try {
@@ -234,6 +240,101 @@ export const triggerSyncByKey = async (req: Request, res: Response) => {
     res.status(500).json({
       success: false,
       message: error.message || "Internal server error during manual sync",
+    });
+  }
+};
+
+export const getPipelineStatusHandler = async (_req: Request, res: Response) => {
+  try {
+    const snapshot = await getPipelineSnapshot();
+    res.status(200).json({
+      success: true,
+      data: snapshot,
+    });
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to fetch sync pipeline status",
+    });
+  }
+};
+
+export const getPipelineStuckHandler = async (_req: Request, res: Response) => {
+  try {
+    const snapshot = await getPipelineSnapshot();
+    res.status(200).json({
+      success: true,
+      data: {
+        isPipelineRunning: snapshot.pipeline.isPipelineRunning,
+        currentStageKey: snapshot.pipeline.currentStageKey,
+        activeLocks: snapshot.pipeline.activeLocks,
+        stuckStages: snapshot.pipeline.stuckStages,
+        failedStages: snapshot.pipeline.stages.filter((s) => s.status === "FAILED"),
+        problematicBranches: snapshot.problematicBranches,
+        failedCheckpoints: snapshot.failedCheckpoints,
+      },
+    });
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to fetch stuck sync details",
+    });
+  }
+};
+
+export const getPipelineBranchIssuesHandler = async (req: Request, res: Response) => {
+  try {
+    const rows = await getBranchSyncIssues({
+      syncKey: req.query.syncKey ? String(req.query.syncKey) : undefined,
+      scopeKey: req.query.scopeKey ? String(req.query.scopeKey) : undefined,
+      status: req.query.status ? String(req.query.status) : undefined,
+      limit: req.query.limit ? Number(req.query.limit) : 200,
+    });
+    res.status(200).json({
+      success: true,
+      count: rows.length,
+      data: rows,
+    });
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to fetch branch sync issues",
+    });
+  }
+};
+
+export const getPipelineHistoryHandler = async (req: Request, res: Response) => {
+  try {
+    const rows = await getRunHistory({
+      stageKey: req.query.stageKey ? String(req.query.stageKey) : undefined,
+      status: req.query.status ? String(req.query.status) : undefined,
+      triggerType: req.query.triggerType ? String(req.query.triggerType) : undefined,
+      limit: req.query.limit ? Number(req.query.limit) : 50,
+    });
+    res.status(200).json({
+      success: true,
+      count: rows.length,
+      data: rows,
+    });
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to fetch sync run history",
+    });
+  }
+};
+
+export const getPipelineHealthHandler = async (_req: Request, res: Response) => {
+  try {
+    const health = await getPipelineHealth();
+    res.status(200).json({
+      success: true,
+      data: health,
+    });
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to fetch sync pipeline health",
     });
   }
 };

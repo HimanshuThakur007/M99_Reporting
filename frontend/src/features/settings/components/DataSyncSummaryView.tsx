@@ -24,6 +24,7 @@ import {
   type TriggerSyncPayload,
 } from "../services/dataSyncApi";
 import { useTheme } from "../../../context/ThemeContext";
+import PipelineMonitorPanel from "./PipelineMonitorPanel";
 
 type CategoryFilter =
   | "All"
@@ -836,6 +837,9 @@ export default function DataSyncSummaryView() {
           </div>
         )}
       </div>
+
+      {/* Pipeline Monitor & Telemetry (Live Stages, Stuck, Branch Issues, Health, History) */}
+      <PipelineMonitorPanel />
 
       {/* 4. Compact Recent Sync Activity Logs */}
       <div className="rounded-xl bg-white dark:bg-[#0d1424] border border-slate-200/90 dark:border-slate-800 shadow-2xs overflow-hidden">

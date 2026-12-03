@@ -22,6 +22,10 @@ import {
   isSyncLocked,
   getLockedSyncCount,
 } from "./sync-checkpoint.service";
+import {
+  recordStageStart,
+  recordStageFinish,
+} from "./sync-pipeline-monitor.service";
 
 export type SyncDatasetKey =
   | "branches"
@@ -584,9 +588,18 @@ export async function triggerDatasetSync(
   }
 
   const yesterdayStr = getYesterdayStr();
+  const initialScope = options.date?.trim() || options.startDate?.trim() || options.monthYear?.trim() || null;
+  await recordStageStart(key, `Manual ${key} sync`, initialScope, 0, "MANUAL");
+
+  let outcome: { success: boolean; key: SyncDatasetKey; message: string; details?: any } = {
+    success: false,
+    key,
+    message: `Manual sync did not complete for ${key}`,
+  };
 
   try {
-    switch (key) {
+    outcome = await (async () => {
+      switch (key) {
       case "branches": {
         const res = await syncBranchesData(true);
         return { success: res.success, key, message: res.message, details: res };
@@ -797,9 +810,21 @@ export async function triggerDatasetSync(
 
       default:
         return { success: false, key, message: `Unknown sync dataset key: ${key}` };
-    }
+      }
+    })();
+
+    const d = outcome.details || {};
+    const rowsSaved = Number(
+      d.rowsSaved ?? d.totalSyncedRows ?? d.totalImported ?? d.syncedCount ?? d.count ?? 0
+    ) || 0;
+    await recordStageFinish(key, outcome.success, outcome.success ? null : outcome.message, {
+      rowsSaved,
+      scopeKey: initialScope,
+    });
+    return outcome;
   } catch (err: any) {
     const errMsg = err?.message || `Manual sync failed for ${key}`;
+    await recordStageFinish(key, false, errMsg);
     const errorLogMap: Record<SyncDatasetKey, string> = {
       branches: "ERROR_BRANCHES",
       items: "ERROR_ITEMS",

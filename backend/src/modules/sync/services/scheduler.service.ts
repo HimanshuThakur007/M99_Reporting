@@ -28,6 +28,13 @@ import {
   getLockedSyncCount,
   getLockedSyncKeys,
 } from "./sync-checkpoint.service";
+import {
+  markPipelineCycleStarted,
+  markPipelineCycleFinished,
+  recordStageStart,
+  recordStageHeartbeat,
+  recordStageFinish,
+} from "./sync-pipeline-monitor.service";
 
 let isSchedulerPipelineRunning = false;
 let schedulerTimer: NodeJS.Timeout | null = null;
@@ -102,11 +109,15 @@ async function runStageWithLock(
     return false;
   }
 
+  await recordStageStart(lockKey, label);
   try {
     const completed = await fn();
-    return completed !== false;
+    const ok = completed !== false;
+    await recordStageFinish(lockKey, ok, ok ? null : `${label} did not complete`);
+    return ok;
   } catch (err: any) {
     console.error(`⏰ Scheduler: ${label} failed:`, err?.message || err);
+    await recordStageFinish(lockKey, false, err?.message || String(err));
     return false;
   } finally {
     releaseSyncLock(lockKey);
@@ -547,6 +558,7 @@ async function runRollingDateStage(options: {
       }
 
       const targetDate = targetDates[i];
+      recordStageHeartbeat(lockKey, { scopeKey: targetDate });
       console.log(
         `⏰ Scheduler: Running ${label} for date ${targetDate} [${i + 1}/${targetDates.length}]...`,
       );
@@ -699,6 +711,7 @@ export async function checkAndRunScheduledJobs() {
   }
 
   isSchedulerPipelineRunning = true;
+  markPipelineCycleStarted();
   const startedAt = Date.now();
   const now = new Date();
   const todayStr = now.toDateString();
@@ -749,6 +762,7 @@ export async function checkAndRunScheduledJobs() {
     );
   } finally {
     isSchedulerPipelineRunning = false;
+    markPipelineCycleFinished(Date.now() - startedAt);
   }
 }
 
