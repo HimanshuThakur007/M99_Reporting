@@ -2,6 +2,7 @@ import { useState, useMemo, useCallback } from "react";
 import type { OptionType } from "../context/FilterContext";
 import {
   EMPTY_REPORT_FILTER_VALUES,
+  type FilterKey,
   type ReportFilterValues,
 } from "../components/filters/ReportFilterBar";
 
@@ -61,18 +62,7 @@ export function useLocalReportFilters(
   }, [defaults]);
 
   const removeAppliedFilter = useCallback(
-    (
-      key:
-        | "dateRange"
-        | "itemCode"
-        | "branches"
-        | "departments"
-        | "categories"
-        | "subcategories"
-        | "status"
-        | "sourcing",
-      value?: string | number
-    ) => {
+    (key: FilterKey, value?: string | number) => {
       const updater = (prev: ReportFilterValues): ReportFilterValues => {
         if (key === "dateRange") {
           return { ...prev, startDate: "", endDate: "" };

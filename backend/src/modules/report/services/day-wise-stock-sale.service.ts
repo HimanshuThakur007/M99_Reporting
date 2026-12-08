@@ -1,5 +1,6 @@
 import { Response } from "express";
 import ExcelJS from "exceljs";
+import { Prisma } from "@prisma/client";
 import prisma from "../../../database/prisma";
 import { summaryCache } from "../../../utils/cache";
 
@@ -79,8 +80,12 @@ export interface DayWiseStockSaleResponse {
   summaryMetrics: DayWiseStockSaleMetrics;
 }
 
-function escapeSql(str: string): string {
-  return str.replace(/'/g, "''");
+function chunkArray<T>(items: T[], size: number): T[][] {
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size));
+  }
+  return chunks;
 }
 
 function parseArrayParam(param?: string | string[]): string[] {
@@ -179,24 +184,27 @@ export function resolveDateRange(query: DayWiseStockSaleQuery): {
     }
   }
 
-  // Default fallback to 2026-11
-  const defaultYear = 2026;
-  const defaultMonth = 11;
-  const daysInDefaultMonth = new Date(defaultYear, defaultMonth, 0).getDate();
+  // Default fallback: dynamic 7-day inclusive window ending today (e.g. Dec 1 to Dec 7)
+  const today = new Date();
+  const sevenDaysAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6);
+  const fmtLocal = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const defaultStartStr = fmtLocal(sevenDaysAgo);
+  const defaultEndStr = fmtLocal(today);
 
   if (!startDate && !endDate) {
-    startDate = `${defaultYear}-${String(defaultMonth).padStart(2, "0")}-01`;
-    endDate = `${defaultYear}-${String(defaultMonth).padStart(2, "0")}-${String(daysInDefaultMonth).padStart(2, "0")}`;
+    startDate = defaultStartStr;
+    endDate = defaultEndStr;
   } else if (startDate && !endDate) {
     const d = new Date(startDate);
-    const y = isNaN(d.getFullYear()) ? defaultYear : d.getFullYear();
-    const m = isNaN(d.getMonth()) ? defaultMonth : d.getMonth() + 1;
+    const y = isNaN(d.getFullYear()) ? today.getFullYear() : d.getFullYear();
+    const m = isNaN(d.getMonth()) ? today.getMonth() + 1 : d.getMonth() + 1;
     const lastDay = new Date(y, m, 0).getDate();
     endDate = `${y}-${String(m).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
   } else if (!startDate && endDate) {
     const d = new Date(endDate);
-    const y = isNaN(d.getFullYear()) ? defaultYear : d.getFullYear();
-    const m = isNaN(d.getMonth()) ? defaultMonth : d.getMonth() + 1;
+    const y = isNaN(d.getFullYear()) ? today.getFullYear() : d.getFullYear();
+    const m = isNaN(d.getMonth()) ? today.getMonth() + 1 : d.getMonth() + 1;
     startDate = `${y}-${String(m).padStart(2, "0")}-01`;
   }
 
@@ -215,17 +223,17 @@ export function resolveDateRange(query: DayWiseStockSaleQuery): {
  * Builds SQL filter clauses for sales, stock, and item metadata.
  */
 function buildFilterClauses(query: DayWiseStockSaleQuery, startDate: string, endDate: string) {
-  const salesWhere: string[] = [
-    `a.sale_date >= '${escapeSql(startDate)}'`,
-    `a.sale_date <= '${escapeSql(endDate)}'`,
+  const salesWhere: Prisma.Sql[] = [
+    Prisma.sql`a.sale_date >= ${startDate}`,
+    Prisma.sql`a.sale_date <= ${endDate}`,
   ];
 
-  const stockWhere: string[] = [
-    `c.report_date >= '${escapeSql(startDate)}'`,
-    `c.report_date <= '${escapeSql(endDate)}'`,
+  const stockWhere: Prisma.Sql[] = [
+    Prisma.sql`c.report_date >= ${startDate}`,
+    Prisma.sql`c.report_date <= ${endDate}`,
   ];
 
-  const itemWhere: string[] = [];
+  const itemWhere: Prisma.Sql[] = [];
 
   // Branches / Stores
   const branchList = parseArrayParam(query.branches);
@@ -237,54 +245,53 @@ function buildFilterClauses(query: DayWiseStockSaleQuery, startDate: string, end
       if (!isNaN(num) && num > 0) {
         codes.push(num);
       } else if (b.trim()) {
-        names.push(escapeSql(b.trim()));
+        names.push(b.trim());
       }
     }
-    const branchOrClauses: string[] = [];
+    const branchOrClauses: Prisma.Sql[] = [];
     if (codes.length > 0) {
-      branchOrClauses.push(`a.store_code IN (${codes.join(",")})`);
-      stockWhere.push(`c.branch_code IN (${codes.join(",")})`);
+      branchOrClauses.push(Prisma.sql`a.store_code IN (${Prisma.join(codes)})`);
+      stockWhere.push(Prisma.sql`c.branch_code IN (${Prisma.join(codes)})`);
     }
     if (names.length > 0) {
-      branchOrClauses.push(`b.branch_name IN (${names.map((n) => `'${n}'`).join(",")})`);
+      branchOrClauses.push(Prisma.sql`b.branch_name IN (${Prisma.join(names)})`);
     }
     if (branchOrClauses.length > 0) {
-      salesWhere.push(`(${branchOrClauses.join(" OR ")})`);
+      salesWhere.push(Prisma.sql`(${Prisma.join(branchOrClauses, " OR ")})`);
     }
   }
 
   // Departments
   const deptList = parseArrayParam(query.departments);
   if (deptList.length > 0) {
-    const escaped = deptList.map((d) => `'${escapeSql(d)}'`).join(",");
-    salesWhere.push(`i.department IN (${escaped})`);
-    stockWhere.push(`i.department IN (${escaped})`);
-    itemWhere.push(`i.department IN (${escaped})`);
+    const clause = Prisma.sql`i.department IN (${Prisma.join(deptList)})`;
+    salesWhere.push(clause);
+    stockWhere.push(clause);
+    itemWhere.push(clause);
   }
 
   // Categories
   const catList = parseArrayParam(query.categories);
   if (catList.length > 0) {
-    const escaped = catList.map((c) => `'${escapeSql(c)}'`).join(",");
-    salesWhere.push(`i.category IN (${escaped})`);
-    stockWhere.push(`i.category IN (${escaped})`);
-    itemWhere.push(`i.category IN (${escaped})`);
+    const clause = Prisma.sql`i.category IN (${Prisma.join(catList)})`;
+    salesWhere.push(clause);
+    stockWhere.push(clause);
+    itemWhere.push(clause);
   }
 
   // Subcategories
   const subCatList = parseArrayParam(query.subcategories);
   if (subCatList.length > 0) {
-    const escaped = subCatList.map((s) => `'${escapeSql(s)}'`).join(",");
-    salesWhere.push(`i.sub_category IN (${escaped})`);
-    stockWhere.push(`i.sub_category IN (${escaped})`);
-    itemWhere.push(`i.sub_category IN (${escaped})`);
+    const clause = Prisma.sql`i.sub_category IN (${Prisma.join(subCatList)})`;
+    salesWhere.push(clause);
+    stockWhere.push(clause);
+    itemWhere.push(clause);
   }
 
   // Vendors / Suppliers
   const vendorList = parseArrayParam(query.vendors);
   if (vendorList.length > 0) {
-    const escaped = vendorList.map((v) => `'${escapeSql(v)}'`).join(",");
-    const vendorClause = `(i.supplier_name IN (${escaped}) OR i.supplier_code IN (${escaped}))`;
+    const vendorClause = Prisma.sql`(i.supplier_name IN (${Prisma.join(vendorList)}) OR i.supplier_code IN (${Prisma.join(vendorList)}))`;
     salesWhere.push(vendorClause);
     stockWhere.push(vendorClause);
     itemWhere.push(vendorClause);
@@ -293,47 +300,47 @@ function buildFilterClauses(query: DayWiseStockSaleQuery, startDate: string, end
   // Status (ACTIVE, INACTIVE, TEMPORARY ACTIVE)
   const statusList = parseArrayParam(query.status || query.activeInactive);
   if (statusList.length > 0) {
-    const escaped = statusList.map((s) => `'${escapeSql(s)}'`).join(",");
-    salesWhere.push(`i.active_inactive IN (${escaped})`);
-    stockWhere.push(`i.active_inactive IN (${escaped})`);
-    itemWhere.push(`i.active_inactive IN (${escaped})`);
+    const clause = Prisma.sql`i.active_inactive IN (${Prisma.join(statusList)})`;
+    salesWhere.push(clause);
+    stockWhere.push(clause);
+    itemWhere.push(clause);
   }
 
   // Sourcing (LOCAL, IMPORT)
   const sourcingList = parseArrayParam(query.sourcing || query.impLocal);
   if (sourcingList.length > 0) {
-    const escaped = sourcingList.map((s) => `'${escapeSql(s)}'`).join(",");
-    salesWhere.push(`i.exp_imp_sur IN (${escaped})`);
-    stockWhere.push(`i.exp_imp_sur IN (${escaped})`);
-    itemWhere.push(`i.exp_imp_sur IN (${escaped})`);
+    const clause = Prisma.sql`i.exp_imp_sur IN (${Prisma.join(sourcingList)})`;
+    salesWhere.push(clause);
+    stockWhere.push(clause);
+    itemWhere.push(clause);
   }
 
   // Brand
   const brandList = parseArrayParam(query.brands || query.brand);
   if (brandList.length > 0) {
-    const escaped = brandList.map((b) => `'${escapeSql(b)}'`).join(",");
-    salesWhere.push(`i.brand IN (${escaped})`);
-    stockWhere.push(`i.brand IN (${escaped})`);
-    itemWhere.push(`i.brand IN (${escaped})`);
+    const clause = Prisma.sql`i.brand IN (${Prisma.join(brandList)})`;
+    salesWhere.push(clause);
+    stockWhere.push(clause);
+    itemWhere.push(clause);
   }
 
   // Search keyword (SKU, item name, supplier name, branch name, brand)
   if (query.search && query.search.trim()) {
-    const s = escapeSql(query.search.trim());
+    const pattern = `%${query.search.trim()}%`;
     salesWhere.push(
-      `(a.item_code LIKE '%${s}%' OR i.item_name LIKE '%${s}%' OR i.supplier_name LIKE '%${s}%' OR b.branch_name LIKE '%${s}%' OR i.brand LIKE '%${s}%')`
+      Prisma.sql`(a.item_code LIKE ${pattern} OR i.item_name LIKE ${pattern} OR i.supplier_name LIKE ${pattern} OR b.branch_name LIKE ${pattern} OR i.brand LIKE ${pattern})`
     );
     stockWhere.push(
-      `(c.user_code LIKE '%${s}%' OR i.item_name LIKE '%${s}%' OR i.supplier_name LIKE '%${s}%' OR i.brand LIKE '%${s}%')`
+      Prisma.sql`(c.user_code LIKE ${pattern} OR i.item_name LIKE ${pattern} OR i.supplier_name LIKE ${pattern} OR i.brand LIKE ${pattern})`
     );
     itemWhere.push(
-      `(i.item_code LIKE '%${s}%' OR i.item_name LIKE '%${s}%' OR i.supplier_name LIKE '%${s}%' OR i.brand LIKE '%${s}%')`
+      Prisma.sql`(i.item_code LIKE ${pattern} OR i.item_name LIKE ${pattern} OR i.supplier_name LIKE ${pattern} OR i.brand LIKE ${pattern})`
     );
   }
 
   return {
-    salesWhereSql: salesWhere.join(" AND "),
-    stockWhereSql: stockWhere.join(" AND "),
+    salesWhereSql: Prisma.join(salesWhere, " AND "),
+    stockWhereSql: Prisma.join(stockWhere, " AND "),
     hasItemFilter: itemWhere.length > 0 || Boolean(query.search && query.search.trim()),
     hasBranchJoinNeeded: Boolean(
       (query.search && query.search.trim()) ||
@@ -375,22 +382,26 @@ export async function getDayWiseStockSaleData(
     return cachedPage;
   }
 
-  const itemJoinSql = hasItemFilter
-    ? "INNER HASH JOIN items i WITH (NOLOCK) ON i.item_code = a.item_code"
-    : "";
-  const branchFilterJoinSql = hasBranchJoinNeeded
-    ? "LEFT JOIN branch_master b WITH (NOLOCK) ON b.branch_code = a.store_code"
-    : "";
+  const itemJoinSql = Prisma.raw(
+    hasItemFilter ? "INNER HASH JOIN items i WITH (NOLOCK) ON i.item_code = a.item_code" : ""
+  );
+  const branchFilterJoinSql = Prisma.raw(
+    hasBranchJoinNeeded ? "LEFT JOIN branch_master b WITH (NOLOCK) ON b.branch_code = a.store_code" : ""
+  );
+  const optionHintSql = Prisma.raw(
+    `OPTION (HASH GROUP${hasItemFilter ? ", HASH JOIN" : ""})`
+  );
 
   // 4. Concurrently fetch totalRecords (cached per filter) and PagedPairs (only store_code, item_code, total_qty, branch_name)
-  const countCacheKey = `day-wise-stock-sale-count::${startDate}::${endDate}::${salesWhereSql}`;
+  const countCacheKey = `day-wise-stock-sale-count::${startDate}::${endDate}::${JSON.stringify(salesWhereSql)}`;
   const cachedCount = summaryCache.get(countCacheKey) as number | null;
 
   const countPromise: Promise<number> =
     cachedCount !== null
       ? Promise.resolve(cachedCount)
       : prisma
-          .$queryRawUnsafe<any[]>(`
+          .$queryRaw<any[]>(
+            Prisma.sql`
             SELECT COUNT(*) AS totalRecords
             FROM (
               SELECT a.store_code, a.item_code
@@ -400,17 +411,19 @@ export async function getDayWiseStockSaleData(
               WHERE ${salesWhereSql}
               GROUP BY a.store_code, a.item_code
             ) t
-            OPTION (HASH GROUP${hasItemFilter ? ", HASH JOIN" : ""});
-          `)
+            ${optionHintSql};
+          `
+          )
           .then((res) => {
             const total = Number(res?.[0]?.totalRecords || 0);
             summaryCache.set(countCacheKey, total);
             return total;
           });
 
-  const pagedPairsPromise = prisma.$queryRawUnsafe<
+  const pagedPairsPromise = prisma.$queryRaw<
     Array<{ store_code: number; item_code: string; total_qty: number; branch_name: string }>
-  >(`
+  >(
+    Prisma.sql`
     ;WITH StoreItemSummary AS (
       SELECT
         a.store_code,
@@ -432,8 +445,9 @@ export async function getDayWiseStockSaleData(
     ORDER BY branch_name ASC, s.total_qty DESC, s.store_code ASC, s.item_code ASC
     OFFSET ${offset} ROWS
     FETCH NEXT ${limit} ROWS ONLY
-    OPTION (HASH GROUP${hasItemFilter ? ", HASH JOIN" : ""});
-  `);
+    ${optionHintSql};
+  `
+  );
 
   const [totalRecords, pagedPairs] = await Promise.all([countPromise, pagedPairsPromise]);
   const totalPages = Math.max(Math.ceil(totalRecords / limit), 1);
@@ -454,51 +468,72 @@ export async function getDayWiseStockSaleData(
   if (pagedPairs.length > 0) {
     const uniqueCodes = Array.from(new Set(pagedPairs.map((p) => p.item_code)));
     const uniqueStores = Array.from(new Set(pagedPairs.map((p) => Number(p.store_code))));
-    const itemInSql = uniqueCodes.map((c) => `'${escapeSql(c)}'`).join(",");
-    const storeInSql = uniqueStores.join(",");
+    const codeChunks = chunkArray(uniqueCodes, 500);
     const pairKeySet = new Set(pagedPairs.map((p) => `${p.store_code}_${p.item_code}`));
 
-    const [itemsMetaRows, stockRows, saleRows] = await Promise.all([
-      prisma.$queryRawUnsafe<any[]>(`
-        SELECT
-          item_code,
-          ISNULL(item_name, item_code) AS product_name,
-          ISNULL(department, 'GENERAL') AS department,
-          ISNULL(category, 'GENERAL') AS category,
-          ISNULL(sub_category, 'GENERAL') AS sub_category,
-          ISNULL(supplier_code, '') AS company_code,
-          ISNULL(supplier_name, '') AS company_name,
-          ISNULL(purchase_rate, 0) AS purchase_rate,
-          ISNULL(basic_rate, 0) AS basic_rate
-        FROM items WITH (NOLOCK)
-        WHERE item_code IN (${itemInSql});
-      `),
-      prisma.$queryRawUnsafe<any[]>(`
-        SELECT
-          c.branch_code,
-          c.user_code,
-          CONVERT(varchar(10), c.report_date, 120) AS report_iso_date,
-          SUM(c.cs_qty) AS cs_qty
-        FROM closing_stock c WITH (NOLOCK)
-        WHERE c.branch_code IN (${storeInSql})
-          AND c.user_code IN (${itemInSql})
-          AND c.report_date >= '${escapeSql(startDate)}'
-          AND c.report_date <= '${escapeSql(endDate)}'
-        GROUP BY c.branch_code, c.user_code, c.report_date;
-      `),
-      prisma.$queryRawUnsafe<any[]>(`
-        SELECT
-          a.store_code,
-          a.item_code,
-          CONVERT(varchar(10), a.sale_date, 120) AS sale_iso_date,
-          a.sale_qty AS day_sale_qty
-        FROM agg_sale_day a WITH (NOLOCK)
-        WHERE a.store_code IN (${storeInSql})
-          AND a.item_code IN (${itemInSql})
-          AND a.sale_date >= '${escapeSql(startDate)}'
-          AND a.sale_date <= '${escapeSql(endDate)}';
-      `),
+    const [itemsMetaChunks, stockChunks, saleChunks] = await Promise.all([
+      Promise.all(
+        codeChunks.map((codes) =>
+          prisma.$queryRaw<any[]>(
+            Prisma.sql`
+              SELECT
+                item_code,
+                ISNULL(item_name, item_code) AS product_name,
+                ISNULL(department, 'GENERAL') AS department,
+                ISNULL(category, 'GENERAL') AS category,
+                ISNULL(sub_category, 'GENERAL') AS sub_category,
+                ISNULL(supplier_code, '') AS company_code,
+                ISNULL(supplier_name, '') AS company_name,
+                ISNULL(purchase_rate, 0) AS purchase_rate,
+                ISNULL(basic_rate, 0) AS basic_rate
+              FROM items WITH (NOLOCK)
+              WHERE item_code IN (${Prisma.join(codes)});
+            `
+          )
+        )
+      ),
+      Promise.all(
+        codeChunks.map((codes) =>
+          prisma.$queryRaw<any[]>(
+            Prisma.sql`
+              SELECT
+                c.branch_code,
+                c.user_code,
+                CONVERT(varchar(10), c.report_date, 120) AS report_iso_date,
+                SUM(c.cs_qty) AS cs_qty
+              FROM closing_stock c WITH (NOLOCK)
+              WHERE c.branch_code IN (${Prisma.join(uniqueStores)})
+                AND c.user_code IN (${Prisma.join(codes)})
+                AND c.report_date >= ${startDate}
+                AND c.report_date <= ${endDate}
+              GROUP BY c.branch_code, c.user_code, c.report_date;
+            `
+          )
+        )
+      ),
+      Promise.all(
+        codeChunks.map((codes) =>
+          prisma.$queryRaw<any[]>(
+            Prisma.sql`
+              SELECT
+                a.store_code,
+                a.item_code,
+                CONVERT(varchar(10), a.sale_date, 120) AS sale_iso_date,
+                a.sale_qty AS day_sale_qty
+              FROM agg_sale_day a WITH (NOLOCK)
+              WHERE a.store_code IN (${Prisma.join(uniqueStores)})
+                AND a.item_code IN (${Prisma.join(codes)})
+                AND a.sale_date >= ${startDate}
+                AND a.sale_date <= ${endDate};
+            `
+          )
+        )
+      ),
     ]);
+
+    const itemsMetaRows = itemsMetaChunks.flat();
+    const stockRows = stockChunks.flat();
+    const saleRows = saleChunks.flat();
 
     const itemMetaMap = new Map<string, any>();
     for (const im of itemsMetaRows) {
@@ -815,13 +850,20 @@ export async function exportDayWiseStockSaleExcelStream(
     (d, idx) => `SUM(CASE WHEN c.report_date = '${d.isoDate}' THEN c.cs_qty ELSE NULL END) AS [c_${idx}]`
   );
 
-  const sql = `
+  const daySalesCaseSql = Prisma.raw(daySalesCaseStatements.join(",\n        "));
+  const dayStockCaseSql = Prisma.raw(dayStockCaseStatements.join(",\n        "));
+  const daySelectColsSql = Prisma.raw(
+    days.map((_, idx) => `s.[s_${idx}], cs.[c_${idx}]`).join(",\n      ")
+  );
+
+  const rows = await prisma.$queryRaw<any[]>(
+    Prisma.sql`
     ;WITH SalesAgg AS (
       SELECT
         a.store_code,
         a.item_code,
         SUM(a.sale_qty) AS total_sale_qty,
-        ${daySalesCaseStatements.join(",\n        ")}
+        ${daySalesCaseSql}
       FROM agg_sale_day a WITH (NOLOCK)
       LEFT JOIN items i WITH (NOLOCK) ON i.item_code = a.item_code
       LEFT JOIN branch_master b WITH (NOLOCK) ON b.branch_code = a.store_code
@@ -832,10 +874,10 @@ export async function exportDayWiseStockSaleExcelStream(
       SELECT
         c.branch_code,
         c.user_code,
-        ${dayStockCaseStatements.join(",\n        ")}
+        ${dayStockCaseSql}
       FROM closing_stock c WITH (NOLOCK)
       JOIN SalesAgg s ON s.store_code = c.branch_code AND s.item_code = c.user_code
-      WHERE c.report_date >= '${escapeSql(startDate)}' AND c.report_date <= '${escapeSql(endDate)}'
+      WHERE c.report_date >= ${startDate} AND c.report_date <= ${endDate}
       GROUP BY c.branch_code, c.user_code
     )
     SELECT
@@ -851,15 +893,14 @@ export async function exportDayWiseStockSaleExcelStream(
       ISNULL(i.purchase_rate, 0) AS purchase_rate,
       ISNULL(i.basic_rate, 0) AS basic_rate,
       s.total_sale_qty,
-      ${days.map((_, idx) => `s.[s_${idx}], cs.[c_${idx}]`).join(",\n      ")}
+      ${daySelectColsSql}
     FROM SalesAgg s
     LEFT JOIN StockAgg cs ON cs.branch_code = s.store_code AND cs.user_code = s.item_code
     LEFT JOIN items i WITH (NOLOCK) ON i.item_code = s.item_code
     LEFT JOIN branch_master b WITH (NOLOCK) ON b.branch_code = s.store_code
     ORDER BY store_name ASC, s.total_sale_qty DESC, s.store_code ASC, s.item_code ASC
-  `;
-
-  const rows = await prisma.$queryRawUnsafe<any[]>(sql);
+  `
+  );
 
   // 6. Stream all records directly into the response
   const daySalesTotals: number[] = new Array(days.length).fill(0);
@@ -986,7 +1027,9 @@ export async function getDayWiseStockSaleStoresSummary(
 
   // 2. Build filter clauses for sales and closing stock
   const { salesWhereSql, stockWhereSql, hasItemFilter } = buildFilterClauses(query, startDate, endDate);
-  const itemJoinSql = hasItemFilter ? "JOIN items i WITH (NOLOCK) ON i.item_code = c.user_code" : "";
+  const itemJoinSql = Prisma.raw(
+    hasItemFilter ? "JOIN items i WITH (NOLOCK) ON i.item_code = c.user_code" : ""
+  );
 
   // 3. Day aggregation clauses by exact ISO date
   const daySalesCaseStatements = days.map(
@@ -995,15 +1038,18 @@ export async function getDayWiseStockSaleStoresSummary(
   const dayStockCaseStatements = days.map(
     (d, idx) => `SUM(CASE WHEN c.report_date = '${d.isoDate}' THEN c.cs_qty ELSE NULL END) AS [c_${idx}]`
   );
+  const daySalesCaseSql = Prisma.raw(daySalesCaseStatements.join(",\n        "));
+  const dayStockCaseSql = Prisma.raw(dayStockCaseStatements.join(",\n        "));
 
   const [rawStores, rawStocks] = await Promise.all([
-    prisma.$queryRawUnsafe<any[]>(`
+    prisma.$queryRaw<any[]>(
+      Prisma.sql`
       SELECT
         a.store_code,
         ISNULL(b.branch_name, CONCAT('Branch ', a.store_code)) AS store_name,
         COUNT(DISTINCT a.item_code) AS total_items,
         SUM(a.sale_qty) AS total_sale_qty,
-        ${daySalesCaseStatements.join(",\n        ")}
+        ${daySalesCaseSql}
       FROM agg_sale_day a WITH (NOLOCK)
       LEFT JOIN items i WITH (NOLOCK) ON i.item_code = a.item_code
       LEFT JOIN branch_master b WITH (NOLOCK) ON b.branch_code = a.store_code
@@ -1012,16 +1058,19 @@ export async function getDayWiseStockSaleStoresSummary(
         a.store_code,
         b.branch_name
       ORDER BY store_name ASC
-    `),
-    prisma.$queryRawUnsafe<any[]>(`
+    `
+    ),
+    prisma.$queryRaw<any[]>(
+      Prisma.sql`
       SELECT
         c.branch_code AS store_code,
-        ${dayStockCaseStatements.join(",\n        ")}
+        ${dayStockCaseSql}
       FROM closing_stock c WITH (NOLOCK)
       ${itemJoinSql}
       WHERE ${stockWhereSql}
       GROUP BY c.branch_code
-    `),
+    `
+    ),
   ]);
 
   const stockMap = new Map<number, any>();

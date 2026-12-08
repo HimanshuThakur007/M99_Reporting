@@ -45,16 +45,18 @@ export const getAggSaleMonth = async (req: Request, res: Response) => {
 
 export const syncAggSaleMonthHandler = async (req: Request, res: Response) => {
   try {
-    const { finYear, months, startDate, endDate, branchCode } = req.body || {};
+    const { finYear, months, finYearMonths, startDate, endDate, branchCode, force } = req.body || {};
 
     console.log("[AggSaleMonthController] Triggering sync of all store data to internal DB...", req.body);
 
     const result = await syncAggSaleMonthToInternalDb({
       finYear,
       months,
+      finYearMonths,
       startDate,
       endDate,
       branchCode: branchCode ? Number(branchCode) : undefined,
+      force: force === true,
     });
 
     return res.status(200).json(result);

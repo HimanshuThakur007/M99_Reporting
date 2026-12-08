@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "prisma generate && nodemon --exec ts-node src/server.ts",
     "build": "prisma generate && tsc",
-    "test": "tsc && node --test dist/utils/__tests__/*.test.js",
+    "test": "tsc && node --test \"dist/**/__tests__/*.test.js\"",
     "start": "node dist/server.js",
     "db:push": "prisma db push",
     "db:generate": "prisma generate",

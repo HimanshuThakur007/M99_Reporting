@@ -14,9 +14,15 @@ import {
   syncDayWiseStoreSalesFromLogicDb,
   cleanupOldDayWiseStoreSales,
 } from "../../report/services/day-wise-store-sale.service";
-import { syncAggSaleMonthToInternalDb } from "../../agg-sale-month/services/agg-sale-month-sync.service";
+import {
+  syncAggSaleMonthToInternalDb,
+  getExpectedFinYearMonthsFrom2024ToNow,
+} from "../../agg-sale-month/services/agg-sale-month-sync.service";
 import { syncAggSaleDayToInternalDb } from "../../agg-sale-day/services/agg-sale-day-sync.service";
-import { syncClosingStockToReportingDb } from "../../stock/services/stock-closing-sync.service";
+import {
+  syncClosingStockToReportingDb,
+  syncMonthlyClosingStockToReportingDb,
+} from "../../stock/services/stock-closing-sync.service";
 import { syncWarehouseInventoryToReportingDb } from "../../stock/services/warehouse-inventory-sync.service";
 import { refreshMonthlyDcsiAsonSummary } from "../../report/services/monthly-dcsi-ason.service";
 import prisma from "../../../database/prisma";
@@ -432,24 +438,24 @@ async function runDayWiseStoreSalesStage(now: Date): Promise<boolean> {
   );
 }
 
-/** Stage 5: Daily AGG_SALE_MONTH Sync from Logic ERP */
+/** Stage 5: Daily AGG_SALE_MONTH Sync from Logic ERP (2024-04 to till now) */
 async function runAggSaleMonthStage(now: Date): Promise<boolean> {
+  const expectedFinYearMonths = getExpectedFinYearMonthsFrom2024ToNow(now);
+  const currentFinYearMonth =
+    expectedFinYearMonths[expectedFinYearMonths.length - 1];
   const missingPastMonths: number[] = [];
-  const currentMonth = now.getMonth() + 1; // 1-12
-  const currentFinMonthNo =
-    currentMonth >= 4 ? currentMonth - 3 : currentMonth + 9;
 
   try {
     const existingMonths = await prisma.$queryRawUnsafe<any[]>(
-      `SELECT DISTINCT fin_month_no FROM agg_sale_month WITH (NOLOCK) WHERE fin_year = 2026`,
+      `SELECT DISTINCT fin_year_month FROM agg_sale_month WITH (NOLOCK) WHERE fin_year >= 2024`,
     );
     const existingSet = new Set(
-      existingMonths.map((m: any) => Number(m.fin_month_no)),
+      existingMonths.map((m: any) => Number(m.fin_year_month)),
     );
 
-    for (let m = 1; m < currentFinMonthNo; m++) {
-      if (!existingSet.has(m)) {
-        missingPastMonths.push(m);
+    for (const fym of expectedFinYearMonths) {
+      if (fym < currentFinYearMonth && !existingSet.has(fym)) {
+        missingPastMonths.push(fym);
       }
     }
   } catch (err: any) {
@@ -467,16 +473,16 @@ async function runAggSaleMonthStage(now: Date): Promise<boolean> {
     "AGG_SALE_MONTH daily sync",
     async () => {
       const monthsToRun: number[] = [...missingPastMonths];
-      if (!aggMonthDoneToday && !monthsToRun.includes(currentFinMonthNo)) {
-        monthsToRun.push(currentFinMonthNo);
+      if (!aggMonthDoneToday && !monthsToRun.includes(currentFinYearMonth)) {
+        monthsToRun.push(currentFinYearMonth);
       }
 
       console.log(
-        `⏰ Scheduler: Running AGG_SALE_MONTH automated sync from Logic ERP for months: [${monthsToRun.join(", ")}]...`,
+        `⏰ Scheduler: Running AGG_SALE_MONTH automated sync from Logic ERP for finYearMonths: [${monthsToRun.join(", ")}]...`,
       );
 
       const result = await syncAggSaleMonthToInternalDb({
-        months: monthsToRun,
+        finYearMonths: monthsToRun,
       });
 
       if (result && result.success) {
@@ -671,7 +677,36 @@ async function runWarehouseInventoryStage(
   });
 }
 
-/** Stage 9: Refresh Monthly DCSI As-On Summary after daily sales & monthly data are synced */
+/** Stage 9: Daily Monthly Closing Stock Sync from Logic ERP (2024-04 to current month) */
+async function runMonthlyClosingStockStage(): Promise<boolean> {
+  if (await hasSucceededToday("SUCCESS_MONTHLY_CLOSING_STOCK")) {
+    return true;
+  }
+
+  return runStageWithLock(
+    "monthly_closing_stock",
+    "Monthly Closing Stock sync",
+    async () => {
+      console.log(
+        "⏰ Scheduler: Running Monthly Closing Stock automated sync from Logic ERP...",
+      );
+      const result = await syncMonthlyClosingStockToReportingDb({});
+      if (result && result.success) {
+        console.log(
+          `⏰ Scheduler: Monthly Closing Stock sync completed: ${result.message}`,
+        );
+        return true;
+      }
+      console.warn(
+        "⏰ Scheduler: Monthly Closing Stock sync returned:",
+        result?.message,
+      );
+      return false;
+    },
+  );
+}
+
+/** Stage 10: Refresh Monthly DCSI As-On Summary after daily sales & monthly data are synced */
 async function runMonthlyDcsiSummaryStage(): Promise<boolean> {
   if (await hasSucceededToday("SUCCESS_MONTHLY_DCSI_SUMMARY")) {
     return true;
@@ -737,6 +772,7 @@ export async function checkAndRunScheduledJobs() {
     { name: "AGG_SALE_DAY Sync", run: () => runAggSaleDayStage(yesterdayStr, cutoffStr) },
     { name: "Closing Stock Sync", run: () => runClosingStockStage(yesterdayStr, cutoffStr) },
     { name: "Warehouse Inventory Sync", run: () => runWarehouseInventoryStage(yesterdayStr, cutoffStr) },
+    { name: "Monthly Closing Stock Sync", run: () => runMonthlyClosingStockStage() },
     { name: "Monthly DCSI Summary Refresh", run: () => runMonthlyDcsiSummaryStage() },
   ];
 

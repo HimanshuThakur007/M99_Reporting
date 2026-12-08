@@ -1,7 +1,11 @@
 /// <reference types="node" />
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clampDateRange, getDefaultDatesForMonth } from "../dateRangeHelpers.ts";
+import {
+  clampDateRange,
+  getDefaultDatesForMonth,
+  getDefaultLast3MonthsRange,
+} from "../dateRangeHelpers.ts";
 
 test("getDefaultDatesForMonth handles Diwali 46-day special case", () => {
   const octText = getDefaultDatesForMonth("OCT-2026");
@@ -40,4 +44,11 @@ test("clampDateRange enforces maxRangeDays inclusive limit", () => {
   assert.equal(clamped.getFullYear(), 2026);
   assert.equal(clamped.getMonth(), 9); // October
   assert.equal(clamped.getDate(), 29); // Aug 1 + 89 days = Oct 29 (90 days inclusive)
+});
+
+test("getDefaultLast3MonthsRange returns 1st of month-2 through today", () => {
+  const { startDate, endDate } = getDefaultLast3MonthsRange();
+  assert.match(startDate, /^\d{4}-\d{2}-01$/);
+  assert.match(endDate, /^\d{4}-\d{2}-\d{2}$/);
+  assert.ok(startDate <= endDate);
 });

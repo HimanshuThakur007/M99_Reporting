@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocalReportFilters } from "../../../hooks/useLocalReportFilters";
+import { getDefaultLast3MonthsRange } from "../../../utils/dateRangeHelpers";
 import {
   fetchItemMarginComparisonApi,
   getItemMarginComparisonExportUrl,
@@ -17,7 +18,8 @@ export const useItemWiseMarginComparison = (active = true) => {
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [isExporting, setIsExporting] = useState<boolean>(false);
 
-  const localFilters = useLocalReportFilters();
+  const defaultRange = useMemo(() => getDefaultLast3MonthsRange(), []);
+  const localFilters = useLocalReportFilters(defaultRange);
   const { applied } = localFilters;
 
   // Reset pagination and rowData when applied filters, search, or limit change

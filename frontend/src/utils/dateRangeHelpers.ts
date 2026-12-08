@@ -61,3 +61,17 @@ export function getDefaultDatesForMonth(monthYearStr?: string, targetDays?: numb
 
   return { startDate, endDate, finYear };
 }
+
+/**
+ * Returns a dynamic 3-month range ending today (e.g., 2026-10-01 to 2026-12-07 on Dec 7).
+ */
+export function getDefaultLast3MonthsRange(): { startDate: string; endDate: string } {
+  const today = new Date();
+  const start = new Date(today.getFullYear(), today.getMonth() - 2, 1);
+  const fmt = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return {
+    startDate: fmt(start),
+    endDate: fmt(today),
+  };
+}

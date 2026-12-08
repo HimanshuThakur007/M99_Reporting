@@ -22,6 +22,7 @@ export interface ReportFilterValues {
   subcategories?: OptionType[];
   status?: OptionType[];
   sourcing?: OptionType[];
+  priceRanges?: OptionType[];
 }
 
 export const EMPTY_REPORT_FILTER_VALUES: ReportFilterValues = {
@@ -36,6 +37,7 @@ export const EMPTY_REPORT_FILTER_VALUES: ReportFilterValues = {
   subcategories: [],
   status: [],
   sourcing: [],
+  priceRanges: [],
 };
 
 const STATUS_OPTIONS: OptionType[] = [
@@ -59,7 +61,8 @@ export type FilterKey =
   | "categories"
   | "subcategories"
   | "status"
-  | "sourcing";
+  | "sourcing"
+  | "priceRanges";
 
 export interface ReportFilterBarProps {
   show: boolean;
@@ -86,6 +89,8 @@ export interface ReportFilterBarProps {
   showSubcategories?: boolean;
   showStatus?: boolean;
   showSourcing?: boolean;
+  showPriceRanges?: boolean;
+  priceRangeOptions?: OptionType[];
   minDate?: string;
   maxDate?: string;
 }
@@ -115,6 +120,8 @@ export default function ReportFilterBar({
   showSubcategories = false,
   showStatus = false,
   showSourcing = false,
+  showPriceRanges = false,
+  priceRangeOptions = [],
   minDate,
   maxDate,
 }: ReportFilterBarProps) {
@@ -157,7 +164,8 @@ export default function ReportFilterBar({
       applied.categories.length > 0 ||
       (applied.subcategories?.length || 0) > 0 ||
       (applied.status?.length || 0) > 0 ||
-      (applied.sourcing?.length || 0) > 0);
+      (applied.sourcing?.length || 0) > 0 ||
+      (applied.priceRanges?.length || 0) > 0);
 
   if (!show && !hasActivePills) return null;
 
@@ -338,6 +346,24 @@ export default function ReportFilterBar({
                   type="button"
                   onClick={() => onRemoveApplied("sourcing", sc.value)}
                   className="hover:text-teal-950 dark:hover:text-white cursor-pointer"
+                >
+                  <X size={10} strokeWidth={2.5} />
+                </button>
+              )}
+            </span>
+          ))}
+
+          {(applied.priceRanges || []).map((pr) => (
+            <span
+              key={`pr-${pr.value}`}
+              className="inline-flex items-center gap-1 bg-amber-500/10 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/25 px-2 py-0.5 rounded-md text-[10px] font-bold"
+            >
+              <span>Price Range: {pr.label}</span>
+              {onRemoveApplied && (
+                <button
+                  type="button"
+                  onClick={() => onRemoveApplied("priceRanges", pr.value)}
+                  className="hover:text-amber-950 dark:hover:text-white cursor-pointer"
                 >
                   <X size={10} strokeWidth={2.5} />
                 </button>
@@ -548,6 +574,20 @@ export default function ReportFilterBar({
                   value={values.status || []}
                   onChange={(status) => onChange({ ...values, status })}
                   placeholder="All Statuses..."
+                />
+              </div>
+            )}
+
+            {showPriceRanges && (
+              <div className="flex-1 min-w-[155px] space-y-0.5">
+                <label className="block text-[9px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Price Range
+                </label>
+                <CompactMultiSelect
+                  options={priceRangeOptions}
+                  value={values.priceRanges || []}
+                  onChange={(priceRanges) => onChange({ ...values, priceRanges })}
+                  placeholder="All Price Ranges..."
                 />
               </div>
             )}

@@ -1,6 +1,5 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { OptionType } from "../../../context/FilterContext";
 import {
   fetchClosingStockDimensionSummary,
   fetchClosingStockDimensionItems,

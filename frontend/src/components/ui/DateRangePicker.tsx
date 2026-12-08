@@ -80,7 +80,7 @@ export default function DateRangePicker({
   useEffect(() => {
     if (!isOpen || !triggerRef.current) return;
     const rect = triggerRef.current.getBoundingClientRect();
-    const popoverWidth = 620;
+    const popoverWidth = 660;
     const maxLeft = Math.max(8, window.innerWidth - popoverWidth - 12);
     setCoords({
       top: rect.bottom + 6,
@@ -273,8 +273,9 @@ export default function DateRangePicker({
                 selected={selectedRange}
                 onSelect={handleSelect}
                 disabled={disabledMatchers}
-                startMonth={minDateObj}
-                endMonth={maxDateObj}
+                captionLayout="dropdown"
+                startMonth={minDateObj || new Date(2024, 0, 1)}
+                endMonth={maxDateObj || new Date(new Date().getFullYear() + 1, 11, 31)}
                 numberOfMonths={2}
                 defaultMonth={selectedRange?.from || new Date()}
                 className="text-xs rdp-compact"

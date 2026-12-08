@@ -51,6 +51,7 @@ import {
   getMonthlyDcsiAsonHandler,
   exportMonthlyDcsiAsonExcelHandler,
 } from "../controllers/monthly-dcsi-ason.controller";
+import { getPriceRangeItemDetailsHandler } from "../controllers/price-range.controller";
 
 const router = Router();
 const upload = multer({ dest: "uploads/" });
@@ -110,6 +111,9 @@ router.get("/closing-stock/:dimension", getClosingStockDimensionHandler);
 // Monthly DCSI Ason Report (Internal DB: monthly_closing_stock, agg_sale_month, agg_sale_day, branch_master, items)
 router.get("/monthly-dcsi-ason/export-excel", exportMonthlyDcsiAsonExcelHandler);
 router.get("/monthly-dcsi-ason", getMonthlyDcsiAsonHandler);
+
+// Price Range - Item Details Report (Internal DB: items, agg_sale_month, closing_stock / monthly_closing_stock)
+router.get("/price-range/item-details", getPriceRangeItemDetailsHandler);
 
 export default router;
 

@@ -226,13 +226,106 @@ html.dark,
   --rdp-day-width: 30px;
   --rdp-day_button-height: 28px;
   --rdp-day_button-width: 28px;
+  --rdp-nav-height: 28px;
+  --rdp-nav_button-height: 26px;
+  --rdp-nav_button-width: 26px;
+  --rdp-dropdown-gap: 0.35rem;
+  --rdp-months-gap: 1.25rem;
   --rdp-range_middle-background-color: rgba(37, 99, 235, 0.12);
   --rdp-range_middle-color: inherit;
   font-size: 11px;
+}
+
+.rdp-compact .rdp-month_caption {
+  height: 28px;
+  padding: 0 56px 0 4px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.rdp-compact .rdp-nav {
+  z-index: 10;
+  gap: 2px;
+}
+
+.rdp-compact .rdp-button_previous,
+.rdp-compact .rdp-button_next {
+  color: #334155;
+  border-radius: 6px;
+}
+
+.rdp-compact .rdp-button_previous:hover:not(:disabled),
+.rdp-compact .rdp-button_next:hover:not(:disabled) {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+.rdp-compact .rdp-dropdowns {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.rdp-compact .rdp-dropdown_root .rdp-caption_label {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+  background-color: #f8fafc;
+  color: #1e293b;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.rdp-compact .rdp-dropdown_root:hover .rdp-caption_label {
+  border-color: #cbd5e1;
+  background-color: #f1f5f9;
+}
+
+.rdp-compact .rdp-dropdown_root .rdp-chevron {
+  width: 12px;
+  height: 12px;
+}
+
+.rdp-compact .rdp-nav .rdp-chevron {
+  width: 15px;
+  height: 15px;
+  fill: currentColor;
 }
 
 .dark .rdp-compact {
   --rdp-accent-color: #3b82f6;
   --rdp-accent-background-color: rgba(59, 130, 246, 0.25);
   --rdp-range_middle-background-color: rgba(59, 130, 246, 0.2);
+}
+
+.dark .rdp-compact .rdp-button_previous,
+.dark .rdp-compact .rdp-button_next {
+  color: #e2e8f0;
+}
+
+.dark .rdp-compact .rdp-button_previous:hover:not(:disabled),
+.dark .rdp-compact .rdp-button_next:hover:not(:disabled) {
+  background-color: #1e293b;
+  color: #ffffff;
+}
+
+.dark .rdp-compact .rdp-dropdown_root .rdp-caption_label {
+  border-color: #334155;
+  background-color: #1e293b;
+  color: #f1f5f9;
+}
+
+.dark .rdp-compact .rdp-dropdown_root:hover .rdp-caption_label {
+  border-color: #475569;
+  background-color: #334155;
+}
+
+.dark .rdp-compact .rdp-dropdown {
+  color-scheme: dark;
 }

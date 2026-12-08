@@ -15,26 +15,52 @@ export interface DayWiseLocalFilters {
   branches: OptionType[];
   departments: OptionType[];
   categories: OptionType[];
+  subcategories: OptionType[];
   startDate: string;
   endDate: string;
   search: string;
 }
 
-export const DEFAULT_DAY_WISE_FILTERS: DayWiseLocalFilters = {
-  branches: [],
-  departments: [],
-  categories: [],
-  startDate: "",
-  endDate: "",
-  search: "",
-};
+function formatLocalDate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+/**
+ * Returns a dynamic 7-day inclusive range ending today (e.g., Dec 1 to Dec 7 when today is Dec 7).
+ */
+export function getDefaultLast7DaysRange(): { startDate: string; endDate: string } {
+  const end = new Date();
+  const start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 6);
+  return {
+    startDate: formatLocalDate(start),
+    endDate: formatLocalDate(end),
+  };
+}
+
+export function getDefaultDayWiseFilters(): DayWiseLocalFilters {
+  const { startDate, endDate } = getDefaultLast7DaysRange();
+  return {
+    branches: [],
+    departments: [],
+    categories: [],
+    subcategories: [],
+    startDate,
+    endDate,
+    search: "",
+  };
+}
+
+export const DEFAULT_DAY_WISE_FILTERS: DayWiseLocalFilters = getDefaultDayWiseFilters();
 
 export const useDayWiseStockSale = () => {
   const queryClient = useQueryClient();
 
   // Independent, self-contained filter state (decoupled from global FilterContext)
-  const [appliedFilters, setAppliedFilters] = useState<DayWiseLocalFilters>(
-    DEFAULT_DAY_WISE_FILTERS
+  const [appliedFilters, setAppliedFilters] = useState<DayWiseLocalFilters>(() =>
+    getDefaultDayWiseFilters()
   );
   const [page, setPage] = useState<number>(1);
   const [limit, setLimit] = useState<number>(500);
@@ -46,11 +72,10 @@ export const useDayWiseStockSale = () => {
       branches: appliedFilters.branches.map((b) => b.value),
       departments: appliedFilters.departments.map((d) => String(d.value)),
       categories: appliedFilters.categories.map((c) => String(c.value)),
+      subcategories: appliedFilters.subcategories.map((s) => String(s.value)),
       search: appliedFilters.search.trim() || undefined,
       startDate: appliedFilters.startDate || undefined,
       endDate: appliedFilters.endDate || undefined,
-      monthYear:
-        !appliedFilters.startDate && !appliedFilters.endDate ? "2026-11" : undefined,
       page,
       limit,
     };
@@ -108,6 +133,7 @@ export const useDayWiseStockSale = () => {
       (appliedFilters.branches.length > 0 ? 1 : 0) +
       (appliedFilters.departments.length > 0 ? 1 : 0) +
       (appliedFilters.categories.length > 0 ? 1 : 0) +
+      (appliedFilters.subcategories.length > 0 ? 1 : 0) +
       (appliedFilters.startDate || appliedFilters.endDate ? 1 : 0) +
       (appliedFilters.search.trim() ? 1 : 0),
     [appliedFilters]
@@ -122,7 +148,7 @@ export const useDayWiseStockSale = () => {
   const resetFilters = useCallback(() => {
     setPage(1);
     setAccumulatedRows([]);
-    setAppliedFilters(DEFAULT_DAY_WISE_FILTERS);
+    setAppliedFilters(getDefaultDayWiseFilters());
   }, []);
 
   const handleSetLimit = useCallback((nextLimit: number) => {
@@ -154,11 +180,10 @@ export const useDayWiseStockSale = () => {
         branches: appliedFilters.branches.map((b) => b.value),
         departments: appliedFilters.departments.map((d) => String(d.value)),
         categories: appliedFilters.categories.map((c) => String(c.value)),
+        subcategories: appliedFilters.subcategories.map((s) => String(s.value)),
         search: appliedFilters.search.trim() || undefined,
         startDate: appliedFilters.startDate || undefined,
         endDate: appliedFilters.endDate || undefined,
-        monthYear:
-          !appliedFilters.startDate && !appliedFilters.endDate ? "2026-11" : undefined,
       };
 
       const url = getDayWiseStockSaleExportUrl(exportParams);

@@ -1,5 +1,6 @@
 import type { Response } from "express";
 import ExcelJS from "exceljs";
+import { Prisma } from "@prisma/client";
 import prisma from "../../../database/prisma";
 
 export const DCSI_MONTHS = [
@@ -71,10 +72,6 @@ export interface MonthlyDcsiAsonRow {
   Jan: DcsiMonthMetrics;
   Feb: DcsiMonthMetrics;
   Mar: DcsiMonthMetrics;
-}
-
-function escapeSql(val: string): string {
-  return String(val).replace(/'/g, "''");
 }
 
 function toArray(val?: string | string[]): string[] {
@@ -216,7 +213,8 @@ function getDcsiSummaryIndexesSql(tableName: string): string {
 export async function ensureMonthlyDcsiAsonSummaryTable() {
   if (tableEnsured) return;
 
-  await prisma.$executeRawUnsafe(`
+  await prisma.$executeRaw(
+    Prisma.raw(`
     IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'monthly_dcsi_ason_summary')
     BEGIN
       CREATE TABLE monthly_dcsi_ason_summary (
@@ -224,11 +222,13 @@ export async function ensureMonthlyDcsiAsonSummaryTable() {
       );
       ${getDcsiSummaryIndexesSql("monthly_dcsi_ason_summary")}
     END
-  `);
+  `)
+  );
 
   // Upgrade existing tables that were created before Dec–Mar columns existed
   for (const m of ["dec", "jan", "feb", "mar"]) {
-    await prisma.$executeRawUnsafe(`
+    await prisma.$executeRaw(
+      Prisma.raw(`
       IF COL_LENGTH('monthly_dcsi_ason_summary', '${m}_sale_qty') IS NULL
       BEGIN
         ALTER TABLE monthly_dcsi_ason_summary ADD
@@ -243,7 +243,8 @@ export async function ensureMonthlyDcsiAsonSummaryTable() {
           ${m}_sale_val_contb_pct FLOAT NOT NULL DEFAULT 0,
           ${m}_dept_sale_val_contb_pct FLOAT NOT NULL DEFAULT 0;
       END
-    `);
+    `)
+    );
   }
 
   tableEnsured = true;
@@ -255,8 +256,8 @@ export async function ensureMonthlyDcsiAsonSummaryTable() {
 export async function ensureMonthlyDcsiAsonSummaryPopulated(): Promise<void> {
   try {
     await ensureMonthlyDcsiAsonSummaryTable();
-    const res = await prisma.$queryRawUnsafe<any[]>(
-      `SELECT TOP 1 1 AS hasRow FROM monthly_dcsi_ason_summary WITH (NOLOCK);`
+    const res = await prisma.$queryRaw<any[]>(
+      Prisma.sql`SELECT TOP 1 1 AS hasRow FROM monthly_dcsi_ason_summary WITH (NOLOCK);`
     );
     if (res && res.length > 0) {
       summaryPopulated = true;
@@ -285,11 +286,8 @@ export async function refreshMonthlyDcsiAsonSummary(): Promise<number> {
       asdEndDate,
     } = getDynamicDcsiFiscalContext();
 
-    const closingInList = closingMonthYears.map((ym) => `'${ym}'`).join(",");
-    const asmInList = asmYearMonths.join(",");
-
     const [branchRows, openingRows, asmRows, asdRows] = await Promise.all([
-      prisma.$queryRawUnsafe<any[]>(`
+      prisma.$queryRaw<any[]>(Prisma.sql`
         SELECT
           branch_code AS branchCode,
           COALESCE(NULLIF(LTRIM(RTRIM(branch_name)), ''), CONCAT('Branch ', branch_code)) AS branchName,
@@ -297,8 +295,8 @@ export async function refreshMonthlyDcsiAsonSummary(): Promise<number> {
           ISNULL(state, '') AS state
         FROM branch_master WITH (NOLOCK);
       `),
-      closingInList
-        ? prisma.$queryRawUnsafe<any[]>(`
+      closingMonthYears.length > 0
+        ? prisma.$queryRaw<any[]>(Prisma.sql`
             SELECT
               mcs.branch_code AS branchCode,
               COALESCE(NULLIF(LTRIM(RTRIM(it.department)), ''), 'UNASSIGNED') AS department,
@@ -310,7 +308,7 @@ export async function refreshMonthlyDcsiAsonSummary(): Promise<number> {
               SUM(mcs.cs_val_sp) AS csValSp
             FROM monthly_closing_stock mcs WITH (NOLOCK)
             LEFT JOIN items it WITH (NOLOCK) ON mcs.user_code = it.item_code
-            WHERE mcs.month_year IN (${closingInList})
+            WHERE mcs.month_year IN (${Prisma.join(closingMonthYears)})
             GROUP BY
               mcs.branch_code,
               COALESCE(NULLIF(LTRIM(RTRIM(it.department)), ''), 'UNASSIGNED'),
@@ -321,8 +319,8 @@ export async function refreshMonthlyDcsiAsonSummary(): Promise<number> {
             OPTION (HASH GROUP, HASH JOIN);
           `)
         : Promise.resolve([]),
-      asmInList
-        ? prisma.$queryRawUnsafe<any[]>(`
+      asmYearMonths.length > 0
+        ? prisma.$queryRaw<any[]>(Prisma.sql`
             SELECT
               a.store_code AS branchCode,
               COALESCE(NULLIF(LTRIM(RTRIM(it.department)), ''), 'UNASSIGNED') AS department,
@@ -334,7 +332,7 @@ export async function refreshMonthlyDcsiAsonSummary(): Promise<number> {
               SUM(a.net_sale_incl_coupon) AS saleVal
             FROM agg_sale_month a WITH (NOLOCK)
             LEFT JOIN items it WITH (NOLOCK) ON a.item_code = it.item_code
-            WHERE a.fin_year_month IN (${asmInList})
+            WHERE a.fin_year_month IN (${Prisma.join(asmYearMonths)})
             GROUP BY
               a.store_code,
               COALESCE(NULLIF(LTRIM(RTRIM(it.department)), ''), 'UNASSIGNED'),
@@ -345,7 +343,7 @@ export async function refreshMonthlyDcsiAsonSummary(): Promise<number> {
             OPTION (HASH GROUP, HASH JOIN);
           `)
         : Promise.resolve([]),
-      prisma.$queryRawUnsafe<any[]>(`
+      prisma.$queryRaw<any[]>(Prisma.sql`
         SELECT
           a.store_code AS branchCode,
           COALESCE(NULLIF(LTRIM(RTRIM(it.department)), ''), 'UNASSIGNED') AS department,
@@ -357,7 +355,7 @@ export async function refreshMonthlyDcsiAsonSummary(): Promise<number> {
           SUM(a.net_sale_incl_coupon) AS saleVal
         FROM agg_sale_day a WITH (NOLOCK)
         LEFT JOIN items it WITH (NOLOCK) ON a.item_code = it.item_code
-        WHERE a.sale_date >= '${asdStartDate}' AND a.sale_date <= '${asdEndDate}'
+        WHERE a.sale_date >= ${asdStartDate} AND a.sale_date <= ${asdEndDate}
         GROUP BY
           a.store_code,
           COALESCE(NULLIF(LTRIM(RTRIM(it.department)), ''), 'UNASSIGNED'),
@@ -512,60 +510,72 @@ export async function refreshMonthlyDcsiAsonSummary(): Promise<number> {
       ];
     }).join(", ");
 
-    const numOrNull = (v: number | null) => (v == null ? "NULL" : Number(v));
+    const numOrNull = (v: number | null) => (v == null ? null : Number(v));
     const stagingTable = "monthly_dcsi_ason_summary_staging";
 
-    await prisma.$executeRawUnsafe(`
+    await prisma.$executeRaw(
+      Prisma.raw(`
       IF OBJECT_ID('${stagingTable}', 'U') IS NOT NULL
         DROP TABLE ${stagingTable};
       CREATE TABLE ${stagingTable} (
         ${getDcsiSummaryTableBodySql()}
       );
-    `);
+    `)
+    );
 
     try {
-      const chunkSize = 500;
+      // Each row binds 12 base params + 8 params * 12 months = 108 params; 15 rows = 1,620 params (< SQL Server 2,100 limit)
+      const chunkSize = 15;
       const totalChunks = Math.ceil(allRows.length / chunkSize);
       console.log(`[MonthlyDcsiAson] Inserting ${allRows.length} summary rows into staging in ${totalChunks} sequential chunks...`);
 
+      const stagingTableSql = Prisma.raw(stagingTable);
+      const monthColNamesSql = Prisma.raw(monthColNames);
+
       for (let i = 0; i < allRows.length; i += chunkSize) {
         const slice = allRows.slice(i, i + chunkSize);
-        const valuesSql = slice
-          .map((r) => {
-            const mVals = DCSI_MONTHS.map((m) => {
-              const mm = r[m];
-              return `${numOrNull(mm.osq)}, ${numOrNull(mm.osv)}, ${numOrNull(mm.stockContbPct)}, ${numOrNull(mm.deptOsvContbPct)}, NULL, NULL, ${mm.saleQty}, ${mm.saleVal}, ${mm.saleValContbPct}, ${mm.deptSaleValContbPct}`;
-            }).join(", ");
+        const rowTuples = slice.map((r) => {
+          const monthValueParts = DCSI_MONTHS.map((m) => {
+            const mm = r[m];
+            return Prisma.sql`${numOrNull(mm.osq)}, ${numOrNull(mm.osv)}, ${numOrNull(mm.stockContbPct)}, ${numOrNull(mm.deptOsvContbPct)}, NULL, NULL, ${mm.saleQty}, ${mm.saleVal}, ${mm.saleValContbPct}, ${mm.deptSaleValContbPct}`;
+          });
 
-            return `('${escapeSql(r.id)}', ${Number(r.branchCode)}, '${escapeSql(r.branchName)}', '${escapeSql(r.city)}', '${escapeSql(r.state)}', '${escapeSql(r.department)}', '${escapeSql(r.category)}', '${escapeSql(r.subCategory)}', '${escapeSql(r.impLocal)}', ${r.totalSaleQty}, ${r.totalSaleVal}, ${r.totalSaleValContbPct}, ${mVals})`;
-          })
-          .join(",\n");
+          return Prisma.sql`(${r.id}, ${Number(r.branchCode)}, ${r.branchName}, ${r.city}, ${r.state}, ${r.department}, ${r.category}, ${r.subCategory}, ${r.impLocal}, ${r.totalSaleQty}, ${r.totalSaleVal}, ${r.totalSaleValContbPct}, ${Prisma.join(monthValueParts, ", ")})`;
+        });
 
-        await prisma.$executeRawUnsafe(`
-          INSERT INTO ${stagingTable} (
+        await prisma.$executeRaw(
+          Prisma.sql`
+          INSERT INTO ${stagingTableSql} (
             row_key, branch_code, branch_name, city, state, department, category, sub_category, imp_local,
-            total_sale_qty, total_sale_val, total_sale_val_contb_pct, ${monthColNames}
+            total_sale_qty, total_sale_val, total_sale_val_contb_pct, ${monthColNamesSql}
           ) VALUES
-          ${valuesSql};
-        `);
+          ${Prisma.join(rowTuples, ",\n")};
+        `
+        );
       }
 
       // Build indexes on staging before swap so readers never hit an unindexed table
-      await prisma.$executeRawUnsafe(getDcsiSummaryIndexesSql(stagingTable));
+      await prisma.$executeRaw(Prisma.raw(getDcsiSummaryIndexesSql(stagingTable)));
 
       // Atomic swap: drop live table and rename staging -> live in one transaction
-      await prisma.$executeRawUnsafe(`
+      await prisma.$executeRaw(
+        Prisma.raw(`
         BEGIN TRAN;
         IF OBJECT_ID('monthly_dcsi_ason_summary', 'U') IS NOT NULL
           DROP TABLE monthly_dcsi_ason_summary;
         EXEC sp_rename '${stagingTable}', 'monthly_dcsi_ason_summary';
         COMMIT TRAN;
-      `);
+      `)
+      );
     } catch (err) {
-      await prisma.$executeRawUnsafe(`
+      await prisma
+        .$executeRaw(
+          Prisma.raw(`
         IF OBJECT_ID('${stagingTable}', 'U') IS NOT NULL
           DROP TABLE ${stagingTable};
-      `).catch(() => {});
+      `)
+        )
+        .catch(() => {});
       throw err;
     }
 
@@ -581,63 +591,61 @@ export async function refreshMonthlyDcsiAsonSummary(): Promise<number> {
   return refreshPromise;
 }
 
-function buildSummaryWhere(filters: MonthlyDcsiAsonFilters): string {
-  const conditions: string[] = [];
+function buildSummaryWhere(filters: MonthlyDcsiAsonFilters): Prisma.Sql {
+  const conditions: Prisma.Sql[] = [];
 
   const branches = toArray(filters.branches)
     .map((b) => Number(b))
     .filter((n) => !Number.isNaN(n));
   if (branches.length > 0) {
-    conditions.push(`branch_code IN (${branches.join(",")})`);
+    conditions.push(Prisma.sql`branch_code IN (${Prisma.join(branches)})`);
   }
 
   const states = toArray(filters.states);
   if (states.length > 0) {
-    conditions.push(`state IN (${states.map((s) => `'${escapeSql(s)}'`).join(",")})`);
+    conditions.push(Prisma.sql`state IN (${Prisma.join(states)})`);
   }
 
   const cities = toArray(filters.cities);
   if (cities.length > 0) {
-    conditions.push(`city IN (${cities.map((c) => `'${escapeSql(c)}'`).join(",")})`);
+    conditions.push(Prisma.sql`city IN (${Prisma.join(cities)})`);
   }
 
   const departments = toArray(filters.departments);
   if (departments.length > 0) {
-    conditions.push(`department IN (${departments.map((d) => `'${escapeSql(d)}'`).join(",")})`);
+    conditions.push(Prisma.sql`department IN (${Prisma.join(departments)})`);
   }
 
   const categories = toArray(filters.categories);
   if (categories.length > 0) {
-    conditions.push(`category IN (${categories.map((c) => `'${escapeSql(c)}'`).join(",")})`);
+    conditions.push(Prisma.sql`category IN (${Prisma.join(categories)})`);
   }
 
   const subcategories = toArray(filters.subcategories);
   if (subcategories.length > 0) {
-    conditions.push(`sub_category IN (${subcategories.map((s) => `'${escapeSql(s)}'`).join(",")})`);
+    conditions.push(Prisma.sql`sub_category IN (${Prisma.join(subcategories)})`);
   }
 
-  const sourcingList = toArray(filters.sourcing);
+  const sourcingList = toArray(filters.sourcing).map((s) => s.toUpperCase());
   if (sourcingList.length > 0) {
-    conditions.push(
-      `imp_local IN (${sourcingList.map((s) => `'${escapeSql(s.toUpperCase())}'`).join(",")})`
-    );
+    conditions.push(Prisma.sql`imp_local IN (${Prisma.join(sourcingList)})`);
   }
 
   if (filters.search && filters.search.trim()) {
-    const q = escapeSql(filters.search.trim());
-    conditions.push(`(
-      CAST(branch_code AS varchar(20)) LIKE '%${q}%'
-      OR branch_name LIKE '%${q}%'
-      OR city LIKE '%${q}%'
-      OR state LIKE '%${q}%'
-      OR department LIKE '%${q}%'
-      OR category LIKE '%${q}%'
-      OR sub_category LIKE '%${q}%'
-      OR imp_local LIKE '%${q}%'
+    const qPattern = `%${filters.search.trim()}%`;
+    conditions.push(Prisma.sql`(
+      CAST(branch_code AS varchar(20)) LIKE ${qPattern}
+      OR branch_name LIKE ${qPattern}
+      OR city LIKE ${qPattern}
+      OR state LIKE ${qPattern}
+      OR department LIKE ${qPattern}
+      OR category LIKE ${qPattern}
+      OR sub_category LIKE ${qPattern}
+      OR imp_local LIKE ${qPattern}
     )`);
   }
 
-  return conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+  return conditions.length > 0 ? Prisma.sql`WHERE ${Prisma.join(conditions, " AND ")}` : Prisma.empty;
 }
 
 function mapSummaryRow(r: any): MonthlyDcsiAsonRow {
@@ -681,8 +689,8 @@ export async function getMonthlyDcsiAsonData(filters: MonthlyDcsiAsonFilters = {
   if (filters.refresh) {
     await refreshMonthlyDcsiAsonSummary();
   } else if (!summaryPopulated) {
-    const cntRes = await prisma.$queryRawUnsafe<any[]>(
-      `SELECT TOP 1 1 AS hasRow FROM monthly_dcsi_ason_summary WITH (NOLOCK);`
+    const cntRes = await prisma.$queryRaw<any[]>(
+      Prisma.sql`SELECT TOP 1 1 AS hasRow FROM monthly_dcsi_ason_summary WITH (NOLOCK);`
     );
     if (!cntRes || cntRes.length === 0) {
       await refreshMonthlyDcsiAsonSummary();
@@ -698,20 +706,22 @@ export async function getMonthlyDcsiAsonData(filters: MonthlyDcsiAsonFilters = {
   const offset = (page - 1) * limit;
   const whereSql = buildSummaryWhere(filters);
 
-  const sumColsSql = activeMonths
-    .map((m) => {
-      const p = m.toLowerCase();
-      return `
+  const sumColsSql = Prisma.raw(
+    activeMonths
+      .map((m) => {
+        const p = m.toLowerCase();
+        return `
       ${m === "Apr" ? "NULL" : `SUM(${p}_osq)`} AS ${p}_osq,
       ${m === "Apr" ? "NULL" : `SUM(${p}_osv)`} AS ${p}_osv,
       SUM(${p}_sale_qty) AS ${p}_sale_qty,
       SUM(${p}_sale_val) AS ${p}_sale_val
     `;
-    })
-    .join(",\n");
+      })
+      .join(",\n")
+  );
 
   const [totalsRes, pageRows] = await Promise.all([
-    prisma.$queryRawUnsafe<any[]>(`
+    prisma.$queryRaw<any[]>(Prisma.sql`
       SELECT
         COUNT(*) AS totalRecords,
         ISNULL(SUM(total_sale_qty), 0) AS total_sale_qty,
@@ -720,22 +730,20 @@ export async function getMonthlyDcsiAsonData(filters: MonthlyDcsiAsonFilters = {
       FROM monthly_dcsi_ason_summary WITH (NOLOCK)
       ${whereSql};
     `),
-    prisma.$queryRawUnsafe<any[]>(
-      isExport
-        ? `
+    isExport
+      ? prisma.$queryRaw<any[]>(Prisma.sql`
           SELECT *
           FROM monthly_dcsi_ason_summary WITH (NOLOCK)
           ${whereSql}
           ORDER BY branch_code ASC, total_sale_val DESC;
-        `
-        : `
+        `)
+      : prisma.$queryRaw<any[]>(Prisma.sql`
           SELECT *
           FROM monthly_dcsi_ason_summary WITH (NOLOCK)
           ${whereSql}
           ORDER BY branch_code ASC, total_sale_val DESC
           OFFSET ${offset} ROWS FETCH NEXT ${limit} ROWS ONLY;
-        `
-    ),
+        `),
   ]);
 
   const tot = totalsRes?.[0] || {};

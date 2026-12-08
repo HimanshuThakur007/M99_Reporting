@@ -867,7 +867,7 @@ export async function getClosingStockFromReportingDb(filters: {
 }
 
 export interface MonthlyClosingStockExtractOptions {
-  startMonthYear?: string; // YYYY-MM, defaults to April of current Indian FY (e.g. 2026-04)
+  startMonthYear?: string; // YYYY-MM, defaults to 2024-04 (01-04-2024)
   endMonthYear?: string; // YYYY-MM, defaults to current month
   branchFrom?: number;
   branchTo?: number;
@@ -893,7 +893,7 @@ export interface MonthlyClosingMonthSummary {
 }
 
 /**
- * Build list of (monthYear, reportEndDate) from April of current FY up to yesterday's month.
+ * Build list of (monthYear, reportEndDate) from 2024-04 (or startMonthYear) up to yesterday's month.
  * Past months use their month-end date; the current month uses yesterday (DATEADD(DAY, -1, GETDATE())).
  */
 export function getMonthlyClosingDatesFromAprilToNow(
@@ -905,8 +905,8 @@ export function getMonthlyClosingDatesFromAprilToNow(
   const endY = yesterday.getFullYear();
   const endM = yesterday.getMonth() + 1;
 
-  // Default start: April of current Indian FY
-  let startY = endM >= 4 ? endY : endY - 1;
+  // Default start: 01-04-2024 (FY 2024-25 onwards)
+  let startY = 2024;
   let startM = 4;
 
   if (startMonthYear && /^\d{4}-\d{2}$/.test(startMonthYear)) {
@@ -955,7 +955,7 @@ export function getMonthlyClosingDatesFromAprilToNow(
 }
 
 /**
- * Extract Monthly Closing Stock from Logic ERP (from April to current month)
+ * Extract Monthly Closing Stock from Logic ERP (from 2024-04 to current month)
  * and save into `monthly_closing_stock` in our Reporting DB.
  */
 export async function syncMonthlyClosingStockToReportingDb(
@@ -963,14 +963,10 @@ export async function syncMonthlyClosingStockToReportingDb(
 ) {
   const overallStart = Date.now();
   console.log("============================================================");
-  console.log("🚀 EXTRACTING MONTHLY CLOSING STOCK (APRIL TO TILL NOW)");
+  console.log("🚀 EXTRACTING MONTHLY CLOSING STOCK (2024-04 TO TILL NOW)");
   console.log("============================================================");
 
   await ensureAllTablesExist();
-
-  const { activeSuffix } = await detectLogicFinYearSuffix(options.finYear || "20262027");
-  const fySuffix = activeSuffix || "20262027";
-  console.log(`[MonthlyClosingStockSync] Using Financial Year table: STK_Dtxn${fySuffix}`);
 
   const monthTargets = getMonthlyClosingDatesFromAprilToNow(
     options.startMonthYear,
@@ -1048,6 +1044,16 @@ export async function syncMonthlyClosingStockToReportingDb(
     console.log(`\n📅 [${target.monthYear}] Syncing Closing Stock as on ${target.reportEndDate}...`);
     await markCheckpointInProgress("monthly_closing_stock", target.monthYear);
 
+    // Resolve the Logic ERP Financial Year table suffix for this specific month
+    const [mYearStr, mMonthStr] = target.monthYear.split("-");
+    const mYear = Number(mYearStr);
+    const mMonth = Number(mMonthStr);
+    const fyStart = mMonth >= 4 ? mYear : mYear - 1;
+    const expectedFy = options.finYear || `${fyStart}${fyStart + 1}`;
+    const { activeSuffix } = await detectLogicFinYearSuffix(expectedFy);
+    const monthFySuffix = activeSuffix || expectedFy;
+    console.log(`[MonthlyClosingStockSync] [${target.monthYear}] Using Financial Year table: STK_Dtxn${monthFySuffix}`);
+
     let currentIndex = 0;
     let monthRowsSaved = 0;
     let branchesWithStock = 0;
@@ -1069,7 +1075,7 @@ export async function syncMonthlyClosingStockToReportingDb(
           godowns: options.godowns,
           includeWarehouses: options.includeWarehouses,
         },
-        fySuffix
+        monthFySuffix
       );
 
       try {

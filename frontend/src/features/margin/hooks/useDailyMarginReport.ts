@@ -2,6 +2,7 @@ import { useMemo, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type ExcelJS from "exceljs";
 import { useLocalReportFilters } from "../../../hooks/useLocalReportFilters";
+import { getDefaultLast3MonthsRange } from "../../../utils/dateRangeHelpers";
 import {
   fetchDailyMarginReport,
   type DailyMarginFilterParams,
@@ -14,7 +15,8 @@ import type { DailyMarginSummaryMetrics } from "../types/dailyMarginReport.types
 
 export function useDailyMarginReport() {
   const queryClient = useQueryClient();
-  const localFilters = useLocalReportFilters();
+  const defaultRange = useMemo(() => getDefaultLast3MonthsRange(), []);
+  const localFilters = useLocalReportFilters(defaultRange);
   const { applied } = localFilters;
 
   const apiFilterParams = useMemo<DailyMarginFilterParams>(

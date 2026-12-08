@@ -54,7 +54,7 @@ export default function ApiCatalogPage() {
   // Expanded rows & sub-tabs
   const [expandedApis, setExpandedApis] = useState<Set<string>>(new Set());
   const [activeSubTab, setActiveSubTab] = useState<
-    Record<string, "params" | "request" | "response" | "try">
+    Record<string, "params" | "request" | "response" | "dataSource" | "try">
   >({});
 
   // Copy feedback
@@ -252,7 +252,7 @@ export default function ApiCatalogPage() {
   const postCount = apis.filter((a) => a.method === "POST").length;
 
   return (
-    <div className="flex-1 overflow-y-auto p-2 space-y-2.5 animate-fadeIn">
+    <div className="flex-1 min-h-0 flex flex-col overflow-hidden p-2 gap-2.5 animate-fadeIn">
       {/* Toast Notification */}
       {toast && (
         <div
@@ -471,7 +471,7 @@ export default function ApiCatalogPage() {
       </div>
 
       {/* 3. High-Density API Catalog Table */}
-      <div className="rounded-xl bg-white dark:bg-[#0d1424] border border-slate-200/90 dark:border-slate-800 shadow-2xs overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col rounded-xl bg-white dark:bg-[#0d1424] border border-slate-200/90 dark:border-slate-800 shadow-2xs overflow-hidden">
         {isLoading && apis.length === 0 ? (
           <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-400">
             <Loader2 size={22} className="animate-spin text-accent" />
@@ -485,16 +485,16 @@ export default function ApiCatalogPage() {
             <p className="text-xs font-semibold">No matching APIs found</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="flex-1 min-h-0 overflow-auto">
             <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-slate-50/90 dark:bg-slate-900/70 border-b border-slate-200/80 dark:border-slate-800 text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <thead className="sticky top-0 z-20">
+                <tr className="bg-slate-50 dark:bg-[#0b1120] border-b border-slate-200/80 dark:border-slate-800 text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   <th className="py-2 px-3 w-[82px]">Method</th>
                   <th className="py-2 px-3">Endpoint</th>
                   <th className="py-2 px-3">Name & Description</th>
                   <th className="py-2 px-3">Module</th>
                   <th className="py-2 px-3 text-right">Inputs</th>
-                  <th className="py-2 px-3 text-right w-[160px] sticky right-0 bg-slate-50/95 dark:bg-[#0b1120] border-l border-slate-200/60 dark:border-slate-800/80">
+                  <th className="py-2 px-3 text-right w-[160px] sticky right-0 z-30 bg-slate-50 dark:bg-[#0b1120] border-l border-slate-200/60 dark:border-slate-800/80">
                     Actions
                   </th>
                 </tr>
@@ -656,6 +656,7 @@ export default function ApiCatalogPage() {
                                       },
                                       { id: "request", label: "Example Request" },
                                       { id: "response", label: "Example Response" },
+                                      { id: "dataSource", label: "Summary, Joins & Formulas" },
                                       { id: "try", label: "Try It Out (Live)" },
                                     ] as const
                                   ).map((t) => {
@@ -957,6 +958,106 @@ export default function ApiCatalogPage() {
                                       </pre>
                                     </div>
                                   )}
+                                </div>
+                              )}
+
+                              {/* Tab 5: Data Source & Tables */}
+                              {subTab === "dataSource" && (
+                                <div className="space-y-2.5">
+                                  <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d1424] p-2.5">
+                                    <div className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
+                                      Overall Summary &amp; How It Works
+                                    </div>
+                                    <p className="text-[11px] text-slate-700 dark:text-slate-200 leading-relaxed">
+                                      {apiItem.dataSource?.summary ||
+                                        `Served by the ${apiItem.module} module from the reporting database.`}
+                                    </p>
+                                    {apiItem.dataSource?.notes && (
+                                      <p className="text-[10px] text-amber-600 dark:text-amber-400 mt-1.5 font-medium">
+                                        Note: {apiItem.dataSource.notes}
+                                      </p>
+                                    )}
+                                  </div>
+
+                                  {apiItem.dataSource?.tables && apiItem.dataSource.tables.length > 0 && (
+                                    <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d1424]">
+                                      <table className="w-full text-left border-collapse text-[11px]">
+                                        <thead>
+                                          <tr className="bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-[10px] font-bold uppercase text-slate-500">
+                                            <th className="py-1.5 px-2.5">Database</th>
+                                            <th className="py-1.5 px-2.5">Table(s)</th>
+                                            <th className="py-1.5 px-2.5">Role / Purpose</th>
+                                            <th className="py-1.5 px-2.5">Key Columns</th>
+                                          </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                                          {apiItem.dataSource.tables.map((tbl, idx) => (
+                                            <tr key={idx}>
+                                              <td className="py-1.5 px-2.5 whitespace-nowrap font-semibold text-indigo-600 dark:text-indigo-400">
+                                                {tbl.database}
+                                              </td>
+                                              <td className="py-1.5 px-2.5 font-mono font-bold text-slate-800 dark:text-slate-100">
+                                                {tbl.table}
+                                              </td>
+                                              <td className="py-1.5 px-2.5 text-slate-600 dark:text-slate-300">
+                                                {tbl.role}
+                                              </td>
+                                              <td className="py-1.5 px-2.5 font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                                                {tbl.columns || "-"}
+                                              </td>
+                                            </tr>
+                                          ))}
+                                        </tbody>
+                                      </table>
+                                    </div>
+                                  )}
+
+                                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                                    {apiItem.dataSource?.joins && apiItem.dataSource.joins.length > 0 && (
+                                      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d1424] p-2.5">
+                                        <div className="text-[10px] font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 mb-1.5">
+                                          Joins &amp; Relationships
+                                        </div>
+                                        <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-300 list-disc pl-4">
+                                          {apiItem.dataSource.joins.map((j, idx) => (
+                                            <li key={idx} className="font-mono text-[10px] leading-relaxed">
+                                              {j}
+                                            </li>
+                                          ))}
+                                        </ul>
+                                      </div>
+                                    )}
+
+                                    {apiItem.dataSource?.calculations && apiItem.dataSource.calculations.length > 0 && (
+                                      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d1424] p-2.5">
+                                        <div className="text-[10px] font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400 mb-1.5">
+                                          Calculations &amp; Formulas
+                                        </div>
+                                        <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-300 list-disc pl-4">
+                                          {apiItem.dataSource.calculations.map((c, idx) => (
+                                            <li key={idx} className="leading-relaxed">
+                                              {c}
+                                            </li>
+                                          ))}
+                                        </ul>
+                                      </div>
+                                    )}
+
+                                    {apiItem.dataSource?.filtersAndRules && apiItem.dataSource.filtersAndRules.length > 0 && (
+                                      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d1424] p-2.5">
+                                        <div className="text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400 mb-1.5">
+                                          Filters, Fallbacks &amp; Rules
+                                        </div>
+                                        <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-300 list-disc pl-4">
+                                          {apiItem.dataSource.filtersAndRules.map((f, idx) => (
+                                            <li key={idx} className="leading-relaxed">
+                                              {f}
+                                            </li>
+                                          ))}
+                                        </ul>
+                                      </div>
+                                    )}
+                                  </div>
                                 </div>
                               )}
                             </div>

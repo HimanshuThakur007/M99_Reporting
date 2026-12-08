@@ -3,13 +3,13 @@ import { ensureAllTablesExist } from "../database/init";
 
 async function main() {
   console.log("==========================================================");
-  console.log("📦 RUNNING MONTHLY CLOSING STOCK SYNC (APRIL TO TILL NOW)");
+  console.log("📦 RUNNING MONTHLY CLOSING STOCK SYNC (2024-04 TO TILL NOW)");
   console.log("==========================================================\n");
 
   await ensureAllTablesExist();
 
   // Optional CLI args:
-  // arg 2: startMonthYear (e.g. "2026-04" or "default")
+  // arg 2: startMonthYear (e.g. "2024-04" or "default")
   // arg 3: endMonthYear (e.g. "2026-11" or "default")
   // arg 4: force ("true" to re-sync completed months)
   // arg 5: branchFrom (e.g. "5003" or "all")

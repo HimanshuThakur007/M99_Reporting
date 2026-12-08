@@ -1,5 +1,7 @@
+import { Prisma } from "@prisma/client";
 import prisma from "../../../database/prisma";
 import { summaryCache } from "../../../utils/cache";
+import { sanitizeDateStr } from "../../../utils/sqlHelpers";
 import ExcelJS from "exceljs";
 
 export interface ItemMarginComparisonQueryParams {
@@ -81,14 +83,16 @@ export async function getMonthBenchmarks(
   finYear = 2026,
   options?: {
     useDailyTable?: boolean;
-    salesWhereSql?: string;
-    itemWhereSql?: string;
+    salesWhereSql?: Prisma.Sql;
+    itemWhereSql?: Prisma.Sql;
+    hasItemFilter?: boolean;
+    cacheSignature?: string;
   }
 ): Promise<MonthBenchmark[]> {
   const useDaily = Boolean(options?.useDailyTable);
-  const salesWhereSql = options?.salesWhereSql || `a.fin_year = ${finYear}`;
-  const itemWhereSql = options?.itemWhereSql || "1=1";
-  const cacheKey = `item-margin-benchmarks::${useDaily ? "day" : "month"}::${salesWhereSql}::${itemWhereSql}`;
+  const salesWhereSql = options?.salesWhereSql || Prisma.sql`a.fin_year = ${finYear}`;
+  const itemWhereSql = options?.itemWhereSql || Prisma.sql`1=1`;
+  const cacheKey = `item-margin-benchmarks::${useDaily ? "day" : "month"}::${options?.cacheSignature || finYear}`;
   const cached = summaryCache.get(cacheKey);
   if (cached) {
     return cached;
@@ -96,12 +100,15 @@ export async function getMonthBenchmarks(
 
   try {
     const table = useDaily ? "agg_sale_day" : "agg_sale_month";
-    const needsItemJoin = itemWhereSql !== "1=1";
+    const needsItemJoin = Boolean(options?.hasItemFilter);
     const itemJoinSql = needsItemJoin
-      ? "INNER HASH JOIN items i WITH (NOLOCK) ON i.item_code = a.item_code"
-      : "";
+      ? Prisma.sql`INNER HASH JOIN items i WITH (NOLOCK) ON i.item_code = a.item_code`
+      : Prisma.empty;
+    const optionClause = Prisma.raw(
+      `OPTION (HASH GROUP${needsItemJoin ? ", HASH JOIN" : ""})`
+    );
 
-    const raw = await prisma.$queryRawUnsafe<any[]>(`
+    const raw = await prisma.$queryRaw<any[]>(Prisma.sql`
       SELECT
         a.fin_month_no,
         CASE
@@ -110,14 +117,14 @@ export async function getMonthBenchmarks(
           ELSE NULL
         END as avg_margin,
         COUNT(DISTINCT a.item_code) as total_items
-      FROM ${table} a WITH (NOLOCK)
+      FROM ${Prisma.raw(table)} a WITH (NOLOCK)
       ${itemJoinSql}
       WHERE ${salesWhereSql}
-        AND ${OUTLIER_GUARD_SQL}
+        AND ${Prisma.raw(OUTLIER_GUARD_SQL)}
         AND ${itemWhereSql}
       GROUP BY a.fin_month_no
       ORDER BY a.fin_month_no
-      OPTION (HASH GROUP${needsItemJoin ? ", HASH JOIN" : ""});
+      ${optionClause};
     `);
 
     const result = (raw || []).map((r) => {
@@ -179,110 +186,127 @@ export async function fetchItemMarginComparisonData(
   );
   const offset = (page - 1) * limit;
 
-  const startDate = params.startDate?.trim() || undefined;
-  const endDate = params.endDate?.trim() || undefined;
+  const startDate = sanitizeDateStr(params.startDate);
+  const endDate = sanitizeDateStr(params.endDate);
   const useDailyTable = Boolean(startDate || endDate);
   const salesTable = useDailyTable ? "agg_sale_day" : "agg_sale_month";
 
-  // Build sales-level filters (Date range + Branches)
-  const salesWhereClauses: string[] = [];
+  // Build parameterized sales-level filters (Date range + Branches)
+  const salesWhereClauses: Prisma.Sql[] = [];
   if (useDailyTable) {
-    if (startDate) salesWhereClauses.push(`a.sale_date >= '${escapeSql(startDate)}'`);
-    if (endDate) salesWhereClauses.push(`a.sale_date <= '${escapeSql(endDate)}'`);
+    if (startDate) salesWhereClauses.push(Prisma.sql`a.sale_date >= ${startDate}`);
+    if (endDate) salesWhereClauses.push(Prisma.sql`a.sale_date <= ${endDate}`);
   } else {
-    salesWhereClauses.push(`a.fin_year = ${finYear}`);
+    salesWhereClauses.push(Prisma.sql`a.fin_year = ${finYear}`);
   }
 
   const branchCodes = parseListParam(params.branches)
     .map((b) => Number(b))
     .filter((n) => !isNaN(n) && n > 0);
   if (branchCodes.length > 0) {
-    salesWhereClauses.push(`a.store_code IN (${branchCodes.join(",")})`);
+    salesWhereClauses.push(Prisma.sql`a.store_code IN (${Prisma.join(branchCodes)})`);
   }
 
-  const salesWhereSql = salesWhereClauses.join(" AND ");
+  const salesWhereSql = Prisma.join(salesWhereClauses, " AND ");
 
-  // 2. Build item-level where filters
-  const whereClauses: string[] = ["1=1"];
+  // 2. Build parameterized item-level where filters
+  const whereClauses: Prisma.Sql[] = [Prisma.sql`1=1`];
 
   if (params.search && params.search.trim()) {
-    const term = escapeSql(params.search.trim());
-    whereClauses.push(`(
-      i.item_code LIKE '%${term}%'
-      OR i.item_name LIKE '%${term}%'
-      OR i.item_desc LIKE '%${term}%'
-      OR i.supplier_name LIKE '%${term}%'
-      OR i.department LIKE '%${term}%'
-      OR i.category LIKE '%${term}%'
-      OR i.sub_category LIKE '%${term}%'
+    const pattern = `%${params.search.trim()}%`;
+    whereClauses.push(Prisma.sql`(
+      i.item_code LIKE ${pattern}
+      OR i.item_name LIKE ${pattern}
+      OR i.item_desc LIKE ${pattern}
+      OR i.supplier_name LIKE ${pattern}
+      OR i.department LIKE ${pattern}
+      OR i.category LIKE ${pattern}
+      OR i.sub_category LIKE ${pattern}
     )`);
   }
 
-  const depts = parseListParam(params.department).map(escapeSql);
+  const depts = parseListParam(params.department);
   if (depts.length === 1) {
-    whereClauses.push(`i.department = '${depts[0]}'`);
+    whereClauses.push(Prisma.sql`i.department = ${depts[0]}`);
   } else if (depts.length > 1) {
-    whereClauses.push(`i.department IN (${depts.map((d) => `'${d}'`).join(",")})`);
+    whereClauses.push(Prisma.sql`i.department IN (${Prisma.join(depts)})`);
   }
 
-  const cats = parseListParam(params.category).map(escapeSql);
+  const cats = parseListParam(params.category);
   if (cats.length === 1) {
-    whereClauses.push(`i.category = '${cats[0]}'`);
+    whereClauses.push(Prisma.sql`i.category = ${cats[0]}`);
   } else if (cats.length > 1) {
-    whereClauses.push(`i.category IN (${cats.map((c) => `'${c}'`).join(",")})`);
+    whereClauses.push(Prisma.sql`i.category IN (${Prisma.join(cats)})`);
   }
 
-  const subCats = parseListParam(params.subCategory).map(escapeSql);
+  const subCats = parseListParam(params.subCategory);
   if (subCats.length === 1) {
-    whereClauses.push(`i.sub_category = '${subCats[0]}'`);
+    whereClauses.push(Prisma.sql`i.sub_category = ${subCats[0]}`);
   } else if (subCats.length > 1) {
-    whereClauses.push(`i.sub_category IN (${subCats.map((s) => `'${s}'`).join(",")})`);
+    whereClauses.push(Prisma.sql`i.sub_category IN (${Prisma.join(subCats)})`);
   }
 
   if (params.itemCode && params.itemCode.trim()) {
     const codes = params.itemCode
       .split(",")
-      .map((c) => escapeSql(c.trim()))
+      .map((c) => c.trim())
       .filter(Boolean);
     if (codes.length === 1) {
-      whereClauses.push(`i.item_code LIKE '%${codes[0]}%'`);
+      whereClauses.push(Prisma.sql`i.item_code LIKE ${`%${codes[0]}%`}`);
     } else if (codes.length > 1) {
-      whereClauses.push(`(${codes.map((c) => `i.item_code LIKE '%${c}%'`).join(" OR ")})`);
+      const orConds = codes.map((c) => Prisma.sql`i.item_code LIKE ${`%${c}%`}`);
+      whereClauses.push(Prisma.sql`(${Prisma.join(orConds, " OR ")})`);
     }
   }
 
-  const statuses = parseListParam(params.status).map(escapeSql);
+  const statuses = parseListParam(params.status);
   if (statuses.length === 1) {
-    whereClauses.push(`i.active_inactive = '${statuses[0]}'`);
+    whereClauses.push(Prisma.sql`i.active_inactive = ${statuses[0]}`);
   } else if (statuses.length > 1) {
-    whereClauses.push(`i.active_inactive IN (${statuses.map((s) => `'${s}'`).join(",")})`);
+    whereClauses.push(Prisma.sql`i.active_inactive IN (${Prisma.join(statuses)})`);
   }
 
-  const locs = parseListParam(params.impLocal).map(escapeSql);
+  const locs = parseListParam(params.impLocal);
   if (locs.length === 1) {
-    whereClauses.push(`i.exp_imp_sur = '${locs[0]}'`);
+    whereClauses.push(Prisma.sql`i.exp_imp_sur = ${locs[0]}`);
   } else if (locs.length > 1) {
-    whereClauses.push(`i.exp_imp_sur IN (${locs.map((l) => `'${l}'`).join(",")})`);
+    whereClauses.push(Prisma.sql`i.exp_imp_sur IN (${Prisma.join(locs)})`);
   }
 
-  const vendors = parseListParam(params.vendorName).map(escapeSql);
+  const vendors = parseListParam(params.vendorName);
   if (vendors.length === 1) {
-    whereClauses.push(`i.supplier_name LIKE '%${vendors[0]}%'`);
+    whereClauses.push(Prisma.sql`i.supplier_name LIKE ${`%${vendors[0]}%`}`);
   } else if (vendors.length > 1) {
-    whereClauses.push(`(${vendors.map((v) => `i.supplier_name LIKE '%${v}%'`).join(" OR ")})`);
+    const orConds = vendors.map((v) => Prisma.sql`i.supplier_name LIKE ${`%${v}%`}`);
+    whereClauses.push(Prisma.sql`(${Prisma.join(orConds, " OR ")})`);
   }
 
-  const whereSql = whereClauses.join(" AND ");
+  const hasItemFilter = whereClauses.length > 1;
+  const whereSql = Prisma.join(whereClauses, " AND ");
+  const filterSignature = JSON.stringify({
+    finYear,
+    startDate,
+    endDate,
+    branchCodes,
+    search: params.search?.trim() || "",
+    depts,
+    cats,
+    subCats,
+    itemCode: params.itemCode?.trim() || "",
+    statuses,
+    locs,
+    vendors,
+  });
 
   // Check full-page response cache first (instant 0ms on repeat/back-and-forth requests)
-  const fullCacheKey = `item-margin-page::${salesTable}::${salesWhereSql}::${whereSql}::${page}::${limit}::${Boolean(params.isExport)}`;
+  const fullCacheKey = `item-margin-page::${salesTable}::${filterSignature}::${page}::${limit}::${Boolean(params.isExport)}`;
   const cachedPage = summaryCache.get(fullCacheKey);
   if (cachedPage) {
     return cachedPage;
   }
 
   // Summary + ordered item_code list cache (shared across pages for the same filters)
-  const indexCacheKey = `item-margin-index::${salesTable}::${salesWhereSql}::${whereSql}`;
+  const indexCacheKey = `item-margin-index::${salesTable}::${filterSignature}`;
   const cachedIndex = summaryCache.get(indexCacheKey) as
     | {
         orderedCodes: string[];
@@ -300,14 +324,14 @@ export async function fetchItemMarginComparisonData(
   const indexPromise = cachedIndex
     ? Promise.resolve(cachedIndex)
     : prisma
-        .$queryRawUnsafe<
+        .$queryRaw<
           Array<{ item_code: string; active_inactive: string | null; exp_imp_sur: string | null }>
-        >(`
+        >(Prisma.sql`
           WITH MatchedItemCodes AS (
             SELECT DISTINCT a.item_code
-            FROM ${salesTable} a WITH (NOLOCK)
+            FROM ${Prisma.raw(salesTable)} a WITH (NOLOCK)
             WHERE ${salesWhereSql}
-              AND ${OUTLIER_GUARD_SQL}
+              AND ${Prisma.raw(OUTLIER_GUARD_SQL)}
           )
           SELECT
             i.item_code,
@@ -357,6 +381,8 @@ export async function fetchItemMarginComparisonData(
       useDailyTable,
       salesWhereSql,
       itemWhereSql: whereSql,
+      hasItemFilter,
+      cacheSignature: filterSignature,
     }),
     indexPromise,
   ]);
@@ -374,15 +400,15 @@ export async function fetchItemMarginComparisonData(
       )
       .join(",\n      ");
 
-    // Batch in chunks of 1000 for SQL IN (...) safety (supports up to 100k export cleanly)
-    const CHUNK_SIZE = 1000;
+    // Batch in chunks of 500 (500 * 2 = 1000 params, well under SQL Server's 2100 param limit)
+    const CHUNK_SIZE = 500;
     const chunkPromises: Promise<any[]>[] = [];
 
     for (let i = 0; i < pageCodes.length; i += CHUNK_SIZE) {
       const chunk = pageCodes.slice(i, i + CHUNK_SIZE);
-      const inList = chunk.map((c) => `'${escapeSql(c)}'`).join(",");
+      const inClause = Prisma.join(chunk);
       chunkPromises.push(
-        prisma.$queryRawUnsafe<any[]>(`
+        prisma.$queryRaw<any[]>(Prisma.sql`
           WITH ItemSales AS (
             SELECT
               a.item_code,
@@ -392,10 +418,10 @@ export async function fetchItemMarginComparisonData(
                 THEN ROUND(SUM(a.margin_value_incl_coupon) / SUM(a.net_sale_incl_coupon) * 100, 2)
                 ELSE NULL
               END AS margin_pct
-            FROM ${salesTable} a WITH (NOLOCK)
-            WHERE a.item_code IN (${inList})
+            FROM ${Prisma.raw(salesTable)} a WITH (NOLOCK)
+            WHERE a.item_code IN (${inClause})
               AND ${salesWhereSql}
-              AND ${OUTLIER_GUARD_SQL}
+              AND ${Prisma.raw(OUTLIER_GUARD_SQL)}
             GROUP BY a.item_code, a.fin_month_no
           )
           SELECT
@@ -409,10 +435,10 @@ export async function fetchItemMarginComparisonData(
             COALESCE(i.launch_month, '-') AS launchMonth,
             COALESCE(i.active_inactive, 'ACTIVE') AS status,
             COALESCE(i.exp_imp_sur, 'LOCAL') AS impLocal,
-            ${staticPivotSelects}
+            ${Prisma.raw(staticPivotSelects)}
           FROM items i WITH (NOLOCK)
           LEFT JOIN ItemSales s ON s.item_code = i.item_code
-          WHERE i.item_code IN (${inList})
+          WHERE i.item_code IN (${inClause})
           GROUP BY
             i.item_code, i.item_name, i.item_desc, i.supplier_name,
             i.department, i.category, i.sub_category, i.gst_category,
@@ -480,19 +506,19 @@ export async function fetchItemMarginComparisonFilters() {
   if (cached) return cached;
 
   const [departments, categories, vendors] = await Promise.all([
-    prisma.$queryRawUnsafe<any[]>(`
+    prisma.$queryRaw<any[]>(Prisma.sql`
       SELECT DISTINCT department
       FROM items WITH (NOLOCK)
       WHERE department IS NOT NULL AND department <> ''
       ORDER BY department;
     `),
-    prisma.$queryRawUnsafe<any[]>(`
+    prisma.$queryRaw<any[]>(Prisma.sql`
       SELECT DISTINCT category
       FROM items WITH (NOLOCK)
       WHERE category IS NOT NULL AND category <> ''
       ORDER BY category;
     `),
-    prisma.$queryRawUnsafe<any[]>(`
+    prisma.$queryRaw<any[]>(Prisma.sql`
       SELECT DISTINCT supplier_name as vendorName
       FROM items WITH (NOLOCK)
       WHERE supplier_name IS NOT NULL AND supplier_name <> ''

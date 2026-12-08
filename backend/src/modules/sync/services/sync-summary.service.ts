@@ -9,7 +9,10 @@ import {
   syncDayWiseStoreSalesFromLogicDb,
   cleanupOldDayWiseStoreSales,
 } from "../../report/services/day-wise-store-sale.service";
-import { syncAggSaleMonthToInternalDb } from "../../agg-sale-month/services/agg-sale-month-sync.service";
+import {
+  syncAggSaleMonthToInternalDb,
+  getExpectedFinYearMonthsFrom2024ToNow,
+} from "../../agg-sale-month/services/agg-sale-month-sync.service";
 import { syncAggSaleDayToInternalDb } from "../../agg-sale-day/services/agg-sale-day-sync.service";
 import {
   syncClosingStockToReportingDb,
@@ -213,7 +216,7 @@ export async function getAllSyncSummaries(): Promise<{
         CONVERT(varchar(10), MIN([date]), 120) AS minDate,
         CONVERT(varchar(10), MAX([date]), 120) AS maxDate,
         MAX(updated_at) AS lastUpdated
-      FROM day_wise_store_sale_days
+      FROM day_wise_store_sale_days WITH (NOLOCK)
     `),
     safeQuery<any>("agg_sale_month", `
       SELECT
@@ -223,7 +226,7 @@ export async function getAllSyncSummaries(): Promise<{
         MIN(fin_year_month) AS minFym,
         MAX(fin_year_month) AS maxFym,
         MAX(updated_at) AS lastUpdated
-      FROM agg_sale_month
+      FROM agg_sale_month WITH (NOLOCK)
     `),
     safeQuery<any>("agg_sale_day", `
       SELECT
@@ -233,7 +236,7 @@ export async function getAllSyncSummaries(): Promise<{
         CONVERT(varchar(10), MIN(sale_date), 120) AS minDate,
         CONVERT(varchar(10), MAX(sale_date), 120) AS maxDate,
         MAX(updated_at) AS lastUpdated
-      FROM agg_sale_day
+      FROM agg_sale_day WITH (NOLOCK)
     `),
     safeQuery<any>("closing_stock", `
       SELECT
@@ -243,7 +246,7 @@ export async function getAllSyncSummaries(): Promise<{
         CONVERT(varchar(10), MIN(report_date), 120) AS minDate,
         CONVERT(varchar(10), MAX(report_date), 120) AS maxDate,
         MAX(updated_at) AS lastUpdated
-      FROM closing_stock
+      FROM closing_stock WITH (NOLOCK)
     `),
     safeQuery<any>("monthly_closing_stock", `
       SELECT
@@ -253,7 +256,7 @@ export async function getAllSyncSummaries(): Promise<{
         CONVERT(varchar(10), MIN(report_date), 120) AS minDate,
         CONVERT(varchar(10), MAX(report_date), 120) AS maxDate,
         MAX(updated_at) AS lastUpdated
-      FROM monthly_closing_stock
+      FROM monthly_closing_stock WITH (NOLOCK)
     `),
     safeQuery<any>("daily_warehouse_inventory", `
       SELECT
@@ -263,7 +266,7 @@ export async function getAllSyncSummaries(): Promise<{
         CONVERT(varchar(10), MIN(closing_date), 120) AS minDate,
         CONVERT(varchar(10), MAX(closing_date), 120) AS maxDate,
         MAX(updated_at) AS lastUpdated
-      FROM daily_warehouse_inventory
+      FROM daily_warehouse_inventory WITH (NOLOCK)
     `),
     getLatestLogsMap(logTypes),
     prisma.syncLog.findMany({
@@ -731,11 +734,26 @@ export async function triggerDatasetSync(
       }
 
       case "agg_sale_month": {
-        const now = new Date();
-        const currentMonth = now.getMonth() + 1;
-        const currentFinMonthNo = currentMonth >= 4 ? currentMonth - 3 : currentMonth + 9;
+        if (options.force === true) {
+          const result = await syncAggSaleMonthToInternalDb({ force: true });
+          return {
+            success: result.success,
+            key,
+            message: result.message,
+            details: result,
+          };
+        }
+
+        const expected = getExpectedFinYearMonthsFrom2024ToNow(new Date());
+        const currentFym = expected[expected.length - 1];
+        const existingRows = await prisma.$queryRawUnsafe<any[]>(
+          `SELECT DISTINCT fin_year_month FROM agg_sale_month WITH (NOLOCK) WHERE fin_year >= 2024`
+        );
+        const existingSet = new Set(existingRows.map((r: any) => Number(r.fin_year_month)));
+        const monthsToSync = expected.filter((fym) => fym === currentFym || !existingSet.has(fym));
+
         const result = await syncAggSaleMonthToInternalDb({
-          months: [currentFinMonthNo],
+          finYearMonths: monthsToSync,
         });
         return {
           success: result.success,

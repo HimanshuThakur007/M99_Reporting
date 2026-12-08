@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { Prisma } from "@prisma/client";
 import prisma from "../../../database/prisma";
 import { withDbRetry } from "../../../utils/syncDbHelpers";
 import { getLockedSyncKeys } from "./sync-checkpoint.service";
@@ -554,18 +555,17 @@ export async function getRunHistory(filters: {
   limit?: number;
 }) {
   await ensurePipelineMonitorTables();
-  const conds: string[] = [];
-  if (filters.stageKey) conds.push(`stage_key = '${esc(filters.stageKey)}'`);
-  if (filters.status) conds.push(`status = '${esc(filters.status.toUpperCase())}'`);
-  if (filters.triggerType) conds.push(`trigger_type = '${esc(filters.triggerType.toUpperCase())}'`);
+  const conds: Prisma.Sql[] = [Prisma.sql`1=1`];
+  if (filters.stageKey) conds.push(Prisma.sql`stage_key = ${filters.stageKey}`);
+  if (filters.status) conds.push(Prisma.sql`status = ${filters.status.toUpperCase()}`);
+  if (filters.triggerType) conds.push(Prisma.sql`trigger_type = ${filters.triggerType.toUpperCase()}`);
 
-  const whereSql = conds.length > 0 ? `WHERE ${conds.join(" AND ")}` : "";
   const limit = Math.min(500, Math.max(1, Number(filters.limit || 50)));
 
-  return prisma.$queryRawUnsafe<any[]>(`
+  return prisma.$queryRaw<any[]>(Prisma.sql`
     SELECT TOP (${limit}) *
     FROM sync_run_history WITH (NOLOCK)
-    ${whereSql}
+    WHERE ${Prisma.join(conds, " AND ")}
     ORDER BY started_at DESC;
   `);
 }
@@ -677,18 +677,17 @@ export async function getBranchSyncIssues(filters: {
   limit?: number;
 }) {
   await ensurePipelineMonitorTables();
-  const conds: string[] = [];
-  if (filters.syncKey) conds.push(`sync_key = '${esc(filters.syncKey)}'`);
-  if (filters.scopeKey) conds.push(`scope_key = '${esc(filters.scopeKey)}'`);
-  if (filters.status) conds.push(`status = '${esc(filters.status.toUpperCase())}'`);
+  const conds: Prisma.Sql[] = [Prisma.sql`1=1`];
+  if (filters.syncKey) conds.push(Prisma.sql`sync_key = ${filters.syncKey}`);
+  if (filters.scopeKey) conds.push(Prisma.sql`scope_key = ${filters.scopeKey}`);
+  if (filters.status) conds.push(Prisma.sql`status = ${filters.status.toUpperCase()}`);
 
-  const whereSql = conds.length > 0 ? `WHERE ${conds.join(" AND ")}` : "";
   const limit = Math.min(2000, Math.max(1, Number(filters.limit || 200)));
 
-  return prisma.$queryRawUnsafe<any[]>(`
+  return prisma.$queryRaw<any[]>(Prisma.sql`
     SELECT TOP (${limit}) *
     FROM sync_branch_status WITH (NOLOCK)
-    ${whereSql}
+    WHERE ${Prisma.join(conds, " AND ")}
     ORDER BY updated_at DESC;
   `);
 }

@@ -188,7 +188,7 @@ async function queryFromInternalDb(
         hasMore: page < totalPages,
       },
       filterMeta: {
-        startDate: params.startDate || "2026-04-01",
+        startDate: params.startDate || "2024-04-01",
         endDate: params.endDate || formatDate(new Date()),
         finYear: params.finYear || "20262027",
         tableUsed: "agg_sale_month (Internal Backend DB)",
@@ -232,7 +232,7 @@ export async function fetchAggSaleMonthReport(
   const yesterday = new Date(now);
   yesterday.setDate(yesterday.getDate() - 1);
 
-  const startDate = params.startDate ? params.startDate.trim() : "2026-04-01";
+  const startDate = params.startDate ? params.startDate.trim() : "2024-04-01";
   const endDate = params.endDate ? params.endDate.trim() : formatDate(yesterday);
 
   // Next day for upper bound comparison (< @NextDay)

@@ -1,74 +1,188 @@
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback, useEffect, useRef } from "react";
+import { api } from "../../../services/api";
+import type { OptionType } from "../../../context/FilterContext";
 import {
   type ItemDetailsRow,
   type PriceRangeSummaryMetrics,
 } from "../types/priceRange.types";
-import { INITIAL_ITEM_DETAILS_DATA } from "../data/priceRangeData";
+
+const DEFAULT_PRICE_RANGE_OPTIONS: OptionType[] = [
+  { value: "₹0–50", label: "₹0–50" },
+  { value: ">₹50–100", label: ">₹50–100" },
+  { value: ">₹100–200", label: ">₹100–200" },
+  { value: ">₹200–300", label: ">₹200–300" },
+  { value: ">₹300–500", label: ">₹300–500" },
+  { value: ">₹500–1000", label: ">₹500–1000" },
+  { value: ">₹1000", label: ">₹1000" },
+];
+
+export interface ItemDetailsFiltersState {
+  startDate: string;
+  endDate: string;
+  departments: OptionType[];
+  categories: OptionType[];
+  subcategories: OptionType[];
+  priceRanges: OptionType[];
+  sourcing: OptionType[];
+}
+
+const EMPTY_ITEM_DETAILS_FILTERS: ItemDetailsFiltersState = {
+  startDate: "",
+  endDate: "",
+  departments: [],
+  categories: [],
+  subcategories: [],
+  priceRanges: [],
+  sourcing: [],
+};
+
+interface ItemDetailsApiResponse {
+  success: boolean;
+  data: ItemDetailsRow[];
+  totalCount: number;
+  page?: number;
+  limit?: number;
+  hasMore?: boolean;
+  summary: PriceRangeSummaryMetrics;
+  filters?: {
+    priceRanges: string[];
+  };
+}
 
 export function useItemDetails() {
-  const [data, setData] = useState<ItemDetailsRow[]>(INITIAL_ITEM_DETAILS_DATA);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [departmentFilter, setDepartmentFilter] = useState("ALL");
-  const [priceRangeFilter, setPriceRangeFilter] = useState("ALL");
-  const [importLocalFilter, setImportLocalFilter] = useState("ALL");
-  const [isLoading, setIsLoading] = useState(false);
+  const [data, setData] = useState<ItemDetailsRow[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [limit, setLimitState] = useState<number>(500);
+  const [priceRangeOptions, setPriceRangeOptions] = useState<OptionType[]>(
+    DEFAULT_PRICE_RANGE_OPTIONS
+  );
+  const [apiSummary, setApiSummary] = useState<PriceRangeSummaryMetrics | null>(null);
+  const [appliedFilters, setAppliedFilters] = useState<ItemDetailsFiltersState>(
+    EMPTY_ITEM_DETAILS_FILTERS
+  );
+  const [isLoading, setIsLoading] = useState(true);
+  const [isFetching, setIsFetching] = useState(false);
+  const requestIdRef = useRef(0);
 
-  // Department dropdown options
-  const departmentOptions = useMemo(() => {
-    const set = new Set<string>();
-    INITIAL_ITEM_DETAILS_DATA.forEach((r) => set.add(r.department));
-    return Array.from(set).sort();
+  const fetchItemDetails = useCallback(async () => {
+    const reqId = ++requestIdRef.current;
+    setIsFetching(true);
+    if (page === 1) setIsLoading(true);
+    try {
+      const queryParams: Record<string, string> = {
+        page: String(page),
+        limit: String(limit),
+      };
+      if (appliedFilters.startDate) queryParams.startDate = appliedFilters.startDate;
+      if (appliedFilters.endDate) queryParams.endDate = appliedFilters.endDate;
+      if (appliedFilters.departments.length > 0) {
+        queryParams.departments = appliedFilters.departments.map((o) => String(o.value)).join(",");
+      }
+      if (appliedFilters.categories.length > 0) {
+        queryParams.categories = appliedFilters.categories.map((o) => String(o.value)).join(",");
+      }
+      if (appliedFilters.subcategories.length > 0) {
+        queryParams.subcategories = appliedFilters.subcategories.map((o) => String(o.value)).join(",");
+      }
+      if (appliedFilters.priceRanges.length > 0) {
+        queryParams.priceRanges = appliedFilters.priceRanges.map((o) => String(o.value)).join(",");
+      }
+      if (appliedFilters.sourcing.length > 0) {
+        queryParams.sourcing = appliedFilters.sourcing.map((o) => String(o.value)).join(",");
+      }
+
+      const res = await api.get<ItemDetailsApiResponse>(
+        "/reports/price-range/item-details",
+        queryParams
+      );
+
+      if (reqId !== requestIdRef.current) return;
+
+      if (res?.success) {
+        const incoming = Array.isArray(res.data) ? res.data : [];
+        if (page === 1) {
+          setData(incoming);
+        } else {
+          setData((prev) => {
+            const seen = new Set(prev.map((r) => r.id));
+            const merged = [...prev];
+            for (const row of incoming) {
+              if (!seen.has(row.id)) {
+                seen.add(row.id);
+                merged.push(row);
+              }
+            }
+            return merged;
+          });
+        }
+        setTotalCount(Number(res.totalCount ?? res.summary?.rowCount ?? 0));
+        setHasMore(Boolean(res.hasMore));
+        setApiSummary(res.summary || null);
+        if (res.filters?.priceRanges && res.filters.priceRanges.length > 0) {
+          setPriceRangeOptions(
+            res.filters.priceRanges.map((pr) => ({ value: pr, label: pr }))
+          );
+        }
+      }
+    } catch (err) {
+      if (reqId === requestIdRef.current) {
+        console.error("[useItemDetails] Failed to fetch live item details:", err);
+      }
+    } finally {
+      if (reqId === requestIdRef.current) {
+        setIsLoading(false);
+        setIsFetching(false);
+      }
+    }
+  }, [page, limit, appliedFilters]);
+
+  useEffect(() => {
+    fetchItemDetails();
+  }, [fetchItemDetails]);
+
+  const setLimit = useCallback((newLimit: number) => {
+    setPage(1);
+    setData([]);
+    setLimitState(newLimit);
   }, []);
 
-  // Price range dropdown options
-  const priceRangeOptions = useMemo(() => {
-    const set = new Set<string>();
-    INITIAL_ITEM_DETAILS_DATA.forEach((r) => set.add(r.mrpPriceRange));
-    return Array.from(set).sort();
+  const loadMore = useCallback(() => {
+    if (hasMore && !isFetching) {
+      setPage((p) => p + 1);
+    }
+  }, [hasMore, isFetching]);
+
+  const applyFilters = useCallback((next: ItemDetailsFiltersState) => {
+    setPage(1);
+    setData([]);
+    setAppliedFilters(next);
   }, []);
 
-  // Import / Local options
-  const importLocalOptions = useMemo(() => {
-    const set = new Set<string>();
-    INITIAL_ITEM_DETAILS_DATA.forEach((r) => set.add(r.importLocal));
-    return Array.from(set).sort();
+  const resetFilters = useCallback(() => {
+    setPage(1);
+    setData([]);
+    setAppliedFilters(EMPTY_ITEM_DETAILS_FILTERS);
   }, []);
 
-  // Filtered rows
-  const filteredData = useMemo(() => {
-    return data.filter((item) => {
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase().trim();
-        const matches =
-          item.department.toLowerCase().includes(q) ||
-          item.category.toLowerCase().includes(q) ||
-          item.subcategory.toLowerCase().includes(q) ||
-          item.material.toLowerCase().includes(q) ||
-          item.itemName.toLowerCase().includes(q) ||
-          item.itemCode.toLowerCase().includes(q) ||
-          item.itemDescription.toLowerCase().includes(q) ||
-          item.mrpPriceRange.toLowerCase().includes(q);
-        if (!matches) return false;
-      }
+  const activeFiltersCount = useMemo(() => {
+    return (
+      (appliedFilters.startDate || appliedFilters.endDate ? 1 : 0) +
+      appliedFilters.departments.length +
+      appliedFilters.categories.length +
+      appliedFilters.subcategories.length +
+      appliedFilters.priceRanges.length +
+      appliedFilters.sourcing.length
+    );
+  }, [appliedFilters]);
 
-      if (departmentFilter !== "ALL" && item.department !== departmentFilter) {
-        return false;
-      }
+  const filteredData = data;
 
-      if (priceRangeFilter !== "ALL" && item.mrpPriceRange !== priceRangeFilter) {
-        return false;
-      }
-
-      if (importLocalFilter !== "ALL" && item.importLocal !== importLocalFilter) {
-        return false;
-      }
-
-      return true;
-    });
-  }, [data, searchQuery, departmentFilter, priceRangeFilter, importLocalFilter]);
-
-  // Aggregate KPI summary metrics
+  // Aggregate KPI summary metrics (from backend SQL totals across all matching rows)
   const summaryMetrics: PriceRangeSummaryMetrics = useMemo(() => {
+    if (apiSummary) return apiSummary;
+
     let totalSkuCount = 0;
     let totalSaleQty = 0;
     let totalSaleValue = 0;
@@ -94,27 +208,11 @@ export function useItemDetails() {
       totalStockValueSp,
       rowCount: filteredData.length,
     };
-  }, [filteredData]);
+  }, [apiSummary, filteredData]);
 
   // Pinned Bottom Totals Row for AG Grid
   const pinnedBottomRowData = useMemo(() => {
     if (filteredData.length === 0) return [];
-
-    let totalSkuCount = 0;
-    let totalSaleQty = 0;
-    let totalSaleValue = 0;
-    let totalStockQty = 0;
-    let totalStockValueCp = 0;
-    let totalStockValueSp = 0;
-
-    filteredData.forEach((row) => {
-      totalSkuCount += row.skuCount;
-      totalSaleQty += row.saleQty;
-      totalSaleValue += row.saleValue;
-      totalStockQty += row.stockQty;
-      totalStockValueCp += row.stockValueCp;
-      totalStockValueSp += row.stockValueSp;
-    });
 
     return [
       {
@@ -125,23 +223,23 @@ export function useItemDetails() {
         subcategory: "",
         material: "",
         importLocal: "",
-        itemName: `${filteredData.length} ITEMS`,
+        itemName: `${summaryMetrics.rowCount.toLocaleString("en-IN")} ITEMS`,
         itemCode: "",
         itemDescription: "",
-        saleQty: totalSaleQty,
-        saleValue: totalSaleValue,
-        stockQty: totalStockQty,
-        stockValueCp: totalStockValueCp,
-        stockValueSp: totalStockValueSp,
+        saleQty: summaryMetrics.totalSaleQty,
+        saleValue: summaryMetrics.totalSaleValue,
+        stockQty: summaryMetrics.totalStockQty,
+        stockValueCp: summaryMetrics.totalStockValueCp,
+        stockValueSp: summaryMetrics.totalStockValueSp,
         saleRate: 0,
         purchaseRate: 0,
         basicRate: 0,
         mrp: 0,
         mrpPriceRange: "",
-        skuCount: totalSkuCount,
+        skuCount: summaryMetrics.totalSkuCount,
       },
     ];
-  }, [filteredData]);
+  }, [filteredData.length, summaryMetrics]);
 
   // Excel Export
   const exportToExcel = useCallback(async () => {
@@ -337,29 +435,30 @@ export function useItemDetails() {
   }, [filteredData, summaryMetrics]);
 
   const refreshData = useCallback(() => {
-    setIsLoading(true);
-    setTimeout(() => {
-      setData([...INITIAL_ITEM_DETAILS_DATA]);
-      setIsLoading(false);
-    }, 300);
-  }, []);
+    if (page !== 1) {
+      setPage(1);
+      setData([]);
+    } else {
+      fetchItemDetails();
+    }
+  }, [page, fetchItemDetails]);
 
   return {
     rowData: filteredData,
+    totalCount,
+    limit,
+    setLimit,
+    loadMore,
+    hasMore,
     summaryMetrics,
     pinnedBottomRowData,
-    departmentOptions,
     priceRangeOptions,
-    importLocalOptions,
-    searchQuery,
-    setSearchQuery,
-    departmentFilter,
-    setDepartmentFilter,
-    priceRangeFilter,
-    setPriceRangeFilter,
-    importLocalFilter,
-    setImportLocalFilter,
+    appliedFilters,
+    applyFilters,
+    resetFilters,
+    activeFiltersCount,
     isLoading,
+    isFetching,
     refreshData,
     exportToExcel,
   };

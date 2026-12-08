@@ -16,6 +16,22 @@ export interface PayloadFieldDef {
   example?: any;
 }
 
+export interface DataSourceTableDef {
+  database: string;
+  table: string;
+  role: string;
+  columns?: string;
+}
+
+export interface DataSourceInfo {
+  summary: string;
+  tables: DataSourceTableDef[];
+  joins?: string[];
+  calculations?: string[];
+  filtersAndRules?: string[];
+  notes?: string;
+}
+
 export interface ApiCatalogEntry {
   id?: number;
   module: string;
@@ -32,6 +48,7 @@ export interface ApiCatalogEntry {
   };
   exampleResponse: any;
   headers?: Record<string, string>;
+  dataSource?: DataSourceInfo;
 }
 
 export const ALL_APP_APIS: ApiCatalogEntry[] = [
@@ -1207,5 +1224,693 @@ export const ALL_APP_APIS: ApiCatalogEntry[] = [
       },
       rows: []
     }
+  },
+
+  // ── PRICE RANGE MODULE ──────────────────────────────────────────────────────
+  {
+    module: "Reports",
+    name: "Price Range - Item Details Report",
+    method: "GET",
+    endpoint: "/api/reports/price-range/item-details",
+    description: "Fetches item-level Price Range details joining items, agg_sale_month (or agg_sale_day when date range is provided), and latest closing_stock / monthly_closing_stock with MRP bucket classification.",
+    queryParams: [
+      { name: "startDate", type: "string (YYYY-MM-DD)", required: false, description: "Optional start date for daily sales filtering" },
+      { name: "endDate", type: "string (YYYY-MM-DD)", required: false, description: "Optional end date for daily sales & stock snapshot" },
+      { name: "departments", type: "string | array", required: false, description: "Comma-separated or array of department names" },
+      { name: "categories", type: "string | array", required: false, description: "Comma-separated or array of category names" },
+      { name: "subcategories", type: "string | array", required: false, description: "Comma-separated or array of subcategory names" },
+      { name: "priceRanges", type: "string | array", required: false, description: "MRP price range buckets (e.g. ₹0–50, >₹50–100, >₹100–200)" },
+      { name: "sourcing", type: "string | array", required: false, description: "LOCAL or IMPORT" },
+      { name: "page", type: "number", required: false, defaultValue: "1", description: "Page number for scroll pagination" },
+      { name: "limit", type: "number", required: false, defaultValue: "500", description: "Rows per page (max 20000)" }
+    ],
+    exampleRequest: {
+      url: "/api/reports/price-range/item-details?page=1&limit=500",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/price-range/item-details?page=1&limit=500\""
+    },
+    exampleResponse: {
+      success: true,
+      data: [],
+      totalCount: 15000,
+      page: 1,
+      limit: 500,
+      hasMore: true,
+      summary: { totalSkuCount: 15000, totalSaleQty: 0, totalSaleValue: 0, totalStockQty: 0, totalStockValueCp: 0, totalStockValueSp: 0, rowCount: 15000 }
+    }
+  },
+
+  // ── MONTHLY DCSI ASON & CLOSING STOCK DRILL-DOWN ────────────────────────────
+  {
+    module: "Reports",
+    name: "Monthly DCSI Ason Report",
+    method: "GET",
+    endpoint: "/api/reports/monthly-dcsi-ason",
+    description: "Monthly Department, Category, Subcategory, and Import/Local As-On report combining monthly_closing_stock, agg_sale_month, and agg_sale_day.",
+    queryParams: [
+      { name: "branches", type: "string | array", required: false, description: "Filter by branch codes" },
+      { name: "states", type: "string | array", required: false, description: "Filter by states" },
+      { name: "cities", type: "string | array", required: false, description: "Filter by cities" },
+      { name: "departments", type: "string | array", required: false, description: "Filter by departments" },
+      { name: "categories", type: "string | array", required: false, description: "Filter by categories" },
+      { name: "subcategories", type: "string | array", required: false, description: "Filter by subcategories" },
+      { name: "sourcing", type: "string | array", required: false, description: "LOCAL or IMPORT" },
+      { name: "page", type: "number", required: false, defaultValue: "1", description: "Page number" },
+      { name: "limit", type: "number", required: false, defaultValue: "500", description: "Rows per page" }
+    ],
+    exampleRequest: {
+      url: "/api/reports/monthly-dcsi-ason?page=1&limit=500",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/monthly-dcsi-ason?page=1&limit=500\""
+    },
+    exampleResponse: { success: true, data: { rows: [], summaryMetrics: {} } }
+  },
+  {
+    module: "Reports",
+    name: "Export Monthly DCSI Ason Excel",
+    method: "GET",
+    endpoint: "/api/reports/monthly-dcsi-ason/export-excel",
+    description: "Exports the Monthly DCSI Ason report as a formatted Excel (.xlsx) workbook.",
+    queryParams: [
+      { name: "branches", type: "string | array", required: false, description: "Filter by branch codes" },
+      { name: "states", type: "string | array", required: false, description: "Filter by states" },
+      { name: "cities", type: "string | array", required: false, description: "Filter by cities" },
+      { name: "departments", type: "string | array", required: false, description: "Filter by departments" },
+      { name: "categories", type: "string | array", required: false, description: "Filter by categories" },
+      { name: "subcategories", type: "string | array", required: false, description: "Filter by subcategories" },
+      { name: "sourcing", type: "string | array", required: false, description: "LOCAL or IMPORT" }
+    ],
+    exampleRequest: {
+      url: "/api/reports/monthly-dcsi-ason/export-excel",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/monthly-dcsi-ason/export-excel\" -o monthly_dcsi_ason.xlsx"
+    },
+    exampleResponse: { file: "monthly_dcsi_ason.xlsx" }
+  },
+  {
+    module: "Reports",
+    name: "Branch-Wise Monthly Closing Stock",
+    method: "GET",
+    endpoint: "/api/reports/branch-closing-stock",
+    description: "Branch-level monthly closing stock summary across branches.",
+    queryParams: [
+      { name: "monthYear", type: "string", required: false, description: "Target month (YYYY-MM)" },
+      { name: "branches", type: "string | array", required: false, description: "Filter by branch codes" },
+      { name: "departments", type: "string | array", required: false, description: "Filter by departments" },
+      { name: "categories", type: "string | array", required: false, description: "Filter by categories" },
+      { name: "subcategories", type: "string | array", required: false, description: "Filter by subcategories" }
+    ],
+    exampleRequest: {
+      url: "/api/reports/branch-closing-stock",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/branch-closing-stock\""
+    },
+    exampleResponse: { success: true, data: [] }
+  },
+  {
+    module: "Reports",
+    name: "Branch Item-Wise Monthly Closing Stock",
+    method: "GET",
+    endpoint: "/api/reports/branch-closing-stock/:branchCode/items",
+    description: "Item-level monthly closing stock drill-down for a specific branch.",
+    queryParams: [
+      { name: "monthYear", type: "string", required: false, description: "Target month (YYYY-MM)" },
+      { name: "departments", type: "string | array", required: false, description: "Filter by departments" },
+      { name: "categories", type: "string | array", required: false, description: "Filter by categories" },
+      { name: "subcategories", type: "string | array", required: false, description: "Filter by subcategories" },
+      { name: "page", type: "number", required: false, defaultValue: "1", description: "Page number" },
+      { name: "limit", type: "number", required: false, defaultValue: "100", description: "Items per page" }
+    ],
+    exampleRequest: {
+      url: "/api/reports/branch-closing-stock/5003/items?page=1&limit=100",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/branch-closing-stock/5003/items?page=1&limit=100\""
+    },
+    exampleResponse: { success: true, data: [] }
+  },
+  {
+    module: "Reports",
+    name: "Export Branch Closing Stock Excel",
+    method: "GET",
+    endpoint: "/api/reports/branch-closing-stock/export-excel",
+    description: "Exports Branch-Wise Monthly Closing Stock report to Excel.",
+    queryParams: [
+      { name: "monthYear", type: "string", required: false, description: "Target month (YYYY-MM)" },
+      { name: "branchCode", type: "number", required: false, description: "Optional single branch code" },
+      { name: "branches", type: "string | array", required: false, description: "Filter by branch codes" },
+      { name: "departments", type: "string | array", required: false, description: "Filter by departments" }
+    ],
+    exampleRequest: {
+      url: "/api/reports/branch-closing-stock/export-excel",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/branch-closing-stock/export-excel\" -o branch_closing_stock.xlsx"
+    },
+    exampleResponse: { file: "branch_closing_stock.xlsx" }
+  },
+  {
+    module: "Reports",
+    name: "Closing Stock Dimension Summary",
+    method: "GET",
+    endpoint: "/api/reports/closing-stock/:dimension",
+    description: "Monthly closing stock summary grouped by dimension (department, subcategory, or scheme).",
+    queryParams: [
+      { name: "monthYear", type: "string", required: false, description: "Target month (YYYY-MM)" },
+      { name: "branches", type: "string | array", required: false, description: "Filter by branch codes" },
+      { name: "departments", type: "string | array", required: false, description: "Filter by departments" },
+      { name: "categories", type: "string | array", required: false, description: "Filter by categories" },
+      { name: "subcategories", type: "string | array", required: false, description: "Filter by subcategories" }
+    ],
+    exampleRequest: {
+      url: "/api/reports/closing-stock/department",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/closing-stock/department\""
+    },
+    exampleResponse: { success: true, data: [] }
+  },
+  {
+    module: "Reports",
+    name: "Closing Stock Dimension Items Drill-Down",
+    method: "GET",
+    endpoint: "/api/reports/closing-stock/:dimension/items",
+    description: "Item-level closing stock drill-down for a specific dimension value.",
+    queryParams: [
+      { name: "groupKey", type: "string", required: true, description: "Selected dimension group key (e.g. MEN)" },
+      { name: "monthYear", type: "string", required: false, description: "Target month (YYYY-MM)" },
+      { name: "page", type: "number", required: false, defaultValue: "1", description: "Page number" },
+      { name: "limit", type: "number", required: false, defaultValue: "100", description: "Items per page" }
+    ],
+    exampleRequest: {
+      url: "/api/reports/closing-stock/department/items?groupKey=MEN&page=1&limit=100",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/closing-stock/department/items?groupKey=MEN&page=1&limit=100\""
+    },
+    exampleResponse: { success: true, data: [] }
+  },
+  {
+    module: "Reports",
+    name: "Export Closing Stock Dimension Excel",
+    method: "GET",
+    endpoint: "/api/reports/closing-stock/:dimension/export-excel",
+    description: "Exports dimension-wise closing stock summary to Excel.",
+    queryParams: [
+      { name: "groupKey", type: "string", required: false, description: "Optional dimension group key" },
+      { name: "monthYear", type: "string", required: false, description: "Target month (YYYY-MM)" },
+      { name: "branches", type: "string | array", required: false, description: "Filter by branch codes" }
+    ],
+    exampleRequest: {
+      url: "/api/reports/closing-stock/department/export-excel",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/closing-stock/department/export-excel\" -o closing_stock_dimension.xlsx"
+    },
+    exampleResponse: { file: "closing_stock_dimension.xlsx" }
+  },
+
+  // ── ADDITIONAL REPORTS & TARGETS ────────────────────────────────────────────
+  {
+    module: "Reports",
+    name: "Scheme Master Report",
+    method: "GET",
+    endpoint: "/api/reports/scheme-report",
+    description: "Returns active promotional schemes and offer mappings from scheme_master.",
+    queryParams: [
+      { name: "branchCode", type: "number", required: false, description: "Filter by branch code" },
+      { name: "schmType", type: "string", required: false, description: "Filter by scheme type" },
+      { name: "search", type: "string", required: false, description: "Search scheme name or item code" }
+    ],
+    exampleRequest: {
+      url: "/api/reports/scheme-report",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/scheme-report\""
+    },
+    exampleResponse: { success: true, data: [] }
+  },
+  {
+    module: "Reports",
+    name: "All Subcategories Mapped by Category",
+    method: "GET",
+    endpoint: "/api/reports/subcategories",
+    description: "Returns distinct subcategories grouped/mapped to parent categories for cascading filter dropdowns.",
+    exampleRequest: {
+      url: "/api/reports/subcategories",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/subcategories\""
+    },
+    exampleResponse: { success: true, data: [] }
+  },
+  {
+    module: "Reports",
+    name: "Export Generic Report Excel",
+    method: "GET",
+    endpoint: "/api/reports/export-excel",
+    description: "Exports report data to Excel.",
+    exampleRequest: {
+      url: "/api/reports/export-excel",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/export-excel\" -o report.xlsx"
+    },
+    exampleResponse: { file: "report.xlsx" }
+  },
+  {
+    module: "Reports",
+    name: "Day-Wise Store Sale Report",
+    method: "GET",
+    endpoint: "/api/reports/day-wise-store-sale",
+    description: "Retrieves day-wise store sales summary for a target month.",
+    queryParams: [
+      { name: "monthYear", type: "string", required: false, description: "Target month (e.g. OCT-2026 or 2026-10)" },
+      { name: "finYear", type: "string", required: false, description: "Financial year (e.g. 20262027)" },
+      { name: "startDate", type: "string (YYYY-MM-DD)", required: false, description: "Start date" },
+      { name: "endDate", type: "string (YYYY-MM-DD)", required: false, description: "End date" },
+      { name: "branches", type: "string | array", required: false, description: "Filter by branch codes" },
+      { name: "regions", type: "string | array", required: false, description: "Filter by regions" }
+    ],
+    exampleRequest: {
+      url: "/api/reports/day-wise-store-sale?monthYear=2026-12",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/day-wise-store-sale?monthYear=2026-12\""
+    },
+    exampleResponse: { success: true, data: [] }
+  },
+  {
+    module: "Reports",
+    name: "Sync Day-Wise Store Sale",
+    method: "POST",
+    endpoint: "/api/reports/day-wise-store-sale/sync",
+    description: "Triggers sync of day-wise store sales from Logic ERP into reporting DB.",
+    requestPayload: [
+      { field: "monthYear", type: "string", required: false, description: "Target month (YYYY-MM)", example: "2026-12" },
+      { field: "finYear", type: "string", required: false, description: "Financial year", example: "20262027" }
+    ],
+    exampleRequest: {
+      url: "/api/reports/day-wise-store-sale/sync",
+      body: { monthYear: "2026-12", finYear: "20262027" },
+      curl: "curl -X POST \"http://localhost:5000/api/reports/day-wise-store-sale/sync\" -H \"Content-Type: application/json\" -d '{\"monthYear\":\"2026-12\"}'"
+    },
+    exampleResponse: { success: true }
+  },
+  {
+    module: "Reports",
+    name: "Get Target Achievement",
+    method: "GET",
+    endpoint: "/api/reports/target-achievement",
+    description: "Fetches subcategory target vs achievement metrics.",
+    queryParams: [
+      { name: "monthYear", type: "string", required: false, description: "Target month" },
+      { name: "branchCode", type: "number | array", required: false, description: "Branch codes" },
+      { name: "department", type: "string | array", required: false, description: "Departments" },
+      { name: "category", type: "string | array", required: false, description: "Categories" },
+      { name: "subCategory", type: "string | array", required: false, description: "Subcategories" },
+      { name: "startDate", type: "string (YYYY-MM-DD)", required: false, description: "Start date" },
+      { name: "endDate", type: "string (YYYY-MM-DD)", required: false, description: "End date" }
+    ],
+    exampleRequest: {
+      url: "/api/reports/target-achievement",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/target-achievement\""
+    },
+    exampleResponse: { success: true, data: [] }
+  },
+  {
+    module: "Reports",
+    name: "Save Target Config",
+    method: "POST",
+    endpoint: "/api/reports/target-config",
+    description: "Saves target configuration settings.",
+    requestPayload: [
+      { field: "monthYear", type: "string", required: true, description: "Target month", example: "DEC-2026" },
+      { field: "date", type: "string", required: true, description: "Target reference date", example: "2026-12-07" },
+      { field: "totalTarget", type: "number", required: true, description: "Total target value", example: 5000000 },
+      { field: "totalDays", type: "number", required: true, description: "Total days in target period", example: 31 },
+      { field: "noOfDaysGone", type: "number", required: true, description: "Elapsed days", example: 7 },
+      { field: "departmentTargets", type: "array", required: true, description: "Array of { department, contributionPercent, ttlQty?, ttlValue? }" }
+    ],
+    exampleRequest: {
+      url: "/api/reports/target-config",
+      body: { monthYear: "DEC-2026", date: "2026-12-07", totalTarget: 5000000, totalDays: 31, noOfDaysGone: 7, departmentTargets: [{ department: "MEN", contributionPercent: 40 }] },
+      curl: "curl -X POST \"http://localhost:5000/api/reports/target-config\" -H \"Content-Type: application/json\" -d '{\"monthYear\":\"DEC-2026\",\"date\":\"2026-12-07\",\"totalTarget\":5000000,\"totalDays\":31,\"noOfDaysGone\":7,\"departmentTargets\":[]}'"
+    },
+    exampleResponse: { success: true }
+  },
+  {
+    module: "Reports",
+    name: "List Store Achievements",
+    method: "GET",
+    endpoint: "/api/reports/store-achievements",
+    description: "Lists synced store achievements from store_achievements.",
+    exampleRequest: {
+      url: "/api/reports/store-achievements",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/store-achievements\""
+    },
+    exampleResponse: { success: true, data: [] }
+  },
+  {
+    module: "Reports",
+    name: "Get Store Target Branches",
+    method: "GET",
+    endpoint: "/api/reports/store-targets/branches",
+    description: "Returns branch list eligible for store targets.",
+    exampleRequest: {
+      url: "/api/reports/store-targets/branches",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/store-targets/branches\""
+    },
+    exampleResponse: { success: true, branches: [] }
+  },
+
+  // ── AGG_SALE_MONTH & AGG_SALE_DAY EXTRAS ────────────────────────────────────
+  {
+    module: "AGG_SALE_MONTH",
+    name: "Export AGG_SALE_MONTH Excel",
+    method: "GET",
+    endpoint: "/api/agg-sale-month/export",
+    description: "Exports monthly aggregated sales data to Excel.",
+    exampleRequest: {
+      url: "/api/agg-sale-month/export",
+      curl: "curl -X GET \"http://localhost:5000/api/agg-sale-month/export\" -o agg_sale_month.xlsx"
+    },
+    exampleResponse: { file: "agg_sale_month.xlsx" }
+  },
+  {
+    module: "AGG_SALE_DAY",
+    name: "Export AGG_SALE_DAY Excel",
+    method: "GET",
+    endpoint: "/api/agg-sale-day/export",
+    description: "Exports daily aggregated sales data to Excel.",
+    exampleRequest: {
+      url: "/api/agg-sale-day/export",
+      curl: "curl -X GET \"http://localhost:5000/api/agg-sale-day/export\" -o agg_sale_day.xlsx"
+    },
+    exampleResponse: { file: "agg_sale_day.xlsx" }
+  },
+  {
+    module: "AGG_SALE_DAY",
+    name: "Get AGG_SALE_DAY Sync Status",
+    method: "GET",
+    endpoint: "/api/agg-sale-day/status",
+    description: "Returns sync status and row counts for agg_sale_day.",
+    exampleRequest: {
+      url: "/api/agg-sale-day/status",
+      curl: "curl -X GET \"http://localhost:5000/api/agg-sale-day/status\""
+    },
+    exampleResponse: { success: true, status: {} }
+  },
+  {
+    module: "AGG_SALE_DAY",
+    name: "Cleanup Old AGG_SALE_DAY Rows",
+    method: "POST",
+    endpoint: "/api/agg-sale-day/cleanup",
+    description: "Purges agg_sale_day rows older than the configured retention window.",
+    exampleRequest: {
+      url: "/api/agg-sale-day/cleanup",
+      curl: "curl -X POST \"http://localhost:5000/api/agg-sale-day/cleanup\""
+    },
+    exampleResponse: { success: true }
+  },
+
+  // ── SYNC & PIPELINE MONITORING ──────────────────────────────────────────────
+  {
+    module: "Sync",
+    name: "Get Data Sync Summary",
+    method: "GET",
+    endpoint: "/api/sync/summary",
+    description: "Returns row counts, date coverage, and sync status for all 11 reporting datasets.",
+    exampleRequest: {
+      url: "/api/sync/summary",
+      curl: "curl -X GET \"http://localhost:5000/api/sync/summary\""
+    },
+    exampleResponse: { success: true, datasets: [] }
+  },
+  {
+    module: "Sync",
+    name: "Get Active Sync Locks",
+    method: "GET",
+    endpoint: "/api/sync/active",
+    description: "Lists currently running sync locks.",
+    exampleRequest: {
+      url: "/api/sync/active",
+      curl: "curl -X GET \"http://localhost:5000/api/sync/active\""
+    },
+    exampleResponse: { success: true, active: [] }
+  },
+  {
+    module: "Sync",
+    name: "Sync Scheme Master",
+    method: "POST",
+    endpoint: "/api/sync/schemes",
+    description: "Syncs scheme master records from Logic ERP.",
+    exampleRequest: {
+      url: "/api/sync/schemes",
+      curl: "curl -X POST \"http://localhost:5000/api/sync/schemes\""
+    },
+    exampleResponse: { success: true }
+  },
+  {
+    module: "Sync",
+    name: "Trigger Sync By Dataset Key",
+    method: "POST",
+    endpoint: "/api/sync/trigger/:key",
+    description: "Triggers manual sync for a specific dataset key (branches, items, schemes, stock, store_achievements, day_wise_store_sales, agg_sale_month, agg_sale_day, closing_stock, monthly_closing_stock, warehouse_inventory).",
+    requestPayload: [
+      { field: "date", type: "string (YYYY-MM-DD)", required: false, description: "Target date for closing_stock / warehouse_inventory", example: "2026-12-06" },
+      { field: "startDate", type: "string (YYYY-MM-DD)", required: false, description: "Start date for agg_sale_day", example: "2026-12-01" },
+      { field: "endDate", type: "string (YYYY-MM-DD)", required: false, description: "End date for agg_sale_day", example: "2026-12-06" },
+      { field: "monthYear", type: "string", required: false, description: "Target month (e.g. DEC-2026 or 2026-12)", example: "2026-12" },
+      { field: "force", type: "boolean", required: false, defaultValue: "false", description: "Force re-sync of completed scopes", example: false }
+    ],
+    exampleRequest: {
+      url: "/api/sync/trigger/agg_sale_month",
+      body: { force: false },
+      curl: "curl -X POST \"http://localhost:5000/api/sync/trigger/agg_sale_month\" -H \"Content-Type: application/json\" -d '{\"force\":false}'"
+    },
+    exampleResponse: { success: true }
+  },
+  {
+    module: "Sync",
+    name: "Get Sync Pipeline Status",
+    method: "GET",
+    endpoint: "/api/sync/pipeline",
+    description: "Returns live sync pipeline stage status and active checkpoints.",
+    exampleRequest: {
+      url: "/api/sync/pipeline",
+      curl: "curl -X GET \"http://localhost:5000/api/sync/pipeline\""
+    },
+    exampleResponse: { success: true }
+  },
+  {
+    module: "Sync",
+    name: "Get Stuck Sync Stages",
+    method: "GET",
+    endpoint: "/api/sync/pipeline/stuck",
+    description: "Returns any sync stages or checkpoints that appear stalled.",
+    exampleRequest: {
+      url: "/api/sync/pipeline/stuck",
+      curl: "curl -X GET \"http://localhost:5000/api/sync/pipeline/stuck\""
+    },
+    exampleResponse: { success: true, stuck: [] }
+  },
+  {
+    module: "Sync",
+    name: "Get Pipeline Branch Issues",
+    method: "GET",
+    endpoint: "/api/sync/pipeline/branches",
+    description: "Lists branch-level failures from closing stock / warehouse inventory syncs.",
+    queryParams: [
+      { name: "syncKey", type: "string", required: false, description: "Filter by sync key (e.g. closing_stock)" },
+      { name: "scopeKey", type: "string", required: false, description: "Filter by scope key (date or monthYear)" },
+      { name: "status", type: "string", required: false, description: "Filter by status (e.g. FAILED)" },
+      { name: "limit", type: "number", required: false, defaultValue: "200", description: "Max rows" }
+    ],
+    exampleRequest: {
+      url: "/api/sync/pipeline/branches?limit=200",
+      curl: "curl -X GET \"http://localhost:5000/api/sync/pipeline/branches?limit=200\""
+    },
+    exampleResponse: { success: true, issues: [] }
+  },
+  {
+    module: "Sync",
+    name: "Get Sync Pipeline History",
+    method: "GET",
+    endpoint: "/api/sync/pipeline/history",
+    description: "Returns historical sync stage run logs.",
+    queryParams: [
+      { name: "stageKey", type: "string", required: false, description: "Filter by stage key" },
+      { name: "status", type: "string", required: false, description: "Filter by status" },
+      { name: "triggerType", type: "string", required: false, description: "AUTO or MANUAL" },
+      { name: "limit", type: "number", required: false, defaultValue: "50", description: "Max rows" }
+    ],
+    exampleRequest: {
+      url: "/api/sync/pipeline/history?limit=50",
+      curl: "curl -X GET \"http://localhost:5000/api/sync/pipeline/history?limit=50\""
+    },
+    exampleResponse: { success: true, history: [] }
+  },
+  {
+    module: "Sync",
+    name: "Get Sync Pipeline Health",
+    method: "GET",
+    endpoint: "/api/sync/pipeline/health",
+    description: "Returns overall health summary for the automated sync scheduler.",
+    exampleRequest: {
+      url: "/api/sync/pipeline/health",
+      curl: "curl -X GET \"http://localhost:5000/api/sync/pipeline/health\""
+    },
+    exampleResponse: { success: true, healthy: true }
+  },
+
+  // ── STOCK UPLOADS & LISTS ───────────────────────────────────────────────────
+  {
+    module: "Stock",
+    name: "Get Stock Reports List",
+    method: "GET",
+    endpoint: "/api/stock",
+    description: "Retrieves paginated daily stock reports.",
+    exampleRequest: {
+      url: "/api/stock",
+      curl: "curl -X GET \"http://localhost:5000/api/stock\""
+    },
+    exampleResponse: { success: true, data: [] }
+  },
+  {
+    module: "Stock",
+    name: "Get Monthly Sale Reports List",
+    method: "GET",
+    endpoint: "/api/stock/monthly-sale",
+    description: "Retrieves paginated monthly stock & sale records.",
+    exampleRequest: {
+      url: "/api/stock/monthly-sale",
+      curl: "curl -X GET \"http://localhost:5000/api/stock/monthly-sale\""
+    },
+    exampleResponse: { success: true, data: [] }
+  },
+  {
+    module: "Stock",
+    name: "Trigger FTP Stock Sync",
+    method: "POST",
+    endpoint: "/api/stock/sync-ftp",
+    description: "Triggers daily stock import from FTP.",
+    requestPayload: [
+      { field: "clearOld", type: "boolean", required: false, defaultValue: "false", description: "Clear existing stock records before import", example: false }
+    ],
+    exampleRequest: {
+      url: "/api/stock/sync-ftp",
+      body: { clearOld: false },
+      curl: "curl -X POST \"http://localhost:5000/api/stock/sync-ftp\" -H \"Content-Type: application/json\" -d '{\"clearOld\":false}'"
+    },
+    exampleResponse: { success: true }
+  },
+  {
+    module: "Stock",
+    name: "Trigger Local Stock Import",
+    method: "POST",
+    endpoint: "/api/stock/import-local",
+    description: "Imports stock data from a local file path.",
+    requestPayload: [
+      { field: "filePath", type: "string", required: true, description: "Absolute local path to Excel/CSV file", example: "/path/to/stock.xlsx" },
+      { field: "clearOld", type: "boolean", required: false, defaultValue: "false", description: "Clear existing stock records before import", example: false }
+    ],
+    exampleRequest: {
+      url: "/api/stock/import-local",
+      body: { filePath: "/path/to/stock.xlsx", clearOld: false },
+      curl: "curl -X POST \"http://localhost:5000/api/stock/import-local\" -H \"Content-Type: application/json\" -d '{\"filePath\":\"/path/to/stock.xlsx\"}'"
+    },
+    exampleResponse: { success: true }
+  },
+  {
+    module: "Stock",
+    name: "Upload Stock File",
+    method: "POST",
+    endpoint: "/api/stock/upload",
+    description: "Uploads and imports a stock Excel/CSV file.",
+    exampleRequest: {
+      url: "/api/stock/upload",
+      curl: "curl -X POST \"http://localhost:5000/api/stock/upload\" -F \"file=@stock.xlsx\""
+    },
+    exampleResponse: { success: true }
+  },
+  {
+    module: "Stock",
+    name: "Upload Targets File",
+    method: "POST",
+    endpoint: "/api/stock/upload-targets",
+    description: "Uploads subcategory targets Excel file.",
+    exampleRequest: {
+      url: "/api/stock/upload-targets",
+      curl: "curl -X POST \"http://localhost:5000/api/stock/upload-targets\" -F \"file=@targets.xlsx\""
+    },
+    exampleResponse: { success: true }
+  },
+  {
+    module: "Stock",
+    name: "Upload Day-Wise Store Sales",
+    method: "POST",
+    endpoint: "/api/stock/upload-day-wise-store-sales",
+    description: "Uploads day-wise store sales Excel file.",
+    exampleRequest: {
+      url: "/api/stock/upload-day-wise-store-sales",
+      curl: "curl -X POST \"http://localhost:5000/api/stock/upload-day-wise-store-sales\" -F \"file=@sales.xlsx\""
+    },
+    exampleResponse: { success: true }
+  },
+  {
+    module: "Stock",
+    name: "Upload Monthly Sale File",
+    method: "POST",
+    endpoint: "/api/stock/upload-monthly-sale",
+    description: "Uploads monthly stock & sale Excel file.",
+    exampleRequest: {
+      url: "/api/stock/upload-monthly-sale",
+      curl: "curl -X POST \"http://localhost:5000/api/stock/upload-monthly-sale\" -F \"file=@monthly_sale.xlsx\""
+    },
+    exampleResponse: { success: true }
+  },
+  {
+    module: "Stock",
+    name: "Get Stock Upload Progress",
+    method: "GET",
+    endpoint: "/api/stock/upload-progress/:importId",
+    description: "Returns import progress for an active upload job.",
+    exampleRequest: {
+      url: "/api/stock/upload-progress/123",
+      curl: "curl -X GET \"http://localhost:5000/api/stock/upload-progress/123\""
+    },
+    exampleResponse: { success: true, progress: 100 }
+  },
+
+  // ── EXTERNAL SERVER & API CATALOG ───────────────────────────────────────────
+  {
+    module: "External Server",
+    name: "Test Custom Database Connection",
+    method: "POST",
+    endpoint: "/api/external-server/test-connection",
+    description: "Tests connectivity to a custom SQL Server host/database.",
+    requestPayload: [
+      { field: "host", type: "string", required: false, description: "SQL Server hostname or IP" },
+      { field: "port", type: "number", required: false, description: "SQL Server port (default 1433)", example: 1433 },
+      { field: "user", type: "string", required: false, description: "SQL Server username" },
+      { field: "password", type: "string", required: false, description: "SQL Server password" },
+      { field: "database", type: "string", required: false, description: "Target database name" },
+      { field: "encrypt", type: "boolean", required: false, description: "Enable TLS encryption", example: false },
+      { field: "trustServerCertificate", type: "boolean", required: false, description: "Trust self-signed cert", example: true }
+    ],
+    exampleRequest: {
+      url: "/api/external-server/test-connection",
+      body: { host: "127.0.0.1", port: 1433, database: "LOGICDBS99", encrypt: false, trustServerCertificate: true },
+      curl: "curl -X POST \"http://localhost:5000/api/external-server/test-connection\" -H \"Content-Type: application/json\" -d '{\"host\":\"127.0.0.1\",\"port\":1433}'"
+    },
+    exampleResponse: { success: true }
+  },
+  {
+    module: "API Catalog",
+    name: "Get API Catalog",
+    method: "GET",
+    endpoint: "/api/api-catalog",
+    description: "Lists all documented APIs in the catalog with module/method/search filters.",
+    queryParams: [
+      { name: "search", type: "string", required: false, description: "Search endpoint, name, or description" },
+      { name: "module", type: "string", required: false, description: "Filter by module name" },
+      { name: "method", type: "string", required: false, description: "Filter by HTTP method (GET, POST, DELETE, PUT)" }
+    ],
+    exampleRequest: {
+      url: "/api/api-catalog",
+      curl: "curl -X GET \"http://localhost:5000/api/api-catalog\""
+    },
+    exampleResponse: { success: true, apis: [], stats: {} }
+  },
+  {
+    module: "API Catalog",
+    name: "Sync API Catalog to DB",
+    method: "POST",
+    endpoint: "/api/api-catalog/sync",
+    description: "Upserts all API definitions from catalogData into the api_catalog database table.",
+    exampleRequest: {
+      url: "/api/api-catalog/sync",
+      curl: "curl -X POST \"http://localhost:5000/api/api-catalog/sync\""
+    },
+    exampleResponse: { success: true, syncedCount: 80 }
   }
 ];

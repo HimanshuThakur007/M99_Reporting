@@ -67,6 +67,7 @@ export default function DayWiseStockSaleReport({ state }: Props) {
   const [draftBranches, setDraftBranches] = useState<OptionType[]>(appliedFilters.branches);
   const [draftDepartments, setDraftDepartments] = useState<OptionType[]>(appliedFilters.departments);
   const [draftCategories, setDraftCategories] = useState<OptionType[]>(appliedFilters.categories);
+  const [draftSubcategories, setDraftSubcategories] = useState<OptionType[]>(appliedFilters.subcategories);
   const [draftSearch, setDraftSearch] = useState<string>(appliedFilters.search);
 
   useEffect(() => {
@@ -75,6 +76,7 @@ export default function DayWiseStockSaleReport({ state }: Props) {
     setDraftBranches(appliedFilters.branches);
     setDraftDepartments(appliedFilters.departments);
     setDraftCategories(appliedFilters.categories);
+    setDraftSubcategories(appliedFilters.subcategories);
     setDraftSearch(appliedFilters.search);
   }, [appliedFilters]);
 
@@ -87,7 +89,8 @@ export default function DayWiseStockSaleReport({ state }: Props) {
       draftSearch.trim() !== appliedFilters.search.trim() ||
       !sameList(draftBranches, appliedFilters.branches) ||
       !sameList(draftDepartments, appliedFilters.departments) ||
-      !sameList(draftCategories, appliedFilters.categories)
+      !sameList(draftCategories, appliedFilters.categories) ||
+      !sameList(draftSubcategories, appliedFilters.subcategories)
     );
   }, [
     draftStartDate,
@@ -96,6 +99,7 @@ export default function DayWiseStockSaleReport({ state }: Props) {
     draftBranches,
     draftDepartments,
     draftCategories,
+    draftSubcategories,
     appliedFilters,
   ]);
 
@@ -106,6 +110,7 @@ export default function DayWiseStockSaleReport({ state }: Props) {
       branches: draftBranches,
       departments: draftDepartments,
       categories: draftCategories,
+      subcategories: draftSubcategories,
       search: draftSearch.trim(),
     });
   }, [
@@ -115,6 +120,7 @@ export default function DayWiseStockSaleReport({ state }: Props) {
     draftBranches,
     draftDepartments,
     draftCategories,
+    draftSubcategories,
     draftSearch,
   ]);
 
@@ -124,6 +130,7 @@ export default function DayWiseStockSaleReport({ state }: Props) {
     setDraftBranches([]);
     setDraftDepartments([]);
     setDraftCategories([]);
+    setDraftSubcategories([]);
     setDraftSearch("");
     resetFilters();
   }, [resetFilters]);
@@ -133,6 +140,7 @@ export default function DayWiseStockSaleReport({ state }: Props) {
       branches: apiFilterParams.branches,
       departments: apiFilterParams.departments,
       categories: apiFilterParams.categories,
+      subcategories: apiFilterParams.subcategories,
       search: apiFilterParams.search,
       monthYear: apiFilterParams.monthYear,
       startDate: apiFilterParams.startDate,
@@ -1595,12 +1603,14 @@ export default function DayWiseStockSaleReport({ state }: Props) {
       {/* Unified Inline Filter Bar + Active Filter Pills */}
       <ReportFilterBar
         show={showFiltersBar}
+        showSubcategories={true}
         values={{
           startDate: draftStartDate,
           endDate: draftEndDate,
           branches: draftBranches,
           departments: draftDepartments,
           categories: draftCategories,
+          subcategories: draftSubcategories,
         }}
         applied={{
           startDate: appliedFilters.startDate,
@@ -1608,6 +1618,7 @@ export default function DayWiseStockSaleReport({ state }: Props) {
           branches: appliedFilters.branches,
           departments: appliedFilters.departments,
           categories: appliedFilters.categories,
+          subcategories: appliedFilters.subcategories,
         }}
         onChange={(next) => {
           setDraftStartDate(next.startDate);
@@ -1615,6 +1626,7 @@ export default function DayWiseStockSaleReport({ state }: Props) {
           setDraftBranches(next.branches);
           setDraftDepartments(next.departments);
           setDraftCategories(next.categories);
+          setDraftSubcategories(next.subcategories || []);
         }}
         onApply={handleApplyFilters}
         onReset={handleResetAllFilters}
@@ -1623,11 +1635,17 @@ export default function DayWiseStockSaleReport({ state }: Props) {
             setDraftStartDate("");
             setDraftEndDate("");
             applyFilters({ ...appliedFilters, startDate: "", endDate: "" });
-          } else if (key === "branches" || key === "departments" || key === "categories") {
+          } else if (
+            key === "branches" ||
+            key === "departments" ||
+            key === "categories" ||
+            key === "subcategories"
+          ) {
             const nextList = appliedFilters[key].filter((item) => item.value !== value);
             if (key === "branches") setDraftBranches(nextList);
             if (key === "departments") setDraftDepartments(nextList);
             if (key === "categories") setDraftCategories(nextList);
+            if (key === "subcategories") setDraftSubcategories(nextList);
             applyFilters({ ...appliedFilters, [key]: nextList });
           }
         }}

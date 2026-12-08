@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import FilterDrawer from "./FilterDrawer";
-import ChatbotWidget from "../components/Chatbot/ChatbotWidget";
+// import ChatbotWidget from "../components/Chatbot/ChatbotWidget";
 import { FilterProvider, useFilter } from "../context/FilterContext";
 import { X, FilterX } from "lucide-react";
 import ProgressBar from "../components/ui/ProgressBar";
@@ -251,48 +251,148 @@ const DashboardLayoutContent = () => {
 
   const getBreadcrumbName = () => {
     if (isDashboard) return "Executive Analytics Dashboard";
-    if (path === "/stock/ledger" || (path === "/stock" && currentTab === "ledger")) return "Stock Ledger Report";
-    if (path === "/stock/branch-master" || (path === "/stock" && currentTab === "branch-master")) return "Branch Master";
-    if (path === "/stock/scheme-report" || (path === "/stock" && currentTab === "scheme-report")) return "Scheme Report";
-    if (path === "/stock/monthly-sale" || (path === "/stock" && currentTab === "monthly-sale")) return "Monthly Sale & Stock Report";
-    if (path === "/stock/day-wise-stock-sale" || (path === "/stock" && currentTab === "day-wise-stock-sale")) return "Day Wise Opening Stock and Sale Report Store Wise";
-    if (path === "/stock/daily-import-local-sale-cont" || (path === "/stock" && currentTab === "daily-import-local-sale-cont")) return "Daily Import-Local Sale Cont%";
-    if (path === "/stock/holding-inventory-pending-po") return "Sub-Category wise holding inventry & Pending PO report";
-    if (path === "/stock/branch-wise-consolidated" || (path === "/stock" && currentTab === "branch-wise-consolidated")) return "Branch Wise Consolidated Stock";
-    if (path === "/stock/branch-closing-stock") return "Branch Wise Monthly Closing Stock";
-    if (path === "/stock/department-closing-stock") return "Department Wise Monthly Closing Stock";
-    if (path === "/stock/subcategory-closing-stock") return "Subcategory Wise Monthly Closing Stock";
-    if (path === "/stock/scheme-closing-stock") return "Scheme Wise Monthly Closing Stock";
+    if (
+      path === "/stock/ledger" ||
+      (path === "/stock" && currentTab === "ledger")
+    )
+      return "Stock Ledger Report";
+    if (
+      path === "/stock/branch-master" ||
+      (path === "/stock" && currentTab === "branch-master")
+    )
+      return "Branch Master";
+    if (
+      path === "/stock/scheme-report" ||
+      (path === "/stock" && currentTab === "scheme-report")
+    )
+      return "Scheme Report";
+    if (
+      path === "/stock/monthly-sale" ||
+      (path === "/stock" && currentTab === "monthly-sale")
+    )
+      return "Monthly Sale & Stock Report";
+    if (
+      path === "/stock/day-wise-stock-sale" ||
+      (path === "/stock" && currentTab === "day-wise-stock-sale")
+    )
+      return "Day Wise Opening Stock and Sale Report Store Wise";
+    if (
+      path === "/stock/daily-import-local-sale-cont" ||
+      (path === "/stock" && currentTab === "daily-import-local-sale-cont")
+    )
+      return "Daily Import-Local Sale Cont%";
+    if (path === "/stock/holding-inventory-pending-po")
+      return "Sub-Category wise holding inventry & Pending PO report";
+    if (
+      path === "/stock/branch-wise-consolidated" ||
+      (path === "/stock" && currentTab === "branch-wise-consolidated")
+    )
+      return "Branch Wise Consolidated Stock";
+    if (path === "/stock/branch-closing-stock")
+      return "Branch Wise Monthly Closing Stock";
+    if (path === "/stock/department-closing-stock")
+      return "Department Wise Monthly Closing Stock";
+    if (path === "/stock/subcategory-closing-stock")
+      return "Subcategory Wise Monthly Closing Stock";
+    if (path === "/stock/scheme-closing-stock")
+      return "Scheme Wise Monthly Closing Stock";
     if (path === "/stock/monthly-dcsi-ason") return "Monthly DCSI Ason";
-    if (path === "/stock/po-tracking" || (path === "/stock" && currentTab === "po-tracking")) return "PO Tracking Report";
-    if (path === "/stock/wh-to-stores-pending-sto-item-wise" || (path === "/stock" && currentTab === "wh-to-stores-pending-sto-item-wise")) return "WH TO STORES PENDING STO - Item Wise";
-    if (path === "/stock/last-grn" || (path === "/stock" && currentTab === "last-grn")) return "Last GRN Report";
-    if (path === "/stock/purchase-grn-summary" || (path === "/stock" && currentTab === "purchase-grn-summary")) return "Purchase (GRN) Summary Report";
-    if (path === "/stock/new-launch-item-performance" || (path === "/stock" && currentTab === "new-launch-item-performance")) return "New Launch Item Performance Report";
-    if (path === "/stock/supplier-performance" || path === "/supplier-performance" || (path === "/stock" && currentTab === "supplier-performance")) return "Supplier Performance Report";
-    if (path === "/stock/otb-format-local" || path === "/stock/otp-format-local" || (path === "/stock" && (currentTab === "otb-format-local" || currentTab === "otp-format-local"))) return "OTB Format Local Report";
-    if (path === "/stock/margin-comparison" || (path === "/stock" && currentTab === "margin-comparison")) return "Item Wise Monthly Margin Report Comparison";
-    if (path === "/stock/import-local-sale-stock" || (path === "/stock" && currentTab === "import-local-sale-stock")) return "Import & Local Sub-Category Wise MTD Sale & Stock Report";
+    if (
+      path === "/stock/po-tracking" ||
+      (path === "/stock" && currentTab === "po-tracking")
+    )
+      return "PO Tracking Report";
+    if (
+      path === "/stock/wh-to-stores-pending-sto-item-wise" ||
+      (path === "/stock" && currentTab === "wh-to-stores-pending-sto-item-wise")
+    )
+      return "WH TO STORES PENDING STO - Item Wise";
+    if (
+      path === "/stock/last-grn" ||
+      (path === "/stock" && currentTab === "last-grn")
+    )
+      return "Last GRN Report";
+    if (
+      path === "/stock/purchase-grn-summary" ||
+      (path === "/stock" && currentTab === "purchase-grn-summary")
+    )
+      return "Purchase (GRN) Summary Report";
+    if (
+      path === "/stock/new-launch-item-performance" ||
+      (path === "/stock" && currentTab === "new-launch-item-performance")
+    )
+      return "New Launch Item Performance Report";
+    if (
+      path === "/stock/supplier-performance" ||
+      path === "/supplier-performance" ||
+      (path === "/stock" && currentTab === "supplier-performance")
+    )
+      return "Supplier Performance Report";
+    if (
+      path === "/stock/otb-format-local" ||
+      path === "/stock/otp-format-local" ||
+      (path === "/stock" &&
+        (currentTab === "otb-format-local" ||
+          currentTab === "otp-format-local"))
+    )
+      return "OTB Format Local Report";
+    if (
+      path === "/stock/margin-comparison" ||
+      (path === "/stock" && currentTab === "margin-comparison")
+    )
+      return "Item Wise Monthly Margin Report Comparison";
+    if (
+      path === "/stock/import-local-sale-stock" ||
+      (path === "/stock" && currentTab === "import-local-sale-stock")
+    )
+      return "Import & Local Sub-Category Wise MTD Sale & Stock Report";
     if (path === "/margin/daily-margin") return "Daily Margin Report";
-    if (path === "/margin/monthly-vendor-margin") return "Monthly Vendor Wise & Margin Comparision Report";
-    if (path === "/margin/dept-monthly-growth") return "Department wise Margin Growth-Degrowth Monthly";
-    if (path === "/margin/dept-yearly-growth") return "Department wise Margin Growth-Degrowth Yearly";
-    if (path === "/price-range/item-details") return "Price Range - Item Details";
-    if (path === "/price-range/subcategory-summary") return "Price Range - Subcategory Price Summary";
-    if (path === "/price-range/department-summary") return "Price Range - Department Summary";
+    if (path === "/margin/monthly-vendor-margin")
+      return "Monthly Vendor Wise & Margin Comparision Report";
+    if (path === "/margin/dept-monthly-growth")
+      return "Department wise Margin Growth-Degrowth Monthly";
+    if (path === "/margin/dept-yearly-growth")
+      return "Department wise Margin Growth-Degrowth Yearly";
+    if (path === "/price-range/item-details")
+      return "Price Range - Item Details";
+    if (path === "/price-range/subcategory-summary")
+      return "Price Range - Subcategory Price Summary";
+    if (path === "/price-range/department-summary")
+      return "Price Range - Department Summary";
     if (path === "/price-range") return "Price Range Analysis";
-    if (path === "/sales/local-imp-dept-wise") return "Same Month Last Year vs Current Year Month Department wise Sale Comparison";
-    if (path === "/sales/local-imp-subcat-wise") return "Same Month Last Year vs Current Year Month Sale Comparison";
-    if (path === "/sales/local-imp-vendor-wise") return "Vendor Wise Same Month Last Year vs Current Year Month Sale Comparison";
-    if (path === "/stock/ingestion" || (path === "/stock" && currentTab === "ingestion")) return "Operations / Ingestion Engine";
-    if (path === "/target-achievement/store-targets" || (path === "/target-achievement" && currentTab === "store-targets")) return "Store Targets Management & Upload";
-    if (path === "/target-achievement/department" || (path === "/target-achievement" && currentTab === "department")) return "Department Target vs Actual Report";
-    if (path === "/target-achievement/subcategory") return "Target vs. Achievement of Local Department (Sub Category Wise)";
-    if (path === "/target-achievement/day-wise-store-sale" || (path === "/target-achievement" && currentTab === "day-wise-store-sale")) return "Day-Wise Store Sale Performance";
+    if (path === "/sales/local-imp-dept-wise")
+      return "Same Month Last Year vs Current Year Month Department wise Sale Comparison";
+    if (path === "/sales/local-imp-subcat-wise")
+      return "Same Month Last Year vs Current Year Month Sale Comparison";
+    if (path === "/sales/local-imp-vendor-wise")
+      return "Vendor Wise Same Month Last Year vs Current Year Month Sale Comparison";
+    if (
+      path === "/stock/ingestion" ||
+      (path === "/stock" && currentTab === "ingestion")
+    )
+      return "Operations / Ingestion Engine";
+    if (
+      path === "/target-achievement/store-targets" ||
+      (path === "/target-achievement" && currentTab === "store-targets")
+    )
+      return "Store Targets Management & Upload";
+    if (
+      path === "/target-achievement/department" ||
+      (path === "/target-achievement" && currentTab === "department")
+    )
+      return "Department Target vs Actual Report";
+    if (path === "/target-achievement/subcategory")
+      return "Target vs. Achievement of Local Department (Sub Category Wise)";
+    if (
+      path === "/target-achievement/day-wise-store-sale" ||
+      (path === "/target-achievement" && currentTab === "day-wise-store-sale")
+    )
+      return "Day-Wise Store Sale Performance";
     if (path === "/settings") return "System & Typography Settings";
     if (path === "/data-sync") return "Backend Data Sync & Summary";
     if (path === "/api-docs") return "API Catalog & Developer Hub";
-    if (path.startsWith("/target-achievement")) return "Target vs Achievement Report";
+    if (path.startsWith("/target-achievement"))
+      return "Target vs Achievement Report";
     return "Analytics Portal";
   };
 
@@ -335,7 +435,7 @@ const DashboardLayoutContent = () => {
 
       {/* Global filters drawer and AI widget */}
       {isDashboard && <FilterDrawer />}
-      <ChatbotWidget />
+      {/* <ChatbotWidget /> */}
     </div>
   );
 };

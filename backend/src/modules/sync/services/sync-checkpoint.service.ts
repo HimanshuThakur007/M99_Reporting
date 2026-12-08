@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import prisma from "../../../database/prisma";
 import { withDbRetry } from "../../../utils/syncDbHelpers";
 
@@ -66,13 +67,11 @@ export async function markCheckpointInProgress(
   scopeKey: string
 ): Promise<void> {
   await ensureSyncCheckpointsTable();
-  const dk = esc(datasetKey);
-  const sk = esc(scopeKey);
   await withDbRetry(
     () =>
-      prisma.$executeRawUnsafe(`
+      prisma.$executeRaw(Prisma.sql`
         MERGE sync_checkpoints AS target
-        USING (SELECT '${dk}' AS dataset_key, '${sk}' AS scope_key) AS src
+        USING (SELECT ${datasetKey} AS dataset_key, ${scopeKey} AS scope_key) AS src
         ON target.dataset_key = src.dataset_key AND target.scope_key = src.scope_key
         WHEN MATCHED THEN
           UPDATE SET
@@ -83,7 +82,7 @@ export async function markCheckpointInProgress(
             updated_at = CURRENT_TIMESTAMP
         WHEN NOT MATCHED THEN
           INSERT (dataset_key, scope_key, status, rows_count, started_at, updated_at)
-          VALUES ('${dk}', '${sk}', 'IN_PROGRESS', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+          VALUES (${datasetKey}, ${scopeKey}, 'IN_PROGRESS', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
       `),
     `[SyncCheckpoint] markInProgress(${datasetKey}:${scopeKey})`
   );
@@ -95,14 +94,12 @@ export async function markCheckpointCompleted(
   rowsCount = 0
 ): Promise<void> {
   await ensureSyncCheckpointsTable();
-  const dk = esc(datasetKey);
-  const sk = esc(scopeKey);
   const rc = Number(rowsCount) || 0;
   await withDbRetry(
     () =>
-      prisma.$executeRawUnsafe(`
+      prisma.$executeRaw(Prisma.sql`
         MERGE sync_checkpoints AS target
-        USING (SELECT '${dk}' AS dataset_key, '${sk}' AS scope_key) AS src
+        USING (SELECT ${datasetKey} AS dataset_key, ${scopeKey} AS scope_key) AS src
         ON target.dataset_key = src.dataset_key AND target.scope_key = src.scope_key
         WHEN MATCHED THEN
           UPDATE SET
@@ -113,7 +110,7 @@ export async function markCheckpointCompleted(
             updated_at = CURRENT_TIMESTAMP
         WHEN NOT MATCHED THEN
           INSERT (dataset_key, scope_key, status, rows_count, started_at, completed_at, updated_at)
-          VALUES ('${dk}', '${sk}', 'COMPLETED', ${rc}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+          VALUES (${datasetKey}, ${scopeKey}, 'COMPLETED', ${rc}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
       `),
     `[SyncCheckpoint] markCompleted(${datasetKey}:${scopeKey})`
   );
@@ -126,23 +123,21 @@ export async function markCheckpointFailed(
 ): Promise<void> {
   try {
     await ensureSyncCheckpointsTable();
-    const dk = esc(datasetKey);
-    const sk = esc(scopeKey);
-    const errEsc = esc(String(errorMessage || "Unknown error").slice(0, 2000));
+    const errTruncated = String(errorMessage || "Unknown error").slice(0, 2000);
     await withDbRetry(
       () =>
-        prisma.$executeRawUnsafe(`
+        prisma.$executeRaw(Prisma.sql`
           MERGE sync_checkpoints AS target
-          USING (SELECT '${dk}' AS dataset_key, '${sk}' AS scope_key) AS src
+          USING (SELECT ${datasetKey} AS dataset_key, ${scopeKey} AS scope_key) AS src
           ON target.dataset_key = src.dataset_key AND target.scope_key = src.scope_key
           WHEN MATCHED THEN
             UPDATE SET
               status = 'FAILED',
-              error_message = '${errEsc}',
+              error_message = ${errTruncated},
               updated_at = CURRENT_TIMESTAMP
           WHEN NOT MATCHED THEN
             INSERT (dataset_key, scope_key, status, rows_count, error_message, started_at, updated_at)
-            VALUES ('${dk}', '${sk}', 'FAILED', 0, '${errEsc}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+            VALUES (${datasetKey}, ${scopeKey}, 'FAILED', 0, ${errTruncated}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
         `),
       `[SyncCheckpoint] markFailed(${datasetKey}:${scopeKey})`
     );
@@ -154,10 +149,10 @@ export async function markCheckpointFailed(
 export async function getCompletedScopes(datasetKey: string): Promise<Set<string>> {
   await ensureSyncCheckpointsTable();
   try {
-    const rows = await prisma.$queryRawUnsafe<Array<{ scope_key: string }>>(`
+    const rows = await prisma.$queryRaw<Array<{ scope_key: string }>>(Prisma.sql`
       SELECT scope_key
-      FROM sync_checkpoints
-      WHERE dataset_key = '${esc(datasetKey)}' AND status = 'COMPLETED'
+      FROM sync_checkpoints WITH (NOLOCK)
+      WHERE dataset_key = ${datasetKey} AND status = 'COMPLETED'
     `);
     return new Set(rows.map((r) => String(r.scope_key)));
   } catch {
@@ -171,11 +166,11 @@ export async function isScopeCompleted(
 ): Promise<boolean> {
   await ensureSyncCheckpointsTable();
   try {
-    const rows = await prisma.$queryRawUnsafe<Array<{ cnt: number }>>(`
+    const rows = await prisma.$queryRaw<Array<{ cnt: number }>>(Prisma.sql`
       SELECT COUNT(*) AS cnt
-      FROM sync_checkpoints
-      WHERE dataset_key = '${esc(datasetKey)}'
-        AND scope_key = '${esc(scopeKey)}'
+      FROM sync_checkpoints WITH (NOLOCK)
+      WHERE dataset_key = ${datasetKey}
+        AND scope_key = ${scopeKey}
         AND status = 'COMPLETED'
     `);
     return Number(rows?.[0]?.cnt || 0) > 0;

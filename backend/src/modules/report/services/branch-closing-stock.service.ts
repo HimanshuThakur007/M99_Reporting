@@ -1,5 +1,6 @@
 import type { Response } from "express";
 import ExcelJS from "exceljs";
+import { Prisma } from "@prisma/client";
 import prisma from "../../../database/prisma";
 
 export interface BranchClosingStockFilters {
@@ -19,10 +20,6 @@ export interface BranchClosingStockFilters {
   limit?: number;
 }
 
-function escapeSql(val: string): string {
-  return String(val).replace(/'/g, "''");
-}
-
 function toArray(val?: string | string[]): string[] {
   if (!val) return [];
   const raw = Array.isArray(val) ? val : String(val).split(",");
@@ -33,91 +30,91 @@ function buildWhereClause(
   monthYear: string,
   filters: BranchClosingStockFilters,
   options: { includeBranchSearch?: boolean; includeItemSearch?: boolean; branchCodeOverride?: number } = {}
-): string {
-  const conditions: string[] = [`mcs.month_year = '${escapeSql(monthYear)}'`];
+): Prisma.Sql {
+  const conditions: Prisma.Sql[] = [Prisma.sql`mcs.month_year = ${monthYear}`];
 
   if (options.branchCodeOverride != null) {
-    conditions.push(`mcs.branch_code = ${Number(options.branchCodeOverride)}`);
+    conditions.push(Prisma.sql`mcs.branch_code = ${Number(options.branchCodeOverride)}`);
   } else {
     const branches = toArray(filters.branches)
       .map((b) => Number(b))
       .filter((n) => !Number.isNaN(n));
     if (branches.length > 0) {
-      conditions.push(`mcs.branch_code IN (${branches.join(",")})`);
+      conditions.push(Prisma.sql`mcs.branch_code IN (${Prisma.join(branches)})`);
     }
 
     const states = toArray(filters.states);
     if (states.length > 0) {
-      conditions.push(`bm.state IN (${states.map((s) => `'${escapeSql(s)}'`).join(",")})`);
+      conditions.push(Prisma.sql`bm.state IN (${Prisma.join(states)})`);
     }
 
     const cities = toArray(filters.cities);
     if (cities.length > 0) {
-      conditions.push(`bm.city IN (${cities.map((c) => `'${escapeSql(c)}'`).join(",")})`);
+      conditions.push(Prisma.sql`bm.city IN (${Prisma.join(cities)})`);
     }
   }
 
   const departments = toArray(filters.departments);
   if (departments.length > 0) {
-    conditions.push(`it.department IN (${departments.map((d) => `'${escapeSql(d)}'`).join(",")})`);
+    conditions.push(Prisma.sql`it.department IN (${Prisma.join(departments)})`);
   }
 
   const categories = toArray(filters.categories);
   if (categories.length > 0) {
-    conditions.push(`it.category IN (${categories.map((c) => `'${escapeSql(c)}'`).join(",")})`);
+    conditions.push(Prisma.sql`it.category IN (${Prisma.join(categories)})`);
   }
 
   const subcategories = toArray(filters.subcategories);
   if (subcategories.length > 0) {
-    conditions.push(`it.sub_category IN (${subcategories.map((s) => `'${escapeSql(s)}'`).join(",")})`);
+    conditions.push(Prisma.sql`it.sub_category IN (${Prisma.join(subcategories)})`);
   }
 
-  const statusList = toArray(filters.status);
+  const statusList = toArray(filters.status).map((s) => s.toUpperCase());
   if (statusList.length > 0) {
-    conditions.push(`UPPER(ISNULL(it.active_inactive, '')) IN (${statusList.map((s) => `'${escapeSql(s.toUpperCase())}'`).join(",")})`);
+    conditions.push(Prisma.sql`UPPER(ISNULL(it.active_inactive, '')) IN (${Prisma.join(statusList)})`);
   }
 
-  const sourcingList = toArray(filters.sourcing);
+  const sourcingList = toArray(filters.sourcing).map((s) => s.toUpperCase());
   if (sourcingList.length > 0) {
-    conditions.push(`UPPER(ISNULL(it.item_type, '')) IN (${sourcingList.map((s) => `'${escapeSql(s.toUpperCase())}'`).join(",")})`);
+    conditions.push(Prisma.sql`UPPER(ISNULL(it.item_type, '')) IN (${Prisma.join(sourcingList)})`);
   }
 
   if (filters.itemCode && filters.itemCode.trim()) {
-    const code = escapeSql(filters.itemCode.trim());
-    conditions.push(`mcs.user_code LIKE '%${code}%'`);
+    const codePattern = `%${filters.itemCode.trim()}%`;
+    conditions.push(Prisma.sql`mcs.user_code LIKE ${codePattern}`);
   }
 
   if (filters.search && filters.search.trim()) {
-    const q = escapeSql(filters.search.trim());
+    const qPattern = `%${filters.search.trim()}%`;
     if (options.includeItemSearch) {
-      conditions.push(`(
-        mcs.user_code LIKE '%${q}%'
-        OR ISNULL(it.item_name, '') LIKE '%${q}%'
-        OR ISNULL(it.item_desc, '') LIKE '%${q}%'
-        OR ISNULL(it.category, '') LIKE '%${q}%'
-        OR ISNULL(it.sub_category, '') LIKE '%${q}%'
-        OR ISNULL(it.department, '') LIKE '%${q}%'
-        OR ISNULL(it.brand, '') LIKE '%${q}%'
-        OR ISNULL(it.supplier_name, '') LIKE '%${q}%'
+      conditions.push(Prisma.sql`(
+        mcs.user_code LIKE ${qPattern}
+        OR ISNULL(it.item_name, '') LIKE ${qPattern}
+        OR ISNULL(it.item_desc, '') LIKE ${qPattern}
+        OR ISNULL(it.category, '') LIKE ${qPattern}
+        OR ISNULL(it.sub_category, '') LIKE ${qPattern}
+        OR ISNULL(it.department, '') LIKE ${qPattern}
+        OR ISNULL(it.brand, '') LIKE ${qPattern}
+        OR ISNULL(it.supplier_name, '') LIKE ${qPattern}
       )`);
     } else if (options.includeBranchSearch) {
-      conditions.push(`(
-        CAST(mcs.branch_code AS varchar(20)) LIKE '%${q}%'
-        OR ISNULL(bm.branch_name, '') LIKE '%${q}%'
-        OR ISNULL(bm.short_name, '') LIKE '%${q}%'
-        OR ISNULL(bm.city, '') LIKE '%${q}%'
-        OR ISNULL(bm.state, '') LIKE '%${q}%'
+      conditions.push(Prisma.sql`(
+        CAST(mcs.branch_code AS varchar(20)) LIKE ${qPattern}
+        OR ISNULL(bm.branch_name, '') LIKE ${qPattern}
+        OR ISNULL(bm.short_name, '') LIKE ${qPattern}
+        OR ISNULL(bm.city, '') LIKE ${qPattern}
+        OR ISNULL(bm.state, '') LIKE ${qPattern}
       )`);
     }
   }
 
-  return conditions.join(" AND ");
+  return Prisma.join(conditions, " AND ");
 }
 
 export async function getAvailableClosingStockMonths(): Promise<
   Array<{ monthYear: string; reportDate: string; branchCount: number }>
 > {
-  const rows = await prisma.$queryRawUnsafe<any[]>(`
+  const rows = await prisma.$queryRaw<any[]>(Prisma.sql`
     SELECT
       month_year AS monthYear,
       CONVERT(varchar(10), MAX(report_date), 120) AS reportDate,
@@ -184,7 +181,7 @@ export async function getBranchWiseClosingStockData(filters: BranchClosingStockF
   const whereSql = buildWhereClause(monthYear, filters, { includeBranchSearch: true });
 
   const [branchRows, overallTotalsRows] = await Promise.all([
-    prisma.$queryRawUnsafe<any[]>(`
+    prisma.$queryRaw<any[]>(Prisma.sql`
       SELECT
         mcs.branch_code AS branchCode,
         COALESCE(NULLIF(LTRIM(RTRIM(bm.branch_name)), ''), CONCAT('Branch ', mcs.branch_code)) AS branchName,
@@ -212,7 +209,7 @@ export async function getBranchWiseClosingStockData(filters: BranchClosingStockF
         bm.store_grade
       ORDER BY SUM(mcs.cs_val_sp) DESC, mcs.branch_code ASC;
     `),
-    prisma.$queryRawUnsafe<any[]>(`
+    prisma.$queryRaw<any[]>(Prisma.sql`
       SELECT
         COUNT(DISTINCT mcs.branch_code) AS totalBranches,
         COUNT(DISTINCT mcs.user_code) AS totalUniqueItems,
@@ -286,7 +283,7 @@ export async function getBranchItemWiseClosingStockData(
 ) {
   const { monthYear, reportDate, availableMonths } = await resolveMonthYear(filters.monthYear);
 
-  const branchInfoRows = await prisma.$queryRawUnsafe<any[]>(`
+  const branchInfoRows = await prisma.$queryRaw<any[]>(Prisma.sql`
     SELECT TOP 1
       branch_code AS branchCode,
       branch_name AS branchName,
@@ -347,7 +344,7 @@ export async function getBranchItemWiseClosingStockData(
   });
 
   const [countAndTotalsRows, itemRows] = await Promise.all([
-    prisma.$queryRawUnsafe<any[]>(`
+    prisma.$queryRaw<any[]>(Prisma.sql`
       SELECT
         COUNT(*) AS totalRecords,
         ISNULL(SUM(agg.csQty), 0) AS totalQty,
@@ -367,7 +364,7 @@ export async function getBranchItemWiseClosingStockData(
         GROUP BY mcs.user_code, mcs.item_det_code
       ) AS agg;
     `),
-    prisma.$queryRawUnsafe<any[]>(`
+    prisma.$queryRaw<any[]>(Prisma.sql`
       SELECT
         mcs.user_code AS userCode,
         mcs.item_det_code AS itemDetCode,
@@ -647,16 +644,23 @@ export async function getClosingStockDimensionSummary(
 
   const meta = getDimensionSqlMeta(dimension);
   const baseWhere = buildWhereClause(monthYear, filters, {});
-  const searchCond =
-    filters.search && filters.search.trim()
-      ? ` AND (${meta.searchCols.map((c) => `${c} LIKE '%${escapeSql(filters.search!.trim())}%'`).join(" OR ")})`
-      : "";
-  const whereSql = `${baseWhere}${searchCond}`;
+  const searchPattern = filters.search && filters.search.trim() ? `%${filters.search.trim()}%` : null;
+  const searchCond = searchPattern
+    ? Prisma.sql` AND (${Prisma.join(
+        meta.searchCols.map((c) => Prisma.sql`${Prisma.raw(c)} LIKE ${searchPattern}`),
+        " OR "
+      )})`
+    : Prisma.empty;
+  const whereSql = Prisma.sql`${baseWhere}${searchCond}`;
+  const selectColsSql = Prisma.raw(meta.selectCols);
+  const extraJoinSql = Prisma.raw(meta.extraJoin);
+  const groupByColsSql = Prisma.raw(meta.groupByCols);
+  const keyExprSql = Prisma.raw(meta.keyExpr);
 
   const [groupRows, totalsRows] = await Promise.all([
-    prisma.$queryRawUnsafe<any[]>(`
+    prisma.$queryRaw<any[]>(Prisma.sql`
       SELECT
-        ${meta.selectCols},
+        ${selectColsSql},
         COUNT(DISTINCT mcs.branch_code) AS uniqueBranches,
         COUNT(DISTINCT mcs.user_code) AS uniqueItems,
         SUM(mcs.cs_qty) AS csQty,
@@ -667,14 +671,14 @@ export async function getClosingStockDimensionSummary(
         ON mcs.branch_code = bm.branch_code
       LEFT JOIN items it WITH (NOLOCK)
         ON mcs.user_code = it.item_code
-      ${meta.extraJoin}
+      ${extraJoinSql}
       WHERE ${whereSql}
-      GROUP BY ${meta.groupByCols}
-      ORDER BY SUM(mcs.cs_val_sp) DESC, ${meta.groupByCols} ASC;
+      GROUP BY ${groupByColsSql}
+      ORDER BY SUM(mcs.cs_val_sp) DESC, ${groupByColsSql} ASC;
     `),
-    prisma.$queryRawUnsafe<any[]>(`
+    prisma.$queryRaw<any[]>(Prisma.sql`
       SELECT
-        COUNT(DISTINCT ${meta.keyExpr}) AS totalGroups,
+        COUNT(DISTINCT ${keyExprSql}) AS totalGroups,
         COUNT(DISTINCT mcs.user_code) AS totalUniqueItems,
         ISNULL(SUM(mcs.cs_qty), 0) AS totalQty,
         ISNULL(SUM(mcs.cs_val_bcp), 0) AS totalValBcp,
@@ -684,7 +688,7 @@ export async function getClosingStockDimensionSummary(
         ON mcs.branch_code = bm.branch_code
       LEFT JOIN items it WITH (NOLOCK)
         ON mcs.user_code = it.item_code
-      ${meta.extraJoin}
+      ${extraJoinSql}
       WHERE ${whereSql};
     `),
   ]);
@@ -774,10 +778,11 @@ export async function getClosingStockDimensionItems(
 
   const meta = getDimensionSqlMeta(dimension);
   const baseWhere = buildWhereClause(monthYear, filters, { includeItemSearch: true });
-  const whereSql = `${baseWhere} AND ${meta.keyExpr} = '${escapeSql(groupKey)}'`;
+  const whereSql = Prisma.sql`${baseWhere} AND ${Prisma.raw(meta.keyExpr)} = ${groupKey}`;
+  const extraJoinSql = Prisma.raw(meta.extraJoin);
 
   const [countAndTotalsRows, itemRows] = await Promise.all([
-    prisma.$queryRawUnsafe<any[]>(`
+    prisma.$queryRaw<any[]>(Prisma.sql`
       SELECT
         COUNT(*) AS totalRecords,
         ISNULL(SUM(agg.csQty), 0) AS totalQty,
@@ -793,12 +798,12 @@ export async function getClosingStockDimensionItems(
         FROM monthly_closing_stock mcs WITH (NOLOCK)
         LEFT JOIN items it WITH (NOLOCK)
           ON mcs.user_code = it.item_code
-        ${meta.extraJoin}
+        ${extraJoinSql}
         WHERE ${whereSql}
         GROUP BY mcs.user_code, mcs.item_det_code
       ) AS agg;
     `),
-    prisma.$queryRawUnsafe<any[]>(`
+    prisma.$queryRaw<any[]>(Prisma.sql`
       SELECT
         mcs.user_code AS userCode,
         mcs.item_det_code AS itemDetCode,
@@ -822,7 +827,7 @@ export async function getClosingStockDimensionItems(
       FROM monthly_closing_stock mcs WITH (NOLOCK)
       LEFT JOIN items it WITH (NOLOCK)
         ON mcs.user_code = it.item_code
-      ${meta.extraJoin}
+      ${extraJoinSql}
       WHERE ${whereSql}
       GROUP BY
         mcs.user_code,

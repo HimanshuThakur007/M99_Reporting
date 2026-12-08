@@ -18,6 +18,22 @@ export interface PayloadFieldDef {
   example?: any;
 }
 
+export interface DataSourceTableDef {
+  database: string;
+  table: string;
+  role: string;
+  columns?: string;
+}
+
+export interface DataSourceInfo {
+  summary: string;
+  tables: DataSourceTableDef[];
+  joins?: string[];
+  calculations?: string[];
+  filtersAndRules?: string[];
+  notes?: string;
+}
+
 export interface ApiCatalogItem {
   id?: number;
   module: string;
@@ -34,6 +50,7 @@ export interface ApiCatalogItem {
   };
   exampleResponse: any;
   headers?: Record<string, string>;
+  dataSource?: DataSourceInfo;
 }
 
 export interface ApiCatalogStats {
