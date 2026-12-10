@@ -40,9 +40,9 @@ export function DonutChart({
   const circumference = 2 * Math.PI * radius;
 
   return (
-    <div className="flex flex-col sm:flex-row items-center justify-around gap-6 py-2">
+    <div className="w-full min-w-0 flex flex-col xl:flex-row items-center justify-between gap-3 py-1">
       {/* SVG Donut */}
-      <div className="relative w-36 h-36 shrink-0">
+      <div className="relative w-28 h-28 xl:w-32 xl:h-32 shrink-0">
         <svg
           className="w-full h-full transform -rotate-90 select-none overflow-visible"
           viewBox="0 0 120 120"
@@ -123,7 +123,7 @@ export function DonutChart({
       </div>
 
       {/* Legend Column */}
-      <div className="flex-1 space-y-1.5 max-h-[220px] overflow-y-auto w-full pr-1">
+      <div className="flex-1 min-w-0 space-y-1 max-h-[200px] overflow-y-auto w-full pr-1">
         {categories.slice(0, 8).map((cat, idx) => {
           const percent = (cat.salesValue / (totalSales || 1)) * 100;
           const isHovered = hoveredIdx === idx;
@@ -138,7 +138,7 @@ export function DonutChart({
               onMouseEnter={() => setHoveredIdx(idx)}
               onMouseLeave={() => setHoveredIdx(null)}
             >
-              <div className="flex items-center gap-2 truncate flex-1 mr-2">
+              <div className="flex items-center gap-1.5 min-w-0 flex-1 mr-2">
                 <span
                   className="h-2 w-2 rounded-full shrink-0"
                   style={{ backgroundColor: COLORS[idx % COLORS.length] }}

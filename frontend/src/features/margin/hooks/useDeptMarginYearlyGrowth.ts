@@ -1,3 +1,4 @@
+import { stripHiddenColumnsFromWorkbook } from "../../../utils/excelHiddenColumns";
 import { useState, useMemo, useCallback } from "react";
 import {
   type DeptMarginYearlyRow,
@@ -438,6 +439,7 @@ export function useDeptMarginYearlyGrowth() {
         { width: 22 }, // Growth on last year
       ];
 
+      stripHiddenColumnsFromWorkbook(workbook);
       const buffer = await workbook.xlsx.writeBuffer();
       const blob = new Blob([buffer], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

@@ -1,12 +1,7 @@
+import ReportFilterBar from "../../../components/filters/ReportFilterBar";
+import { useReportClientFilters } from "../../../hooks/useReportClientFilters";
+import ReportToolbar from "../../../components/reports/ReportToolbar";
 import { useMemo } from "react";
-import {
-  FileSpreadsheet,
-  RefreshCw,
-  Search,
-  Package,
-  Layers,
-  IndianRupee,
-} from "lucide-react";
 import type { ColDef } from "ag-grid-community";
 import GridTable from "../../../components/GridTable/GridTable";
 import { useLastGrn } from "../hooks/useLastGrn";
@@ -19,15 +14,6 @@ export default function LastGrnReport({ state }: Props) {
   const defaultState = useLastGrn();
   const {
     data,
-    searchQuery,
-    setSearchQuery,
-    branchFilter,
-    setBranchFilter,
-    branchOptions,
-    venCodeFilter,
-    setVenCodeFilter,
-    venCodeOptions,
-    summaryMetrics,
     pinnedBottomRowData,
     isLoading,
     refreshData,
@@ -235,136 +221,46 @@ export default function LastGrnReport({ state }: Props) {
     ];
   }, []);
 
+  const { localFilters, filteredData, capabilities } = useReportClientFilters(data);
+
   return (
     <div className="flex flex-col h-full w-full bg-slate-50 dark:bg-[#070a13] overflow-hidden font-sans">
-      {/* Action Toolbar */}
-      <div className="bg-white dark:bg-[#0d1424] border-b border-slate-200 dark:border-slate-800 px-3 py-1.5 shrink-0 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
-        {/* Left Side: Summary Badges */}
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Total Items */}
-          <div className="flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-750 text-slate-600 dark:text-slate-300 shadow-3xs">
-            <Package size={13} className="text-slate-400 shrink-0" />
-            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Items:
-            </span>
-            <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
-              {summaryMetrics.totalItems}
-            </span>
-          </div>
-
-          {/* Total Qty */}
-          <div className="flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-blue-50/70 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-800/40 text-blue-800 dark:text-blue-300 shadow-3xs">
-            <Layers size={13} className="text-blue-500 shrink-0" />
-            <span className="text-[11px] font-medium text-blue-700/80 dark:text-blue-400">
-              Total Qty:
-            </span>
-            <span className="text-xs font-bold text-blue-900 dark:text-blue-200">
-              {summaryMetrics.totalQty.toLocaleString("en-IN")}
-            </span>
-          </div>
-
-          {/* Total Net Amount */}
-          <div className="flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-800/40 text-emerald-800 dark:text-emerald-300 shadow-3xs">
-            <IndianRupee size={13} className="text-emerald-500 shrink-0" />
-            <span className="text-[11px] font-medium text-emerald-700/80 dark:text-emerald-400">
-              Net Amount:
-            </span>
-            <span className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
-              ₹{summaryMetrics.totalNetAmount.toLocaleString("en-IN", {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}
-            </span>
-          </div>
-        </div>
-
-        {/* Right Side: Filters, Search, Refresh, Export */}
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Vendor Filter */}
-          {venCodeOptions.length > 2 && (
-            <select
-              value={venCodeFilter}
-              onChange={(e) => setVenCodeFilter(e.target.value)}
-              className="h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-primary shadow-3xs cursor-pointer"
-            >
-              <option value="ALL">All Categories</option>
-              {venCodeOptions
-                .filter((v) => v !== "ALL")
-                .map((ven) => (
-                  <option key={ven} value={ven}>
-                    {ven}
-                  </option>
-                ))}
-            </select>
-          )}
-
-          {/* Branch Filter */}
-          {branchOptions.length > 2 && (
-            <select
-              value={branchFilter}
-              onChange={(e) => setBranchFilter(e.target.value)}
-              className="h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-primary shadow-3xs cursor-pointer"
-            >
-              <option value="ALL">All Branches</option>
-              {branchOptions
-                .filter((b) => b !== "ALL")
-                .map((branch) => (
-                  <option key={branch} value={branch}>
-                    {branch}
-                  </option>
-                ))}
-            </select>
-          )}
-
-          {/* Search Input */}
-          <div className="relative flex items-center">
-            <Search
-              size={13}
-              className="absolute left-2.5 text-slate-400 pointer-events-none"
-            />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search Item, Party, Barcode..."
-              className="h-8 pl-8 pr-3 rounded-lg bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-primary shadow-3xs w-52 transition-all"
-            >
-            </input>
-          </div>
-
-          {/* Refresh Button */}
-          <button
-            type="button"
-            onClick={refreshData}
-            disabled={isLoading}
-            title="Refresh Report Data"
-            className="h-8 w-8 rounded-lg flex items-center justify-center border border-slate-200 dark:border-slate-750 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors shadow-3xs disabled:opacity-50 cursor-pointer"
-          >
-            <RefreshCw
-              size={13}
-              className={isLoading ? "animate-spin text-primary" : ""}
-            />
-          </button>
-
-          {/* Export to Excel */}
-          <button
-            type="button"
-            onClick={exportToExcel}
-            className="flex items-center gap-1.5 h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-700 dark:hover:bg-emerald-600 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
-            title="Export to Excel (.xlsx)"
-          >
-            <FileSpreadsheet size={13} />
-            <span>Excel</span>
-          </button>
-        </div>
-      </div>
+      <ReportToolbar
+        showFiltersBar={localFilters.showFiltersBar}
+        onToggleFilters={() => localFilters.setShowFiltersBar((prev) => !prev)}
+        activeFiltersCount={localFilters.activeFiltersCount}
+        onRefresh={refreshData}
+        isRefreshing={isLoading}
+        refreshDisabled={isLoading}
+        onExport={exportToExcel}
+      />
 
       {/* Main Grid View on Card */}
+      <ReportFilterBar
+        show={localFilters.showFiltersBar}
+        values={localFilters.draft}
+        applied={localFilters.applied}
+        onChange={localFilters.setDraft}
+        onApply={localFilters.apply}
+        onReset={localFilters.reset}
+        onRemoveApplied={localFilters.removeAppliedFilter}
+        onClose={() => localFilters.setShowFiltersBar(false)}
+        hasPendingChanges={localFilters.hasPendingChanges}
+        activeFiltersCount={localFilters.activeFiltersCount}
+        showDateRange={capabilities.showDateRange}
+        showBranches={capabilities.showBranches}
+        showDepartments={capabilities.showDepartments}
+        showCategories={capabilities.showCategories}
+        showSubcategories={capabilities.showSubcategories}
+        showSourcing={capabilities.showSourcing}
+        showItemCode={capabilities.showItemCode}
+        showStatus={false}
+      />
       <div className="flex-1 min-h-0 relative">
         <div className="h-full w-full bg-white dark:bg-[#070a13] overflow-hidden flex flex-col">
           <GridTable
             columnDefs={columnDefs}
-            rowData={data}
+            rowData={filteredData}
             pinnedBottomRowData={pinnedBottomRowData}
             loading={isLoading}
             compact={true}

@@ -1,4 +1,5 @@
 import { api, API_BASE_URL } from "../../../services/api";
+import { getRouteHiddenColumns } from "../../../components/GridTable/columnVisibilityRegistry";
 
 export interface BranchClosingStockFilterParams {
   monthYear?: string;
@@ -156,6 +157,10 @@ export function getBranchClosingStockExportUrl(
   branchCode?: number
 ): string {
   const params = buildSearchParams(filters, branchCode != null ? { branchCode } : undefined);
+  const { fields, headers } = getRouteHiddenColumns();
+  if (fields.size > 0) params.set("hiddenColumns", Array.from(fields).join(","));
+  if (headers.size > 0) params.set("hiddenHeaders", Array.from(headers).join(","));
+
   return `${API_BASE_URL}/reports/branch-closing-stock/export-excel?${params.toString()}`;
 }
 
@@ -244,5 +249,9 @@ export function getClosingStockDimensionExportUrl(
 ): string {
   const params = buildSearchParams(filters);
   if (groupKey) params.append("groupKey", groupKey);
+  const { fields, headers } = getRouteHiddenColumns();
+  if (fields.size > 0) params.set("hiddenColumns", Array.from(fields).join(","));
+  if (headers.size > 0) params.set("hiddenHeaders", Array.from(headers).join(","));
+
   return `${API_BASE_URL}/reports/closing-stock/${dimension}/export-excel?${params.toString()}`;
 }

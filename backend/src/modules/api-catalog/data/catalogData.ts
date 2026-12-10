@@ -2021,5 +2021,41 @@ export const ALL_APP_APIS: ApiCatalogEntry[] = [
       body: { monthYear: "OCT-2026", startDate: "2026-10-01", endDate: "2026-10-31" }
     },
     exampleResponse: { success: true, count: 113 }
+  },
+  {
+    module: "Reports",
+    name: "Item-Wise Daily Opening Stock, Sale & Discount",
+    method: "GET",
+    endpoint: "/api/reports/day-wise-opening-stock-sale",
+    description: "Returns item-wise day-by-day opening stock qty & value, sales qty & value, and discount.",
+    queryParams: [
+      { name: "startDate", type: "string", required: false, description: "Start date (YYYY-MM-DD)" },
+      { name: "endDate", type: "string", required: false, description: "End date (YYYY-MM-DD)" },
+      { name: "branches", type: "string", required: false, description: "Comma-separated branch codes" },
+      { name: "departments", type: "string", required: false, description: "Comma-separated departments" },
+      { name: "categories", type: "string", required: false, description: "Comma-separated categories" },
+      { name: "subcategories", type: "string", required: false, description: "Comma-separated subcategories" },
+      { name: "sourcing", type: "string", required: false, description: "IMPORT or LOCAL" },
+      { name: "search", type: "string", required: false, description: "Item code or name search" },
+      { name: "page", type: "number", required: false, description: "Page number" },
+      { name: "limit", type: "number", required: false, description: "Rows per page" }
+    ],
+    exampleRequest: {
+      url: "/api/reports/day-wise-opening-stock-sale?startDate=2026-12-01&endDate=2026-12-09&page=1&limit=50",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/day-wise-opening-stock-sale?startDate=2026-12-01&endDate=2026-12-09\""
+    },
+    exampleResponse: { success: true, days: [], rows: [], summaryMetrics: {} }
+  },
+  {
+    module: "Reports",
+    name: "Export Item-Wise Daily Opening Stock, Sale & Discount Excel",
+    method: "GET",
+    endpoint: "/api/reports/day-wise-opening-stock-sale/export-excel",
+    description: "Exports the item-wise day-by-day opening stock, sales, stock value, and discount report to Excel.",
+    exampleRequest: {
+      url: "/api/reports/day-wise-opening-stock-sale/export-excel?startDate=2026-12-01&endDate=2026-12-09",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/day-wise-opening-stock-sale/export-excel\""
+    },
+    exampleResponse: { file: "day_wise_opening_stock_sale_item_wise.xlsx" }
   }
 ];

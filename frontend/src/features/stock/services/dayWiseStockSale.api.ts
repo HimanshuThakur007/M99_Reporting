@@ -1,4 +1,5 @@
 import { api, API_BASE_URL } from "../../../services/api";
+import { getRouteHiddenColumns } from "../../../components/GridTable/columnVisibilityRegistry";
 import type {
   DayConfig,
   DayWiseStockSaleItem,
@@ -111,6 +112,10 @@ export function getDayWiseStockSaleExportUrl(
   filters: DayWiseStockSaleFilterParams = {}
 ): string {
   const params = buildSearchParams(filters);
+  const { fields, headers } = getRouteHiddenColumns();
+  if (fields.size > 0) params.set("hiddenColumns", Array.from(fields).join(","));
+  if (headers.size > 0) params.set("hiddenHeaders", Array.from(headers).join(","));
+
   return `${API_BASE_URL}/reports/day-wise-stock-sale/export-excel?${params.toString()}`;
 }
 

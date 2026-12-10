@@ -69,6 +69,8 @@ const DashboardLayoutContent = () => {
       (path === "/stock" && currentTab === "day-wise-stock-sale")
     )
       return "DAY-WISE STOCK AND SALE REPORT STORE WISE";
+    if (path === "/stock/day-wise-opening-stock-sale")
+      return "ITEM-WISE DAILY OPENING STOCK, SALE & DISCOUNT";
     if (
       path === "/stock/daily-import-local-sale-cont" ||
       (path === "/stock" && currentTab === "daily-import-local-sale-cont")

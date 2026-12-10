@@ -1,3 +1,4 @@
+import { stripHiddenColumnsFromWorkbook } from "../../../utils/excelHiddenColumns";
 import { useState, useMemo, useCallback } from "react";
 import {
   type SubcategoryTargetRow,
@@ -518,7 +519,8 @@ export function useSubcategoryTargetAchievement() {
         worksheet.getColumn(17).width = 12; // G/D %
         worksheet.getColumn(18).width = 20; // CLOSING STK VALUE
 
-        const buffer = await workbook.xlsx.writeBuffer();
+        stripHiddenColumnsFromWorkbook(workbook);
+      const buffer = await workbook.xlsx.writeBuffer();
         const blob = new Blob([buffer], {
           type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         });

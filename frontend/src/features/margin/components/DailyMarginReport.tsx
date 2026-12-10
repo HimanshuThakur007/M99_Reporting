@@ -1,5 +1,5 @@
+import ReportToolbar from "../../../components/reports/ReportToolbar";
 import { useMemo } from "react";
-import { FileSpreadsheet, RefreshCw, SlidersHorizontal } from "lucide-react";
 import type { ColDef, ColGroupDef } from "ag-grid-community";
 import GridTable from "../../../components/GridTable/GridTable";
 import ReportFilterBar from "../../../components/filters/ReportFilterBar";
@@ -186,48 +186,15 @@ export default function DailyMarginReport({ state }: Props) {
 
   return (
     <div className="flex flex-col h-full w-full bg-slate-50 dark:bg-[#070a13] overflow-hidden font-sans">
-      {/* Action Toolbar */}
-      <div className="bg-white dark:bg-[#0d1424] border-b border-slate-200 dark:border-slate-800 px-3 py-1.5 shrink-0 flex items-center justify-end gap-2 shadow-2xs">
-        <button
-          type="button"
-          onClick={() => localFilters.setShowFiltersBar((prev) => !prev)}
-          className={`flex items-center gap-1.5 h-7 px-2.5 rounded-md text-[11px] font-bold border transition-all cursor-pointer ${
-            localFilters.showFiltersBar || localFilters.activeFiltersCount > 0
-              ? "bg-primary text-white border-transparent shadow-xs"
-              : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/60"
-          }`}
-        >
-          <SlidersHorizontal size={12} />
-          <span>Filters</span>
-          {localFilters.activeFiltersCount > 0 && (
-            <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-1 text-[9px] font-black text-primary">
-              {localFilters.activeFiltersCount}
-            </span>
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={refreshData}
-          disabled={isLoading}
-          title="Refresh Report Data"
-          className="h-7 w-7 rounded-md flex items-center justify-center border border-slate-200 dark:border-slate-750 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors shadow-3xs disabled:opacity-50 cursor-pointer"
-        >
-          <RefreshCw
-            size={12}
-            className={isLoading ? "animate-spin text-sky-600" : ""}
-          />
-        </button>
-
-        <button
-          type="button"
-          onClick={exportToExcel}
-          className="flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-700 dark:hover:bg-emerald-600 text-white text-[11px] font-bold transition-all shadow-xs cursor-pointer"
-        >
-          <FileSpreadsheet size={12} />
-          <span>Excel</span>
-        </button>
-      </div>
+      <ReportToolbar
+        showFiltersBar={localFilters.showFiltersBar}
+        onToggleFilters={() => localFilters.setShowFiltersBar((prev) => !prev)}
+        activeFiltersCount={localFilters.activeFiltersCount}
+        onRefresh={refreshData}
+        isRefreshing={isLoading}
+        refreshDisabled={isLoading}
+        onExport={exportToExcel}
+      />
 
       <ReportFilterBar
         show={localFilters.showFiltersBar}

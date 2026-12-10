@@ -44,6 +44,7 @@ export interface AgGridTableProps {
   compact?: boolean;
   onLoadMore?: () => void;
   showToolbar?: boolean;
+  showColumnToggler?: boolean;
   isLoadingMore?: boolean;
   autoSizeColumns?: boolean;
   getRowId?: (params: any) => string;

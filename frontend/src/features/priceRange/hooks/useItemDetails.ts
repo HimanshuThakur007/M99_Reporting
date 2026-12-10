@@ -1,3 +1,4 @@
+import { stripHiddenColumnsFromWorkbook } from "../../../utils/excelHiddenColumns";
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { api } from "../../../services/api";
 import type { OptionType } from "../../../context/FilterContext";
@@ -419,6 +420,7 @@ export function useItemDetails() {
       worksheet.getColumn(7).width = 18; // Item Code
       worksheet.getColumn(8).width = 35; // Item Description
 
+      stripHiddenColumnsFromWorkbook(workbook);
       const buffer = await workbook.xlsx.writeBuffer();
       const blob = new Blob([buffer], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

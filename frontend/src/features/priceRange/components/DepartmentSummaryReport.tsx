@@ -1,5 +1,7 @@
+import ReportFilterBar from "../../../components/filters/ReportFilterBar";
+import { useReportClientFilters } from "../../../hooks/useReportClientFilters";
+import ReportToolbar from "../../../components/reports/ReportToolbar";
 import { useMemo } from "react";
-import { FileSpreadsheet, RefreshCw, Search } from "lucide-react";
 import type { ColDef } from "ag-grid-community";
 import GridTable from "../../../components/GridTable/GridTable";
 import { useDepartmentSummary } from "../hooks/useDepartmentSummary";
@@ -13,11 +15,6 @@ export default function DepartmentSummaryReport({ state }: Props) {
   const {
     rowData,
     pinnedBottomRowData,
-    departmentOptions,
-    searchQuery,
-    setSearchQuery,
-    departmentFilter,
-    setDepartmentFilter,
     isLoading,
     refreshData,
     exportToExcel,
@@ -204,78 +201,51 @@ export default function DepartmentSummaryReport({ state }: Props) {
     ];
   }, []);
 
+  const { localFilters, filteredData, capabilities } = useReportClientFilters(rowData);
+
   return (
     <div className="flex flex-col h-full w-full bg-slate-50 dark:bg-[#070a13] overflow-hidden font-sans">
-      {/* Action Toolbar matching PO Tracking */}
-      <div className="bg-white dark:bg-[#0d1424] border-b border-slate-200 dark:border-slate-800 px-3 py-1.5 shrink-0 flex flex-wrap items-center justify-between gap-2.5 shadow-2xs">
-        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[280px]">
-          {/* Search Bar */}
-          <div className="relative min-w-[200px] max-w-xs">
-            <Search
-              size={13}
-              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400"
-            />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search department..."
-              className="w-full h-8 pl-8 pr-3 text-xs rounded-lg border border-slate-200 dark:border-slate-750 bg-slate-50/50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#3BA4BA]/40"
-            />
-          </div>
-
-          {/* Department Filter */}
-          <select
-            value={departmentFilter}
-            onChange={(e) => setDepartmentFilter(e.target.value)}
-            className="h-8 px-2.5 text-xs rounded-lg border border-slate-200 dark:border-slate-750 bg-slate-50/50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#3BA4BA]/40 cursor-pointer"
-          >
-            <option value="ALL">All Departments</option>
-            {departmentOptions.map((dept) => (
-              <option key={dept} value={dept}>
-                {dept}
-              </option>
-            ))}
-          </select>
-
+      <ReportToolbar
+        leftContent={
           <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 ml-1">
-            Showing <strong className="text-slate-800 dark:text-slate-200">{rowData.length}</strong> departments
+            Showing <strong className="text-slate-800 dark:text-slate-200">{filteredData.length}</strong> departments
           </span>
-        </div>
-
-        {/* Action Buttons */}
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={refreshData}
-            disabled={isLoading}
-            title="Refresh Report Data"
-            className="h-8 w-8 rounded-lg flex items-center justify-center border border-slate-200 dark:border-slate-750 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors shadow-3xs disabled:opacity-50 cursor-pointer"
-          >
-            <RefreshCw
-              size={13}
-              className={isLoading ? "animate-spin text-[#3BA4BA]" : ""}
-            />
-          </button>
-
-          <button
-            type="button"
-            onClick={exportToExcel}
-            className="flex items-center gap-1.5 h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-700 dark:hover:bg-emerald-600 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
-            title="Export to Excel (.xlsx)"
-          >
-            <FileSpreadsheet size={13} />
-            <span>Excel</span>
-          </button>
-        </div>
-      </div>
+        }
+        showFiltersBar={localFilters.showFiltersBar}
+        onToggleFilters={() => localFilters.setShowFiltersBar((prev) => !prev)}
+        activeFiltersCount={localFilters.activeFiltersCount}
+        onRefresh={refreshData}
+        isRefreshing={isLoading}
+        refreshDisabled={isLoading}
+        onExport={exportToExcel}
+      />
 
       {/* Main Grid View on Card */}
+      <ReportFilterBar
+        show={localFilters.showFiltersBar}
+        values={localFilters.draft}
+        applied={localFilters.applied}
+        onChange={localFilters.setDraft}
+        onApply={localFilters.apply}
+        onReset={localFilters.reset}
+        onRemoveApplied={localFilters.removeAppliedFilter}
+        onClose={() => localFilters.setShowFiltersBar(false)}
+        hasPendingChanges={localFilters.hasPendingChanges}
+        activeFiltersCount={localFilters.activeFiltersCount}
+        showDateRange={capabilities.showDateRange}
+        showBranches={capabilities.showBranches}
+        showDepartments={capabilities.showDepartments}
+        showCategories={capabilities.showCategories}
+        showSubcategories={capabilities.showSubcategories}
+        showSourcing={capabilities.showSourcing}
+        showItemCode={capabilities.showItemCode}
+        showStatus={false}
+      />
       <div className="flex-1 min-h-0 relative">
         <div className="h-full w-full bg-white dark:bg-[#070a13] overflow-hidden flex flex-col">
           <GridTable
             columnDefs={columnDefs}
-            rowData={rowData}
+            rowData={filteredData}
             pinnedBottomRowData={pinnedBottomRowData}
             loading={isLoading}
             compact={true}

@@ -1,3 +1,4 @@
+import { stripHiddenColumnsFromWorkbook } from "../../../utils/excelHiddenColumns";
 import { useState, useCallback, useEffect, useMemo } from "react";
 import { getBranchMaster } from "../api/stockApi";
 import type { BranchMasterItem } from "../types/stock.types";
@@ -116,6 +117,7 @@ export const useBranchMaster = (active = true) => {
         });
       });
 
+      stripHiddenColumnsFromWorkbook(workbook);
       const buffer = await workbook.xlsx.writeBuffer();
       const blob = new Blob([buffer], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

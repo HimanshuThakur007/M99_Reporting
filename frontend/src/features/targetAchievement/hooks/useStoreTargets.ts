@@ -1,3 +1,4 @@
+import { stripHiddenColumnsFromWorkbook } from "../../../utils/excelHiddenColumns";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { saveAs } from "file-saver";
 import {
@@ -575,7 +576,8 @@ export const useStoreTargets = (autoFetch = true) => {
     worksheet.getColumn(4).width = 20;
     worksheet.getColumn(5).width = 30;
 
-    const buffer = await workbook.xlsx.writeBuffer();
+    stripHiddenColumnsFromWorkbook(workbook);
+      const buffer = await workbook.xlsx.writeBuffer();
     const blob = new Blob([buffer], {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     });
@@ -811,7 +813,8 @@ export const useStoreTargets = (autoFetch = true) => {
     worksheet.getColumn(7).width = 14;
     worksheet.getColumn(8).width = 26;
 
-    const buffer = await workbook.xlsx.writeBuffer();
+    stripHiddenColumnsFromWorkbook(workbook);
+      const buffer = await workbook.xlsx.writeBuffer();
     const blob = new Blob([buffer], {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     });

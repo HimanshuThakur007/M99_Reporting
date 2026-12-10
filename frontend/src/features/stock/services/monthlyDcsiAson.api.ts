@@ -1,4 +1,5 @@
 import { api, API_BASE_URL } from "../../../services/api";
+import { getRouteHiddenColumns } from "../../../components/GridTable/columnVisibilityRegistry";
 import type { DcsiMonth, MonthlyDcsiAsonRow } from "../data/monthlyDcsiAsonData";
 
 export interface MonthlyDcsiAsonFilterParams {
@@ -60,5 +61,9 @@ export async function fetchMonthlyDcsiAson(
 
 export function getMonthlyDcsiAsonExportUrl(filters: MonthlyDcsiAsonFilterParams = {}): string {
   const params = buildSearchParams(filters);
+  const { fields, headers } = getRouteHiddenColumns();
+  if (fields.size > 0) params.set("hiddenColumns", Array.from(fields).join(","));
+  if (headers.size > 0) params.set("hiddenHeaders", Array.from(headers).join(","));
+
   return `${API_BASE_URL}/reports/monthly-dcsi-ason/export-excel?${params.toString()}`;
 }

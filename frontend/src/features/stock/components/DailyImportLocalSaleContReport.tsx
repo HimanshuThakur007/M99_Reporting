@@ -1,11 +1,9 @@
+import ReportToolbar from "../../../components/reports/ReportToolbar";
 import { useMemo } from "react";
 import {
-  FileSpreadsheet,
-  RefreshCw,
+  Calendar,
   TrendingUp,
   Layers,
-  Calendar,
-  SlidersHorizontal,
 } from "lucide-react";
 import type { ColDef, ColGroupDef } from "ag-grid-community";
 import GridTable from "../../../components/GridTable/GridTable";
@@ -219,84 +217,40 @@ export default function DailyImportLocalSaleContReport({ state }: Props) {
 
   return (
     <div className="flex flex-col h-full w-full bg-slate-50 dark:bg-[#070a13] overflow-hidden font-sans">
-      {/* Top Toolbar styled exactly like Day Wise Opening Stock and Sale Report Store Wise */}
-      <div className="bg-white dark:bg-[#0d1424] border-b border-slate-200 dark:border-slate-800 px-3 py-1.5 shrink-0 shadow-2xs">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* Left Side: Summary Badges */}
+      <ReportToolbar
+        leftContent={
           <div className="flex flex-wrap items-center gap-2">
             {/* 1. Total Sale Badge */}
-            <div className="flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-orange-50/70 dark:bg-orange-950/20 border border-orange-200/80 dark:border-orange-800/40 text-orange-800 dark:text-orange-300 shadow-3xs">
-              <TrendingUp size={13} className="text-orange-500 shrink-0" />
-              <span className="text-[11px] font-medium text-orange-700/80 dark:text-orange-400">
+            <div className="flex items-center gap-1.5 h-7 px-2 rounded-md bg-orange-50/70 dark:bg-orange-950/20 border border-orange-200/80 dark:border-orange-800/40 text-orange-800 dark:text-orange-300">
+              <TrendingUp size={12} className="text-orange-500 shrink-0" />
+              <span className="text-[10px] font-medium text-orange-700/80 dark:text-orange-400">
                 Total Sale:
               </span>
-              <span className="text-xs font-black text-orange-900 dark:text-orange-200">
+              <span className="text-[11px] font-black text-orange-900 dark:text-orange-200">
                 {formatINR(summaryMetrics.totalSaleAllMonths)}
               </span>
             </div>
 
             {/* 2. Total Local Sale Badge */}
-            <div className="flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-800/40 text-emerald-800 dark:text-emerald-300 shadow-3xs">
-              <Layers size={13} className="text-emerald-500 shrink-0" />
-              <span className="text-[11px] font-medium text-emerald-700/80 dark:text-emerald-400">
+            <div className="flex items-center gap-1.5 h-7 px-2 rounded-md bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-800/40 text-emerald-800 dark:text-emerald-300">
+              <Layers size={12} className="text-emerald-500 shrink-0" />
+              <span className="text-[10px] font-medium text-emerald-700/80 dark:text-emerald-400">
                 Local Sale:
               </span>
-              <span className="text-xs font-black text-emerald-900 dark:text-emerald-200">
+              <span className="text-[11px] font-black text-emerald-900 dark:text-emerald-200">
                 {formatINR(summaryMetrics.totalLocalSaleAllMonths)}
               </span>
             </div>
           </div>
-
-          {/* Right Side: Filters + Refresh + Excel */}
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Filters Toggle Button */}
-            <button
-              type="button"
-              onClick={() => localFilters.setShowFiltersBar((prev) => !prev)}
-              className={`flex items-center gap-1.5 h-7 px-2.5 rounded-md text-[11px] font-bold border transition-all cursor-pointer ${
-                localFilters.showFiltersBar || localFilters.activeFiltersCount > 0
-                  ? "bg-primary text-white border-transparent shadow-xs"
-                  : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/60"
-              }`}
-            >
-              <SlidersHorizontal size={12} />
-              <span>Filters</span>
-              {localFilters.activeFiltersCount > 0 && (
-                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-1 text-[9px] font-black text-primary">
-                  {localFilters.activeFiltersCount}
-                </span>
-              )}
-            </button>
-
-            {/* Refresh Button */}
-            <button
-              type="button"
-              onClick={refreshData}
-              title="Refresh Data"
-              className="h-7 w-7 rounded-md flex items-center justify-center text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/60 shadow-3xs transition-colors cursor-pointer"
-            >
-              <RefreshCw
-                size={12}
-                className={isLoading ? "animate-spin text-primary" : ""}
-              />
-            </button>
-
-            {/* Excel Button */}
-            <button
-              type="button"
-              onClick={exportToExcel}
-              disabled={rowData.length === 0}
-              className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 shadow-3xs transition-colors cursor-pointer disabled:opacity-60"
-            >
-              <FileSpreadsheet
-                size={12}
-                className="text-emerald-600 dark:text-emerald-400"
-              />
-              <span>Excel</span>
-            </button>
-          </div>
-        </div>
-      </div>
+        }
+        showFiltersBar={localFilters.showFiltersBar}
+        onToggleFilters={() => localFilters.setShowFiltersBar((prev) => !prev)}
+        activeFiltersCount={localFilters.activeFiltersCount}
+        onRefresh={refreshData}
+        isRefreshing={isLoading}
+        onExport={exportToExcel}
+        exportDisabled={rowData.length === 0}
+      />
 
       <ReportFilterBar
         show={localFilters.showFiltersBar}

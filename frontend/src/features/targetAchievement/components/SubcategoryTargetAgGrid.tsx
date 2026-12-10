@@ -902,6 +902,7 @@ export const SubcategoryTargetAgGrid: React.FC<SubcategoryTargetAgGridProps> = (
           compact={true}
           height="100%"
           showToolbar={false}
+        showColumnToggler={true}
           autoSizeColumns={false}
         />
       </div>

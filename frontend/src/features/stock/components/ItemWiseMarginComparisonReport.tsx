@@ -1,3 +1,4 @@
+import ReportColumnsButton from "../../../components/GridTable/ReportColumnsButton";
 import { useMemo } from "react";
 import {
   RefreshCw,
@@ -272,6 +273,7 @@ export default function ItemWiseMarginComparisonReport({ state }: Props) {
             </div>
 
             {/* Filters Toggle Button */}
+            <ReportColumnsButton />
             <button
               type="button"
               onClick={() => localFilters.setShowFiltersBar((prev) => !prev)}

@@ -1,3 +1,4 @@
+import { stripHiddenColumnsFromWorkbook } from "../../../utils/excelHiddenColumns";
 import { useState, useMemo, useCallback } from "react";
 import {
   type ImportLocalSaleStockRow,
@@ -266,6 +267,7 @@ export function useImportLocalSaleStock() {
         { width: 38 },
       ];
 
+      stripHiddenColumnsFromWorkbook(workbook);
       const buffer = await workbook.xlsx.writeBuffer();
       const blob = new Blob([buffer], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

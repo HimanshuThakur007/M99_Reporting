@@ -1,4 +1,5 @@
 import { saveAs } from "file-saver";
+import { getRouteHiddenColumns } from "../components/GridTable/columnVisibilityRegistry";
 
 interface ExportExcelProps {
   exportColumnDefs: any[];
@@ -56,7 +57,16 @@ export const exportExcel = async ({
     },
   });
 
-  const headers = exportColumnDefs.map(
+  const { fields: hiddenFields, headers: hiddenHeaders } = getRouteHiddenColumns();
+  const visibleExportCols = exportColumnDefs.filter((col) => {
+    if (col.hide) return false;
+    if (col.field && hiddenFields.has(col.field)) return false;
+    const hdr = String(col.headerName || col.field || "").trim().toLowerCase();
+    if (hdr && hiddenHeaders.has(hdr)) return false;
+    return true;
+  });
+
+  const headers = visibleExportCols.map(
     (col) => col.headerName || col.field || ""
   );
 
@@ -75,7 +85,7 @@ export const exportExcel = async ({
         })
       : headers.map((h) => Math.min(Math.max(h.length * 1.2, 10), 50));
 
-  worksheet.columns = exportColumnDefs.map((_, i) => ({
+  worksheet.columns = visibleExportCols.map((_, i) => ({
     header: headers[i],
     key: `col${i}`,
     width: columnWidths[i],
@@ -251,7 +261,7 @@ export const exportExcel = async ({
   };
 
   rowData.forEach((row) => {
-    const values = exportColumnDefs.map(
+    const values = visibleExportCols.map(
       (col) => row[col.field || ""] ?? ""
     );
 
@@ -276,7 +286,7 @@ export const exportExcel = async ({
 
   // ================= Footer Rows =================
   pinnedBottomRowData.forEach((row) => {
-    const values = exportColumnDefs.map(
+    const values = visibleExportCols.map(
       (col) => row[col.field || ""] ?? ""
     );
 

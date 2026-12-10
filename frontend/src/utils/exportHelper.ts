@@ -1,4 +1,5 @@
 import { API_BASE_URL } from "../services/api";
+import { getRouteHiddenColumns } from "../components/GridTable/columnVisibilityRegistry";
 
 export const triggerExcelExport = (reportType: string, filters: any) => {
   const params = new URLSearchParams({ reportType });
@@ -29,6 +30,15 @@ export const triggerExcelExport = (reportType: string, filters: any) => {
       params.append(key, String(val));
     }
   });
+
+  // Exclude hidden columns if any
+  const { fields: hiddenFields, headers: hiddenHeaders } = getRouteHiddenColumns();
+  if (hiddenFields.size > 0) {
+    params.append("hiddenColumns", Array.from(hiddenFields).join(","));
+  }
+  if (hiddenHeaders.size > 0) {
+    params.append("hiddenHeaders", Array.from(hiddenHeaders).join(","));
+  }
 
   // Add cache buster timestamp to prevent browser cache
   params.append("_t", String(Date.now()));

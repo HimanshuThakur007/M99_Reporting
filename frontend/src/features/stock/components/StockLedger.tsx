@@ -484,6 +484,7 @@ export default function StockLedger({ reportsState }: Props) {
             compact={true}
             onLoadMore={reportsState.loadMore}
             showToolbar={false}
+            showColumnToggler={false}
             loading={isLoadingGrid && page === 1}
             isLoadingMore={isLoadingGrid && page > 1}
             pinnedBottomRowData={pinnedBottomRowData}

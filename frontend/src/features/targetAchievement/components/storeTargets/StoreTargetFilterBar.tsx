@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { Check, FilterX, X } from "lucide-react";
 import CompactMultiSelect from "../../../../components/ui/CompactMultiSelect";
 import DateRangePicker from "../../../../components/ui/DateRangePicker";
@@ -103,72 +103,109 @@ export const StoreTargetFilterBar: React.FC<StoreTargetFilterBarProps> = ({
     });
   };
 
+  const [showAllPills, setShowAllPills] = useState(false);
+
   const hasAnyActivePill =
     Boolean(applied.startDate && applied.endDate) ||
     Boolean(applied.month) ||
     applied.branches.length > 0 ||
     applied.regions.length > 0;
 
+  const activePillItems: Array<{
+    key: string;
+    label: string;
+    className: string;
+    btnHoverClass?: string;
+    filterKey?: StoreTargetFilterKey;
+    filterValue?: string | number;
+    title?: string;
+  }> = [];
+
+  if (applied.startDate && applied.endDate) {
+    activePillItems.push({
+      key: "dateRange",
+      label: `Date: ${applied.startDate} → ${applied.endDate}`,
+      className:
+        "bg-indigo-500/10 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border-indigo-500/25",
+      btnHoverClass: "hover:text-indigo-950 dark:hover:text-white",
+      filterKey: "dateRange",
+      title: "Reset date range to month default",
+    });
+  }
+  if (applied.month) {
+    activePillItems.push({
+      key: "month",
+      label: `Month: ${applied.month}`,
+      className:
+        "bg-sky-500/10 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border-sky-500/25",
+    });
+  }
+  applied.branches.forEach((b) =>
+    activePillItems.push({
+      key: `br-${b.value}`,
+      label: `Branch: ${b.label}`,
+      className:
+        "bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/25",
+      btnHoverClass: "hover:text-emerald-950 dark:hover:text-white",
+      filterKey: "branches",
+      filterValue: b.value,
+    })
+  );
+  applied.regions.forEach((r) =>
+    activePillItems.push({
+      key: `reg-${r.value}`,
+      label: `Region: ${r.label}`,
+      className:
+        "bg-purple-500/10 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 border-purple-500/25",
+      btnHoverClass: "hover:text-purple-950 dark:hover:text-white",
+      filterKey: "regions",
+      filterValue: r.value,
+    })
+  );
+
+  const MAX_COLLAPSED_PILLS = 5;
+  const hasOverflowPills = activePillItems.length > MAX_COLLAPSED_PILLS;
+  const visiblePillItems =
+    !hasOverflowPills || showAllPills
+      ? activePillItems
+      : activePillItems.slice(0, MAX_COLLAPSED_PILLS);
+  const hiddenPillsCount = activePillItems.length - MAX_COLLAPSED_PILLS;
+
   const activePillsBar = hasAnyActivePill ? (
-    <div className="bg-slate-50/90 dark:bg-[#0b1120] border-b border-slate-200 dark:border-slate-800 px-3 py-1.5 shrink-0 flex flex-wrap items-center justify-between gap-2">
-      <div className="flex flex-wrap items-center gap-1.5 flex-1">
-        <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-500 mr-0.5">
+    <div className="bg-slate-50/90 dark:bg-[#0b1120] border-b border-slate-200 dark:border-slate-800 px-3 py-1 shrink-0 flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center gap-1.5 flex-1 min-w-0">
+        <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-500 mr-0.5 whitespace-nowrap">
           Active Filters:
         </span>
 
-        {applied.startDate && applied.endDate && (
-          <span className="inline-flex items-center gap-1 bg-indigo-500/10 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-500/25 px-2 py-0.5 rounded-md text-[10px] font-bold">
-            <span>
-              Date: {applied.startDate} → {applied.endDate}
-            </span>
-            <button
-              type="button"
-              onClick={() => onRemoveApplied("dateRange")}
-              className="hover:text-indigo-950 dark:hover:text-white cursor-pointer"
-              title="Reset date range to month default"
-            >
-              <X size={10} strokeWidth={2.5} />
-            </button>
-          </span>
-        )}
-
-        {applied.month && (
-          <span className="inline-flex items-center gap-1 bg-sky-500/10 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-500/25 px-2 py-0.5 rounded-md text-[10px] font-bold">
-            <span>Month: {applied.month}</span>
-          </span>
-        )}
-
-        {applied.branches.map((b) => (
+        {visiblePillItems.map((pill) => (
           <span
-            key={`br-${b.value}`}
-            className="inline-flex items-center gap-1 bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 px-2 py-0.5 rounded-md text-[10px] font-bold"
+            key={pill.key}
+            className={`inline-flex items-center gap-1 border px-2 py-0.5 rounded-md text-[10px] font-bold ${pill.className}`}
           >
-            <span>Branch: {b.label}</span>
-            <button
-              type="button"
-              onClick={() => onRemoveApplied("branches", b.value)}
-              className="hover:text-emerald-950 dark:hover:text-white cursor-pointer"
-            >
-              <X size={10} strokeWidth={2.5} />
-            </button>
+            <span>{pill.label}</span>
+            {pill.filterKey && (
+              <button
+                type="button"
+                onClick={() => onRemoveApplied(pill.filterKey!, pill.filterValue)}
+                className={`${pill.btnHoverClass || ""} cursor-pointer`}
+                title={pill.title}
+              >
+                <X size={10} strokeWidth={2.5} />
+              </button>
+            )}
           </span>
         ))}
 
-        {applied.regions.map((r) => (
-          <span
-            key={`reg-${r.value}`}
-            className="inline-flex items-center gap-1 bg-purple-500/10 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 border border-purple-500/25 px-2 py-0.5 rounded-md text-[10px] font-bold"
+        {hasOverflowPills && (
+          <button
+            type="button"
+            onClick={() => setShowAllPills((prev) => !prev)}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-300/70 dark:hover:bg-slate-700 border border-slate-300/80 dark:border-slate-700 cursor-pointer transition-colors"
           >
-            <span>Region: {r.label}</span>
-            <button
-              type="button"
-              onClick={() => onRemoveApplied("regions", r.value)}
-              className="hover:text-purple-950 dark:hover:text-white cursor-pointer"
-            >
-              <X size={10} strokeWidth={2.5} />
-            </button>
-          </span>
-        ))}
+            {showAllPills ? "Show less" : `Show more (+${hiddenPillsCount})`}
+          </button>
+        )}
       </div>
 
       {activeFiltersCount > 0 && (

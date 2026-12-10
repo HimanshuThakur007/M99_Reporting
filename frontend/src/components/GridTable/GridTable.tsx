@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { AgGridReact } from "ag-grid-react";
 import type { ColDef } from "ag-grid-community";
 import ErpLoader from "../ui/ErpLoader";
@@ -8,6 +8,7 @@ import { exportExcel } from "../../services/exportExcel";
 import { useGridApi } from "./useGridApi";
 import GridToolbar from "./GridToolbar";
 import { useTheme } from "../../context/ThemeContext";
+import { registerRouteGridColumns } from "./columnVisibilityRegistry";
 import "./gridModules";
 import "./grid.css";
 import "ag-grid-community/styles/ag-grid.css";
@@ -51,6 +52,7 @@ const GridTable = forwardRef<any, AgGridTableProps>(
       rowClassRules,
       onBodyScroll,
       showToolbar = true,
+      showColumnToggler = false,
       loading = false,
       isLoadingMore = false,
       autoSizeColumns = false,
@@ -82,7 +84,7 @@ const GridTable = forwardRef<any, AgGridTableProps>(
       return extractCols(columnDefs);
     }, [columnDefs]);
 
-    const onToggleColumn = (field: string) => {
+    const onToggleColumn = useCallback((field: string) => {
       setHiddenColumns((prev) => {
         const next = new Set(prev);
         if (next.has(field)) {
@@ -92,7 +94,17 @@ const GridTable = forwardRef<any, AgGridTableProps>(
         }
         return next;
       });
-    };
+    }, []);
+
+    useEffect(() => {
+      if (typeof window === "undefined" || toolbarColumns.length === 0) return;
+      registerRouteGridColumns(
+        window.location.pathname,
+        toolbarColumns,
+        hiddenColumns,
+        onToggleColumn
+      );
+    }, [toolbarColumns, hiddenColumns, onToggleColumn]);
 
     const defaultColDef = useMemo<ColDef>(
       () => ({
@@ -236,7 +248,17 @@ const GridTable = forwardRef<any, AgGridTableProps>(
       };
     }, [customGetRowId]);
 
-    const exportColumnDefs = columnDefs.filter((col: any) => col.field !== "action");
+    const exportColumnDefs = useMemo(() => {
+      const filterVisible = (cols: any[]): any[] =>
+        cols
+          .filter((col: any) => col.field !== "action" && (!col.field || !hiddenColumns.has(col.field)) && !col.hide)
+          .map((col: any) =>
+            col.children && Array.isArray(col.children)
+              ? { ...col, children: filterVisible(col.children) }
+              : col
+          );
+      return filterVisible(columnDefs);
+    }, [columnDefs, hiddenColumns]);
 
     const { onSelectionChanged, onGridFilterChanged } = useGridApi({
       gridRef,
@@ -274,9 +296,10 @@ const GridTable = forwardRef<any, AgGridTableProps>(
 
     return (
       <div className="relative flex-grow min-h-0 flex flex-col w-full h-full">
-        {showToolbar && (
+        {(showToolbar || (showColumnToggler && toolbarColumns.length > 0)) && (
           <GridToolbar
             onExportExcel={onExportExcel}
+            showExport={showToolbar}
             columns={toolbarColumns}
             hiddenColumns={hiddenColumns}
             onToggleColumn={onToggleColumn}

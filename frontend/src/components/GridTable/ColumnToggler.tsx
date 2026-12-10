@@ -5,10 +5,11 @@ import React, {
   useMemo,
   useCallback,
 } from "react";
-import type { ColDef } from "ag-grid-community";
+import type { ColDef, ColGroupDef } from "ag-grid-community";
 import Button from "../ui/CustomButton";
 import { Eye, ChevronDown } from "lucide-react";
 import { api } from "../../services/api";
+import { setRouteHiddenColumns } from "./columnVisibilityRegistry";
 
 interface ColumnItem {
   field: string;
@@ -22,7 +23,7 @@ interface ColumnTogglerProps {
 }
 
 export function useColumnVisibility(
-  initialColumnDefs: ColDef[],
+  initialColumnDefs: (ColDef | ColGroupDef)[],
   storageKey?: string,
 ) {
   const [hiddenColumns, setHiddenColumns] = useState<Set<string>>(new Set());
@@ -74,33 +75,71 @@ export function useColumnVisibility(
   );
 
   const processedColumnDefs = useMemo(() => {
-    return initialColumnDefs.map((col) => {
-      const headerText = col.headerName || col.field || "";
+    const processCol = (col: ColDef | ColGroupDef): ColDef | ColGroupDef => {
+      if ("children" in col && Array.isArray(col.children)) {
+        return {
+          ...col,
+          children: col.children.map(processCol),
+        };
+      }
+      const leaf = col as ColDef;
+      const headerText = leaf.headerName || leaf.field || "";
       const estimatedHeaderWidth = Math.ceil(headerText.length * 8.5 + 40);
-      const calculatedMinWidth = Math.max(100, estimatedHeaderWidth);
-
-      const isHidden = col.field ? hiddenColumns.has(col.field) : false;
+      const calculatedMinWidth = Math.max(80, estimatedHeaderWidth);
+      const isHidden = leaf.field ? hiddenColumns.has(leaf.field) : false;
 
       return {
-        ...col,
+        ...leaf,
         hide: isHidden,
         minWidth:
-          col.minWidth !== undefined ? col.minWidth : calculatedMinWidth,
+          leaf.minWidth !== undefined ? leaf.minWidth : calculatedMinWidth,
       };
-    });
+    };
+
+    return initialColumnDefs.map(processCol);
   }, [initialColumnDefs, hiddenColumns]);
 
   const toolbarColumns = useMemo(() => {
-    return initialColumnDefs
-      .filter(
-        (col) =>
-          col.field && col.field !== "action" && col.checkboxSelection !== true,
-      )
-      .map((col) => ({
-        field: col.field!,
-        headerName: col.headerName || col.field!,
-      }));
+    const items: ColumnItem[] = [];
+    const collect = (cols: (ColDef | ColGroupDef)[], groupPrefix = "") => {
+      for (const col of cols) {
+        if ("children" in col && Array.isArray(col.children)) {
+          const nextPrefix =
+            col.headerName &&
+            col.headerName !== "ITEM DETAILS" &&
+            col.headerName !== "SUMMARY TOTALS"
+              ? col.headerName.split(" ")[0]
+              : "";
+          collect(col.children, nextPrefix);
+        } else {
+          const leaf = col as ColDef;
+          if (leaf.field && leaf.field !== "action" && leaf.checkboxSelection !== true) {
+            const label = leaf.headerName || leaf.field;
+            items.push({
+              field: leaf.field,
+              headerName: groupPrefix ? `${groupPrefix} · ${label}` : label,
+            });
+          }
+        }
+      }
+    };
+    collect(initialColumnDefs);
+    return items;
   }, [initialColumnDefs]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const hiddenHeaders = new Set<string>();
+    for (const item of toolbarColumns) {
+      if (hiddenColumns.has(item.field)) {
+        hiddenHeaders.add(item.headerName);
+        // Also strip "DD/MM/YYYY · " prefix if present
+        const parts = item.headerName.split(" · ");
+        if (parts.length > 1) hiddenHeaders.add(parts[parts.length - 1]);
+      }
+    }
+    setRouteHiddenColumns(window.location.pathname, hiddenColumns, hiddenHeaders);
+  }, [hiddenColumns, toolbarColumns]);
 
   return {
     columnDefs: processedColumnDefs,

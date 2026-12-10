@@ -27,6 +27,7 @@ const LastGrnPage = lazy(() => import("../../features/stock/pages/LastGrnPage"))
 const PurchaseGrnSummaryPage = lazy(() => import("../../features/stock/pages/PurchaseGrnSummaryPage"));
 const NewLaunchItemPerformancePage = lazy(() => import("../../features/stock/pages/NewLaunchItemPerformancePage"));
 const OtpFormatLocalPage = lazy(() => import("../../features/stock/pages/OtpFormatLocalPage"));
+const DayWiseOpeningStockSalePage = lazy(() => import("../../features/stock/pages/DayWiseOpeningStockSalePage"));
 
 // Margin Pages
 const DailyMarginReportPage = lazy(() => import("../../features/margin/pages/DailyMarginReportPage"));
@@ -107,6 +108,7 @@ export default function AppRoutes() {
             <Route path="/supplier-performance" element={<SupplierPerformancePage />} />
             <Route path={ROUTES.OTP_FORMAT_LOCAL} element={<OtpFormatLocalPage />} />
             <Route path={ROUTES.OTB_FORMAT_LOCAL} element={<OtpFormatLocalPage />} />
+            <Route path="/stock/day-wise-opening-stock-sale" element={<DayWiseOpeningStockSalePage />} />
             <Route path={ROUTES.INGESTION} element={<StockPage view="ingestion" />} />
             <Route path={ROUTES.STOCK} element={<Navigate to={ROUTES.STOCK_LEDGER} replace />} />
 

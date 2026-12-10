@@ -1,11 +1,10 @@
+import ReportToolbar from "../../../components/reports/ReportToolbar";
 import { useMemo, useState, useEffect, useCallback } from "react";
 import {
   AlertCircle,
-  FileSpreadsheet,
   Store,
   Target,
   TrendingUp,
-  SlidersHorizontal,
 } from "lucide-react";
 import type { ColDef, ColGroupDef } from "ag-grid-community";
 import GridTable from "../../../components/GridTable/GridTable";
@@ -584,94 +583,62 @@ export default function DayWiseStoreSaleSummary({ reportsState }: Props) {
 
   return (
     <div className="flex flex-col h-full w-full bg-slate-50 dark:bg-[#070a13] overflow-hidden font-sans">
-      {/* Top Toolbar matching StoreTargetToolbar style */}
-      <div className="bg-white dark:bg-[#0d1424] border-b border-slate-200 dark:border-slate-800 px-3 py-1.5 shrink-0 shadow-2xs">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* Left Side: Summary Badges */}
-          <div className="flex flex-wrap items-center gap-2">
+      <ReportToolbar
+        leftContent={
+          <div className="flex flex-wrap items-center gap-1.5">
             {/* 1. Total Target Badge */}
-            <div className="flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-blue-50/70 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-800/40 text-blue-800 dark:text-blue-300 shadow-3xs">
-              <Target size={13} className="text-blue-500 shrink-0" />
-              <span className="text-[11px] font-medium text-blue-700/80 dark:text-blue-400">
+            <div className="flex items-center gap-1 h-7 px-2 rounded-md bg-blue-50/70 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-800/40 text-blue-800 dark:text-blue-300">
+              <Target size={12} className="text-blue-500 shrink-0" />
+              <span className="text-[10px] font-medium text-blue-700/80 dark:text-blue-400">
                 Target:
               </span>
-              <span className="text-xs font-black text-blue-900 dark:text-blue-200">
+              <span className="text-[11px] font-black text-blue-900 dark:text-blue-200">
                 {formatINR(summaryMetrics.totalTarget)}
               </span>
             </div>
 
             {/* 2. Total Sale Badge */}
-            <div className="flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-800/40 text-emerald-800 dark:text-emerald-300 shadow-3xs">
-              <TrendingUp size={13} className="text-emerald-500 shrink-0" />
-              <span className="text-[11px] font-medium text-emerald-700/80 dark:text-emerald-400">
+            <div className="flex items-center gap-1 h-7 px-2 rounded-md bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-800/40 text-emerald-800 dark:text-emerald-300">
+              <TrendingUp size={12} className="text-emerald-500 shrink-0" />
+              <span className="text-[10px] font-medium text-emerald-700/80 dark:text-emerald-400">
                 Total Sale:
               </span>
-              <span className="text-xs font-black text-emerald-900 dark:text-emerald-200">
+              <span className="text-[11px] font-black text-emerald-900 dark:text-emerald-200">
                 {formatINR(summaryMetrics.totalSale)}
               </span>
             </div>
 
             {/* 3. Achieve % Badge */}
-            <div className="flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-purple-50/70 dark:bg-purple-950/20 border border-purple-200/80 dark:border-purple-800/40 text-purple-800 dark:text-purple-300 shadow-3xs">
-              <span className="text-[11px] font-medium text-purple-700/80 dark:text-purple-400">
+            <div className="flex items-center gap-1 h-7 px-2 rounded-md bg-purple-50/70 dark:bg-purple-950/20 border border-purple-200/80 dark:border-purple-800/40 text-purple-800 dark:text-purple-300">
+              <span className="text-[10px] font-medium text-purple-700/80 dark:text-purple-400">
                 Ach %:
               </span>
-              <span className="text-xs font-black text-purple-900 dark:text-purple-200">
+              <span className="text-[11px] font-black text-purple-900 dark:text-purple-200">
                 {summaryMetrics.achievePercent.toFixed(1)}%
               </span>
             </div>
           </div>
-
-          {/* Right Side: Filters + Hide 0 Target Stores + Export */}
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Filters Toggle Button */}
-            <button
-              type="button"
-              onClick={() => setShowFiltersBar((prev) => !prev)}
-              className={`flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
-                showFiltersBar || activeFiltersCount > 0
-                  ? "bg-primary text-white border-transparent shadow-xs"
-                  : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-750"
-              }`}
-            >
-              <SlidersHorizontal size={12} />
-              <span>Filters</span>
-              {activeFiltersCount > 0 && (
-                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-1 text-[9px] font-black text-primary">
-                  {activeFiltersCount}
-                </span>
-              )}
-            </button>
-
-            {/* Checkbox: Hide 0 Target Stores */}
-            <label className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-850 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold shadow-3xs cursor-pointer select-none hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
-              <input
-                type="checkbox"
-                checked={Boolean(hideZeroTargets)}
-                onChange={(e) => setHideZeroTargets(e.target.checked)}
-                className="w-3.5 h-3.5 rounded border-slate-300 dark:border-slate-600 text-primary focus:ring-primary/30 cursor-pointer accent-primary"
-              />
-              <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                Hide 0 Target Stores
-              </span>
-            </label>
-
-            {/* Export Button */}
-            <button
-              type="button"
-              onClick={handleExport}
-              disabled={rowData.length === 0}
-              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 shadow-3xs transition-colors cursor-pointer disabled:opacity-60"
-            >
-              <FileSpreadsheet
-                size={13}
-                className="text-emerald-600 dark:text-emerald-400"
-              />
-              <span>Export</span>
-            </button>
-          </div>
-        </div>
-      </div>
+        }
+        showFiltersBar={showFiltersBar}
+        onToggleFilters={() => setShowFiltersBar((prev) => !prev)}
+        activeFiltersCount={activeFiltersCount}
+        extraRight={
+          <label className="inline-flex items-center gap-1.5 h-7 px-2 rounded-md bg-slate-50 dark:bg-slate-850 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-semibold cursor-pointer select-none hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+            <input
+              type="checkbox"
+              checked={Boolean(hideZeroTargets)}
+              onChange={(e) => setHideZeroTargets(e.target.checked)}
+              className="w-3.5 h-3.5 rounded border-slate-300 dark:border-slate-600 text-primary focus:ring-primary/30 cursor-pointer accent-primary"
+            />
+            <span className="font-bold text-slate-700 dark:text-slate-200">
+              Hide 0 Target Stores
+            </span>
+          </label>
+        }
+        onExport={handleExport}
+        exportDisabled={rowData.length === 0}
+        exportLabel="Export"
+      />
 
       {/* Active Filter Pills & Inline Filter Bar */}
       <StoreTargetFilterBar

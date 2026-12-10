@@ -1,11 +1,11 @@
+import ReportToolbar from "../../../components/reports/ReportToolbar";
 import { useMemo, useState, useCallback, useEffect } from "react";
 import {
   Store,
   TrendingUp,
-  FileSpreadsheet,
   Database,
-  RefreshCw,
   Loader2,
+  RefreshCw,
   Table,
   FolderTree,
   Folder,
@@ -14,9 +14,6 @@ import {
   ChevronsUpDown,
   ChevronsDownUp,
   Layers,
-  SlidersHorizontal,
-  Search,
-  X,
 } from "lucide-react";
 import type { ColDef, ColGroupDef } from "ag-grid-community";
 import GridTable from "../../../components/GridTable/GridTable";
@@ -1379,10 +1376,8 @@ export default function DayWiseStockSaleReport({ state }: Props) {
 
   return (
     <div className="flex flex-col h-full w-full bg-slate-50 dark:bg-[#070a13] overflow-hidden font-sans">
-      {/* Compact Single-Line Top Toolbar */}
-      <div className="bg-white dark:bg-[#0d1424] border-b border-slate-200 dark:border-slate-800 px-3 py-1.5 shrink-0 shadow-2xs">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {/* Left Side: View Mode Tabs + Loaded items count + KPI Badges */}
+      <ReportToolbar
+        leftContent={
           <div className="flex flex-wrap items-center gap-1.5">
             {/* View Mode Tab Switcher */}
             <div className="flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
@@ -1483,122 +1478,26 @@ export default function DayWiseStockSaleReport({ state }: Props) {
               </span>
             </div>
           </div>
-
-          {/* Right Side: Quick Search + Filter Bar Toggle + Rows + Refresh + Export */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            {/* Quick Inline Search */}
-            {/* Quick Inline Search (press Enter or click Apply) */}
-            <div className="relative flex items-center">
-              <Search size={12} className="absolute left-2 text-slate-400 pointer-events-none" />
-              <input
-                type="text"
-                value={draftSearch}
-                onChange={(e) => setDraftSearch(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    handleApplyFilters();
-                  }
-                }}
-                placeholder="Search SKU, item, store..."
-                className="h-7 w-40 sm:w-48 pl-6 pr-6 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-[11px] text-slate-700 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:border-primary focus:bg-white dark:focus:bg-slate-900 transition-all"
-              />
-              {draftSearch && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDraftSearch("");
-                    if (appliedFilters.search) {
-                      applyFilters({ ...appliedFilters, search: "" });
-                    }
-                  }}
-                  className="absolute right-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                >
-                  <X size={11} />
-                </button>
-              )}
-            </div>
-
-            {/* Inline Filter Panel Toggle */}
-            <button
-              type="button"
-              onClick={() => setShowFiltersBar((prev) => !prev)}
-              className={`flex items-center gap-1.5 h-7 px-2.5 rounded-md text-[11px] font-bold border transition-all cursor-pointer ${
-                showFiltersBar || activeFiltersCount > 0
-                  ? "bg-primary text-white border-transparent shadow-xs"
-                  : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/60"
-              }`}
-            >
-              <SlidersHorizontal size={12} />
-              <span>Filters</span>
-              {activeFiltersCount > 0 && (
-                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-1 text-[9px] font-black text-primary">
-                  {activeFiltersCount}
-                </span>
-              )}
-            </button>
-
-            {/* Rows Per Scroll Selector (Only in Flat Mode) */}
-            {viewMode === "flat" && (
-              <div className="flex items-center gap-1 h-7 px-2 rounded-md bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-700 text-[11px]">
-                <label
-                  htmlFor="stock-sale-row-limit"
-                  className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase"
-                >
-                  Rows:
-                </label>
-                <select
-                  id="stock-sale-row-limit"
-                  value={limit}
-                  onChange={(e) => setLimit(Number(e.target.value))}
-                  className="bg-transparent text-[11px] font-bold text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer"
-                >
-                  <option value={100}>100</option>
-                  <option value={250}>250</option>
-                  <option value={500}>500</option>
-                  <option value={1000}>1000</option>
-                  <option value={2000}>2000</option>
-                </select>
-              </div>
-            )}
-
-            {/* Refresh Button */}
-            <button
-              type="button"
-              onClick={handleRefresh}
-              title="Refresh Data"
-              className="h-7 w-7 rounded-md flex items-center justify-center text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/60 transition-colors cursor-pointer"
-            >
-              <RefreshCw
-                size={12}
-                className={
-                  isFetching || isLoadingStores ? "animate-spin text-primary" : ""
-                }
-              />
-            </button>
-
-            {/* Export Button */}
-            <button
-              type="button"
-              onClick={exportToExcel}
-              disabled={rowData.length === 0 || isExporting}
-              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors cursor-pointer disabled:opacity-60"
-            >
-              {isExporting ? (
-                <Loader2
-                  size={12}
-                  className="animate-spin text-emerald-600 dark:text-emerald-400"
-                />
-              ) : (
-                <FileSpreadsheet
-                  size={12}
-                  className="text-emerald-600 dark:text-emerald-400"
-                />
-              )}
-              <span>{isExporting ? "Exporting..." : "Excel"}</span>
-            </button>
-          </div>
-        </div>
-      </div>
+        }
+        showFiltersBar={showFiltersBar}
+        onToggleFilters={() => setShowFiltersBar((prev) => !prev)}
+        activeFiltersCount={activeFiltersCount}
+        rowLimit={
+          viewMode === "flat"
+            ? {
+                id: "stock-sale-row-limit",
+                value: limit,
+                onChange: setLimit,
+                options: [100, 250, 500, 1000, 2000],
+              }
+            : undefined
+        }
+        onRefresh={handleRefresh}
+        isRefreshing={isFetching || isLoadingStores}
+        onExport={exportToExcel}
+        exportDisabled={rowData.length === 0 || isExporting}
+        isExporting={isExporting}
+      />
 
       {/* Unified Inline Filter Bar + Active Filter Pills */}
       <ReportFilterBar

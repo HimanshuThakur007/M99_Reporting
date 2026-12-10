@@ -1,13 +1,14 @@
 import { useMemo, useState } from "react";
 import type { ColDef, ColGroupDef } from "ag-grid-community";
 import ErpLoader from "../../../components/ui/ErpLoader";
+import ReportColumnsButton from "../../../components/GridTable/ReportColumnsButton";
+import ReportFilterBar from "../../../components/filters/ReportFilterBar";
+import { useReportClientFilters } from "../../../hooks/useReportClientFilters";
+import { SlidersHorizontal } from "lucide-react";
 import {
   FileSpreadsheet,
   RefreshCw,
-  Search,
   Code2,
-  Calendar,
-  Store,
   Layers,
   TrendingUp,
   Percent,
@@ -31,21 +32,6 @@ interface Props {
   state?: ReturnType<typeof useAggSaleMonth>;
 }
 
-const MONTH_NAMES = [
-  { no: 1, name: "Apr (Month 1)" },
-  { no: 2, name: "May (Month 2)" },
-  { no: 3, name: "Jun (Month 3)" },
-  { no: 4, name: "Jul (Month 4)" },
-  { no: 5, name: "Aug (Month 5)" },
-  { no: 6, name: "Sep (Month 6)" },
-  { no: 7, name: "Oct (Month 7)" },
-  { no: 8, name: "Nov (Month 8)" },
-  { no: 9, name: "Dec (Month 9)" },
-  { no: 10, name: "Jan (Month 10)" },
-  { no: 11, name: "Feb (Month 11)" },
-  { no: 12, name: "Mar (Month 12)" },
-];
-
 function formatCurrency(val: number | null | undefined): string {
   if (val == null || isNaN(val)) return "₹0.00";
   return new Intl.NumberFormat("en-IN", {
@@ -65,8 +51,6 @@ export default function AggSaleMonthReport({ state }: Props) {
   const defaultState = useAggSaleMonth();
   const {
     filters,
-    updateFilter,
-    resetFilters,
     goToPage,
     changeLimit,
     data,
@@ -80,7 +64,6 @@ export default function AggSaleMonthReport({ state }: Props) {
     error,
     refetch,
     exportExcel,
-    branchOptions,
     showSqlModal,
     setShowSqlModal,
     dbStatus,
@@ -345,6 +328,8 @@ export default function AggSaleMonthReport({ state }: Props) {
     ];
   }, []);
 
+  const { localFilters, filteredData, capabilities } = useReportClientFilters(data);
+
   return (
     <div className="flex flex-col h-full w-full bg-slate-50 dark:bg-slate-950 overflow-hidden font-sans">
       {/* 1. TOP HEADER BANNER */}
@@ -378,6 +363,24 @@ export default function AggSaleMonthReport({ state }: Props) {
 
         {/* Action Buttons */}
         <div className="flex items-center gap-2">
+          <ReportColumnsButton />
+          <button
+            type="button"
+            onClick={() => localFilters.setShowFiltersBar((prev) => !prev)}
+            className={`flex items-center gap-1.5 h-7 px-2.5 rounded-md text-[11px] font-bold border transition-all cursor-pointer ${
+              localFilters.showFiltersBar || localFilters.activeFiltersCount > 0
+                ? "bg-primary text-white border-transparent shadow-xs"
+                : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/60"
+            }`}
+          >
+            <SlidersHorizontal size={12} />
+            <span>Filters</span>
+            {localFilters.activeFiltersCount > 0 && (
+              <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-1 text-[9px] font-black text-primary">
+                {localFilters.activeFiltersCount}
+              </span>
+            )}
+          </button>
           <button
             onClick={() => setShowSqlModal(true)}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-700/60 transition-colors shadow-xs"
@@ -536,89 +539,8 @@ export default function AggSaleMonthReport({ state }: Props) {
         </div>
       </div>
 
-      {/* 3. INTERACTIVE FILTER TOOLBAR */}
-      <div className="px-6 py-2.5 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Start Date */}
-          <div className="flex items-center gap-1.5">
-            <Calendar className="w-3.5 h-3.5 text-slate-400" />
-            <label className="font-medium text-slate-600 dark:text-slate-300">Start:</label>
-            <input
-              type="date"
-              value={filters.startDate}
-              onChange={(e) => updateFilter("startDate", e.target.value)}
-              className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs focus:ring-1 focus:ring-indigo-500"
-            />
-          </div>
-
-          {/* End Date */}
-          <div className="flex items-center gap-1.5">
-            <label className="font-medium text-slate-600 dark:text-slate-300">End (T-1):</label>
-            <input
-              type="date"
-              value={filters.endDate}
-              onChange={(e) => updateFilter("endDate", e.target.value)}
-              className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs focus:ring-1 focus:ring-indigo-500"
-            />
-          </div>
-
-          {/* Month No Selector */}
-          <div className="flex items-center gap-1.5">
-            <label className="font-medium text-slate-600 dark:text-slate-300">Month:</label>
-            <select
-              value={filters.finMonthNo}
-              onChange={(e) => updateFilter("finMonthNo", e.target.value)}
-              className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs focus:ring-1 focus:ring-indigo-500"
-            >
-              <option value="">All Fin Months</option>
-              {MONTH_NAMES.map((m) => (
-                <option key={m.no} value={m.no}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Store / Branch Selector */}
-          <div className="flex items-center gap-1.5">
-            <Store className="w-3.5 h-3.5 text-slate-400" />
-            <label className="font-medium text-slate-600 dark:text-slate-300">Store:</label>
-            <select
-              value={filters.storeCode}
-              onChange={(e) => updateFilter("storeCode", e.target.value)}
-              className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs max-w-[200px] focus:ring-1 focus:ring-indigo-500"
-            >
-              <option value="">All Stores (&gt; 5002)</option>
-              {branchOptions.map((b) => (
-                <option key={b.value} value={b.value}>
-                  {b.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Item Code search */}
-          <div className="flex items-center gap-1.5">
-            <div className="relative">
-              <input
-                type="text"
-                placeholder="Search Item / SKU Code..."
-                value={filters.itemCode}
-                onChange={(e) => updateFilter("itemCode", e.target.value)}
-                className="pl-7 pr-3 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs w-44 focus:ring-1 focus:ring-indigo-500"
-              />
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2 top-2" />
-            </div>
-          </div>
-
-          <button
-            onClick={resetFilters}
-            className="px-2.5 py-1 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 text-xs underline cursor-pointer"
-          >
-            Reset
-          </button>
-        </div>
-
+      {/* 3. PAGE SIZE & PAGINATION BAR */}
+      <div className="px-6 py-2 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-end gap-3 text-xs">
         {/* Page Size & Row Counts */}
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400">
@@ -677,6 +599,26 @@ export default function AggSaleMonthReport({ state }: Props) {
       )}
 
       {/* 4. MAIN AG-GRID DATA TABLE */}
+      <ReportFilterBar
+        show={localFilters.showFiltersBar}
+        values={localFilters.draft}
+        applied={localFilters.applied}
+        onChange={localFilters.setDraft}
+        onApply={localFilters.apply}
+        onReset={localFilters.reset}
+        onRemoveApplied={localFilters.removeAppliedFilter}
+        onClose={() => localFilters.setShowFiltersBar(false)}
+        hasPendingChanges={localFilters.hasPendingChanges}
+        activeFiltersCount={localFilters.activeFiltersCount}
+        showDateRange={capabilities.showDateRange}
+        showBranches={capabilities.showBranches}
+        showDepartments={capabilities.showDepartments}
+        showCategories={capabilities.showCategories}
+        showSubcategories={capabilities.showSubcategories}
+        showSourcing={capabilities.showSourcing}
+        showItemCode={capabilities.showItemCode}
+        showStatus={false}
+      />
       <div className="flex-1 min-h-0 w-full pt-1">
         <div className="relative h-full w-full bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden flex flex-col">
           {isLoading && (
@@ -686,13 +628,13 @@ export default function AggSaleMonthReport({ state }: Props) {
             />
           )}
           <GridTable
-            rowData={data}
+            rowData={filteredData}
             columnDefs={columnDefs}
             pinnedBottomRowData={pinnedBottomRowData}
             height="100%"
             headerHeight={34}
             reportHeader={{ RptName: "MONTHLY SALE REPORT WITH QTY & VALUE" }}
-            showToolbar={true}
+            showToolbar={false}
           />
         </div>
       </div>

@@ -1,13 +1,8 @@
+import ReportFilterBar from "../../../components/filters/ReportFilterBar";
+import { useReportClientFilters } from "../../../hooks/useReportClientFilters";
+import ReportToolbar from "../../../components/reports/ReportToolbar";
 import { useMemo, useState } from "react";
 import {
-  FileSpreadsheet,
-  RefreshCw,
-  Search,
-  ShoppingCart,
-  Boxes,
-  IndianRupee,
-  TrendingUp,
-  Clock,
   Image as ImageIcon,
   X,
 } from "lucide-react";
@@ -23,15 +18,6 @@ export default function OtpFormatLocalReport({ state }: Props) {
   const defaultState = useOtpFormatLocal();
   const {
     data,
-    searchQuery,
-    setSearchQuery,
-    departmentFilter,
-    setDepartmentFilter,
-    departmentOptions,
-    brandFilter,
-    setBrandFilter,
-    brandOptions,
-    summaryTotals,
     pinnedBottomRowData,
     isLoading,
     refreshData,
@@ -863,155 +849,46 @@ export default function OtpFormatLocalReport({ state }: Props) {
     ];
   }, []);
 
+  const { localFilters, filteredData, capabilities } = useReportClientFilters(data);
+
   return (
     <div className="flex flex-col h-full w-full bg-slate-50 dark:bg-[#070a13] overflow-hidden font-sans">
-      {/* Action Toolbar */}
-      <div className="bg-white dark:bg-[#0d1424] border-b border-slate-200 dark:border-slate-800 px-3 py-1.5 shrink-0 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
-        {/* Left Side: Summary KPI Badges */}
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Total SKUs */}
-          <div className="flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-750 text-slate-600 dark:text-slate-300 shadow-3xs">
-            <ShoppingCart size={13} className="text-slate-400 shrink-0" />
-            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              SKUs:
-            </span>
-            <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
-              {summaryTotals.totalSkus}
-            </span>
-          </div>
-
-          {/* Available Stock */}
-          <div className="flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-blue-50/70 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-800/40 text-blue-800 dark:text-blue-300 shadow-3xs">
-            <Boxes size={13} className="text-blue-500 shrink-0" />
-            <span className="text-[11px] font-medium text-blue-700/80 dark:text-blue-400">
-              Avail Stk Val:
-            </span>
-            <span className="text-xs font-bold text-blue-900 dark:text-blue-200">
-              ₹{summaryTotals.totalAvailableStkVal.toLocaleString("en-IN")}
-            </span>
-          </div>
-
-          {/* L3M Sales Value */}
-          <div className="flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-rose-50/70 dark:bg-rose-950/20 border border-rose-200/80 dark:border-rose-800/40 text-rose-800 dark:text-rose-300 shadow-3xs">
-            <TrendingUp size={13} className="text-rose-500 shrink-0" />
-            <span className="text-[11px] font-medium text-rose-700/80 dark:text-rose-400">
-              L3M Sales:
-            </span>
-            <span className="text-xs font-bold text-rose-900 dark:text-rose-200">
-              ₹{summaryTotals.totalL3mSaleVal.toLocaleString("en-IN")}
-            </span>
-          </div>
-
-          {/* M1 OTB Value */}
-          <div className="flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-amber-50/80 dark:bg-amber-950/25 border border-amber-300/80 dark:border-amber-700/50 text-amber-900 dark:text-amber-200 shadow-3xs">
-            <IndianRupee size={13} className="text-amber-600 shrink-0" />
-            <span className="text-[11px] font-medium text-amber-800 dark:text-amber-300">
-              Month-1 OTB:
-            </span>
-            <span className="text-xs font-black text-amber-950 dark:text-amber-100">
-              ₹{summaryTotals.totalM1OtbVal.toLocaleString("en-IN")} (
-              {summaryTotals.totalM1OtbQty} pcs)
-            </span>
-          </div>
-
-          {/* Qtr OTB Value */}
-          <div className="flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-800/40 text-emerald-800 dark:text-emerald-300 shadow-3xs">
-            <Clock size={13} className="text-emerald-500 shrink-0" />
-            <span className="text-[11px] font-medium text-emerald-700/80 dark:text-emerald-400">
-              3-Month OTB:
-            </span>
-            <span className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
-              ₹{summaryTotals.totalQuarterOtbVal.toLocaleString("en-IN")}
-            </span>
-          </div>
-        </div>
-
-        {/* Right Side: Filters, Search, Refresh, Export */}
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Department Filter */}
-          {departmentOptions.length > 2 && (
-            <select
-              value={departmentFilter}
-              onChange={(e) => setDepartmentFilter(e.target.value)}
-              className="h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-primary shadow-3xs cursor-pointer"
-            >
-              <option value="ALL">All Departments</option>
-              {departmentOptions
-                .filter((d) => d !== "ALL")
-                .map((dept) => (
-                  <option key={dept} value={dept}>
-                    {dept}
-                  </option>
-                ))}
-            </select>
-          )}
-
-          {/* Brand Filter */}
-          {brandOptions.length > 2 && (
-            <select
-              value={brandFilter}
-              onChange={(e) => setBrandFilter(e.target.value)}
-              className="h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-primary shadow-3xs cursor-pointer max-w-[160px] truncate"
-            >
-              <option value="ALL">All Brands</option>
-              {brandOptions
-                .filter((b) => b !== "ALL")
-                .map((b) => (
-                  <option key={b} value={b}>
-                    {b}
-                  </option>
-                ))}
-            </select>
-          )}
-
-          {/* Search Input */}
-          <div className="relative flex items-center">
-            <Search
-              size={13}
-              className="absolute left-2.5 text-slate-400 pointer-events-none"
-            />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search Barcode, Description, Brand..."
-              className="h-8 pl-8 pr-3 rounded-lg bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-primary shadow-3xs w-52 transition-all"
-            />
-          </div>
-
-          {/* Refresh Button */}
-          <button
-            type="button"
-            onClick={refreshData}
-            disabled={isLoading}
-            title="Refresh Report Data"
-            className="h-8 w-8 rounded-lg flex items-center justify-center border border-slate-200 dark:border-slate-750 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors shadow-3xs disabled:opacity-50 cursor-pointer"
-          >
-            <RefreshCw
-              size={13}
-              className={isLoading ? "animate-spin text-primary" : ""}
-            />
-          </button>
-
-          {/* Export to Excel */}
-          <button
-            type="button"
-            onClick={exportToExcel}
-            className="flex items-center gap-1.5 h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-700 dark:hover:bg-emerald-600 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
-            title="Export to Excel (.xlsx)"
-          >
-            <FileSpreadsheet size={13} />
-            <span>Excel</span>
-          </button>
-        </div>
-      </div>
+      <ReportToolbar
+        showFiltersBar={localFilters.showFiltersBar}
+        onToggleFilters={() => localFilters.setShowFiltersBar((prev) => !prev)}
+        activeFiltersCount={localFilters.activeFiltersCount}
+        onRefresh={refreshData}
+        isRefreshing={isLoading}
+        refreshDisabled={isLoading}
+        onExport={exportToExcel}
+      />
 
       {/* Main Grid View on Card */}
+      <ReportFilterBar
+        show={localFilters.showFiltersBar}
+        values={localFilters.draft}
+        applied={localFilters.applied}
+        onChange={localFilters.setDraft}
+        onApply={localFilters.apply}
+        onReset={localFilters.reset}
+        onRemoveApplied={localFilters.removeAppliedFilter}
+        onClose={() => localFilters.setShowFiltersBar(false)}
+        hasPendingChanges={localFilters.hasPendingChanges}
+        activeFiltersCount={localFilters.activeFiltersCount}
+        showDateRange={capabilities.showDateRange}
+        showBranches={capabilities.showBranches}
+        showDepartments={capabilities.showDepartments}
+        showCategories={capabilities.showCategories}
+        showSubcategories={capabilities.showSubcategories}
+        showSourcing={capabilities.showSourcing}
+        showItemCode={capabilities.showItemCode}
+        showStatus={false}
+      />
       <div className="flex-1 min-h-0 relative">
         <div className="h-full w-full bg-white dark:bg-[#070a13] overflow-hidden flex flex-col">
           <GridTable
             columnDefs={columnDefs as any}
-            rowData={data}
+            rowData={filteredData}
             pinnedBottomRowData={pinnedBottomRowData}
             loading={isLoading}
             compact={true}

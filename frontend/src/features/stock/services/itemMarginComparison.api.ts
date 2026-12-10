@@ -1,4 +1,5 @@
 import { apiRequest, API_BASE_URL } from "../../../services/api";
+import { getRouteHiddenColumns } from "../../../components/GridTable/columnVisibilityRegistry";
 
 export interface MonthBenchmark {
   no: number;
@@ -110,6 +111,10 @@ export function getItemMarginComparisonExportUrl(
   if (params.startDate) query.set("startDate", params.startDate);
   if (params.endDate) query.set("endDate", params.endDate);
   if (params.finYear) query.set("finYear", String(params.finYear));
+
+  const { fields, headers } = getRouteHiddenColumns();
+  if (fields.size > 0) query.set("hiddenColumns", Array.from(fields).join(","));
+  if (headers.size > 0) query.set("hiddenHeaders", Array.from(headers).join(","));
 
   return `${API_BASE_URL}/reports/item-margin-comparison/export-excel?${query.toString()}`;
 }

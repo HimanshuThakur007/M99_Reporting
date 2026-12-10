@@ -70,6 +70,13 @@ export const sidebarSections: SidebarSectionType[] = [
         path: "/stock/day-wise-stock-sale",
       },
       {
+        id: 50,
+        title: "Item-Wise Daily Stock & Sale",
+        tooltip: "Item-Wise Daily Opening Stock, Sale Value & Discount",
+        icon: CalendarDays,
+        path: "/stock/day-wise-opening-stock-sale",
+      },
+      {
         id: 28,
         title: "Item Margin Comparison",
         tooltip: "Item Wise Monthly Margin Report Comparison",

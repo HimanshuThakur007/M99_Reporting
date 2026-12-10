@@ -1,14 +1,12 @@
+import ReportToolbar from "../../../components/reports/ReportToolbar";
 import { useMemo, useState, useCallback, useEffect } from "react";
 import {
   ArrowLeft,
   ChevronRight,
   Database,
-  FileSpreadsheet,
   Layers,
-  Loader2,
   Package,
   RefreshCw,
-  SlidersHorizontal,
   Tag,
   TrendingUp,
 } from "lucide-react";
@@ -598,10 +596,8 @@ export default function ClosingStockDimensionReport({ dimension }: Props) {
 
   return (
     <div className="flex flex-col h-full w-full bg-slate-50 dark:bg-[#070a13] overflow-hidden font-sans">
-      {/* Compact Single-Line Top Toolbar */}
-      <div className="bg-white dark:bg-[#0d1424] border-b border-slate-200 dark:border-slate-800 px-3 py-1.5 shrink-0 shadow-2xs">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {/* Left Side */}
+      <ReportToolbar
+        leftContent={
           <div className="flex flex-wrap items-center gap-1.5">
             {selectedGroup && (
               <div className="flex items-center gap-1.5">
@@ -667,75 +663,26 @@ export default function ClosingStockDimensionReport({ dimension }: Props) {
               </span>
             </div>
           </div>
-
-          {/* Right Side */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setShowFiltersBar((prev) => !prev)}
-              className={`flex items-center gap-1.5 h-7 px-2.5 rounded-md text-[11px] font-bold border transition-all cursor-pointer ${
-                showFiltersBar || activeFiltersCount > 0
-                  ? "bg-primary text-white border-transparent shadow-xs"
-                  : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/60"
-              }`}
-            >
-              <SlidersHorizontal size={12} />
-              <span>Filters</span>
-              {activeFiltersCount > 0 && (
-                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-1 text-[9px] font-black text-primary">
-                  {activeFiltersCount}
-                </span>
-              )}
-            </button>
-
-            {selectedGroup && (
-              <div className="flex items-center gap-1 h-7 px-2 rounded-md bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px]">
-                <label
-                  htmlFor="dim-closing-row-limit"
-                  className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase"
-                >
-                  Rows:
-                </label>
-                <select
-                  id="dim-closing-row-limit"
-                  value={limit}
-                  onChange={(e) => setLimit(Number(e.target.value))}
-                  className="bg-transparent text-[11px] font-bold text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer"
-                >
-                  <option value={100}>100</option>
-                  <option value={250}>250</option>
-                  <option value={500}>500</option>
-                  <option value={1000}>1000</option>
-                  <option value={2000}>2000</option>
-                </select>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={refreshData}
-              title="Refresh Data"
-              className="h-7 w-7 rounded-md flex items-center justify-center text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/60 transition-colors cursor-pointer"
-            >
-              <RefreshCw size={12} className={isFetching ? "animate-spin text-primary" : ""} />
-            </button>
-
-            <button
-              type="button"
-              onClick={exportToExcel}
-              disabled={activeRowsCount === 0 || isExporting}
-              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors cursor-pointer disabled:opacity-60"
-            >
-              {isExporting ? (
-                <Loader2 size={12} className="animate-spin text-emerald-600 dark:text-emerald-400" />
-              ) : (
-                <FileSpreadsheet size={12} className="text-emerald-600 dark:text-emerald-400" />
-              )}
-              <span>{isExporting ? "Exporting..." : "Excel"}</span>
-            </button>
-          </div>
-        </div>
-      </div>
+        }
+        showFiltersBar={showFiltersBar}
+        onToggleFilters={() => setShowFiltersBar((prev) => !prev)}
+        activeFiltersCount={activeFiltersCount}
+        rowLimit={
+          selectedGroup
+            ? {
+                id: "dim-closing-row-limit",
+                value: limit,
+                onChange: setLimit,
+                options: [100, 250, 500, 1000, 2000],
+              }
+            : undefined
+        }
+        onRefresh={refreshData}
+        isRefreshing={isFetching}
+        onExport={exportToExcel}
+        exportDisabled={activeRowsCount === 0 || isExporting}
+        isExporting={isExporting}
+      />
 
       {/* Unified Inline Filter Bar */}
       <ReportFilterBar

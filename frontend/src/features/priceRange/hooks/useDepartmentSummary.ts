@@ -1,3 +1,4 @@
+import { stripHiddenColumnsFromWorkbook } from "../../../utils/excelHiddenColumns";
 import { useState, useMemo, useCallback } from "react";
 import {
   type DepartmentSummaryRow,
@@ -249,6 +250,7 @@ export function useDepartmentSummary() {
       worksheet.getColumn(6).width = 22; // Stock Value (CP)
       worksheet.getColumn(7).width = 24; // Stock Value (SP)
 
+      stripHiddenColumnsFromWorkbook(workbook);
       const buffer = await workbook.xlsx.writeBuffer();
       const blob = new Blob([buffer], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

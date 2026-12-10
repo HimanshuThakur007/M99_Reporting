@@ -1,14 +1,8 @@
+import ReportFilterBar from "../../../components/filters/ReportFilterBar";
+import { useReportClientFilters } from "../../../hooks/useReportClientFilters";
+import ReportToolbar from "../../../components/reports/ReportToolbar";
 import { useMemo } from "react";
-import {
-  Search,
-  RefreshCw,
-  FileSpreadsheet,
-  Package,
-  Boxes,
-  IndianRupee,
-  Layers,
-  ArrowUpDown,
-} from "lucide-react";
+import { Package } from "lucide-react";
 import type { ColDef } from "ag-grid-community";
 import GridTable from "../../../components/GridTable/GridTable";
 import { useImportLocalSaleStock } from "../hooks/useImportLocalSaleStock";
@@ -21,15 +15,7 @@ export default function ImportLocalSaleStockReport({ state }: Props) {
   const defaultState = useImportLocalSaleStock();
   const {
     rowData,
-    summaryMetrics,
     pinnedBottomRowData,
-    departmentOptions,
-    searchQuery,
-    setSearchQuery,
-    departmentFilter,
-    setDepartmentFilter,
-    impLocalFilter,
-    setImpLocalFilter,
     isLoading,
     refreshData,
     exportToExcel,
@@ -197,143 +183,40 @@ export default function ImportLocalSaleStockReport({ state }: Props) {
     ];
   }, []);
 
+  const { localFilters, filteredData, capabilities } = useReportClientFilters(rowData);
+
   return (
     <div className="flex flex-col h-full w-full bg-slate-50 dark:bg-[#070a13] overflow-hidden font-sans">
-      {/* Top Toolbar */}
-      <div className="bg-white dark:bg-[#0d1424] border-b border-slate-200 dark:border-slate-800 px-3 py-1.5 shrink-0 shadow-2xs">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* Left Side: Summary Badges */}
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Total Sub-Categories */}
-            <div className="flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-750 text-slate-600 dark:text-slate-300 shadow-3xs">
-              <Package size={13} className="text-slate-400 shrink-0" />
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                Sub-Categories:
-              </span>
-              <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                {summaryMetrics.totalSubCategories}
-              </span>
-            </div>
-
-            {/* Total Sale Value */}
-            <div className="flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-800/40 text-emerald-800 dark:text-emerald-300 shadow-3xs">
-              <IndianRupee size={13} className="text-emerald-500 shrink-0" />
-              <span className="text-[11px] font-medium text-emerald-700/80 dark:text-emerald-400">
-                Total Sale Value:
-              </span>
-              <span className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
-                ₹ {summaryMetrics.totalSaleValue.toLocaleString("en-IN")}
-              </span>
-            </div>
-
-            {/* Total Sale Qty */}
-            <div className="flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-teal-50/70 dark:bg-teal-950/20 border border-teal-200/80 dark:border-teal-800/40 text-teal-800 dark:text-teal-300 shadow-3xs">
-              <ArrowUpDown size={13} className="text-teal-500 shrink-0" />
-              <span className="text-[11px] font-medium text-teal-700/80 dark:text-teal-400">
-                Sale Qty:
-              </span>
-              <span className="text-xs font-bold text-teal-900 dark:text-teal-200">
-                {summaryMetrics.totalSaleQty.toLocaleString("en-IN")}
-              </span>
-            </div>
-
-            {/* Closing STK Value on SP */}
-            <div className="flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-blue-50/70 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-800/40 text-blue-800 dark:text-blue-300 shadow-3xs">
-              <Boxes size={13} className="text-blue-500 shrink-0" />
-              <span className="text-[11px] font-medium text-blue-700/80 dark:text-blue-400">
-                Closing STK Value (SP):
-              </span>
-              <span className="text-xs font-bold text-blue-900 dark:text-blue-200">
-                ₹ {summaryMetrics.totalStkValue.toLocaleString("en-IN")}
-              </span>
-            </div>
-
-            {/* Import / Local Ratio */}
-            <div className="flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-indigo-50/70 dark:bg-indigo-950/20 border border-indigo-200/80 dark:border-indigo-800/40 text-indigo-800 dark:text-indigo-300 shadow-3xs">
-              <Layers size={13} className="text-indigo-500 shrink-0" />
-              <span className="text-[11px] font-medium text-indigo-700/80 dark:text-indigo-400">
-                Imp / Local:
-              </span>
-              <span className="text-xs font-bold text-indigo-900 dark:text-indigo-200">
-                {summaryMetrics.importCount} / {summaryMetrics.localCount}
-              </span>
-            </div>
-          </div>
-
-          {/* Right Side: Quick Search + Filters + Refresh + Export */}
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Quick Filter Search */}
-            <div className="relative flex items-center">
-              <Search
-                size={13}
-                className="absolute left-2.5 text-slate-400 pointer-events-none"
-              />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search Dept, Category, Sub-Category..."
-                className="h-8 pl-8 pr-3 rounded-lg bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-primary shadow-3xs w-56 transition-all"
-              />
-            </div>
-
-            {/* Department Filter */}
-            <select
-              value={departmentFilter}
-              onChange={(e) => setDepartmentFilter(e.target.value)}
-              className="h-8 px-2.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer shadow-3xs max-w-[170px]"
-            >
-              <option value="ALL">All Departments</option>
-              {departmentOptions.map((dept) => (
-                <option key={dept} value={dept}>
-                  {dept}
-                </option>
-              ))}
-            </select>
-
-            {/* Imp / Local Filter */}
-            <select
-              value={impLocalFilter}
-              onChange={(e) => setImpLocalFilter(e.target.value)}
-              className="h-8 px-2.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer shadow-3xs"
-            >
-              <option value="ALL">All Sourcing</option>
-              <option value="IMPORT">Import</option>
-              <option value="LOCAL">Local</option>
-            </select>
-
-            {/* Refresh Button */}
-            <button
-              type="button"
-              onClick={refreshData}
-              title="Refresh Data"
-              className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/60 shadow-3xs transition-colors cursor-pointer"
-            >
-              <RefreshCw
-                size={13}
-                className={`transition-transform duration-500 ${
-                  isLoading ? "animate-spin text-primary" : ""
-                }`}
-              />
-            </button>
-
-            {/* Export to Excel */}
-            <button
-              type="button"
-              onClick={exportToExcel}
-              className="h-8 px-3 rounded-lg flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/60 shadow-3xs transition-colors cursor-pointer"
-            >
-              <FileSpreadsheet
-                size={13}
-                className="text-emerald-600 dark:text-emerald-400"
-              />
-              <span>Excel</span>
-            </button>
-          </div>
-        </div>
-      </div>
+      <ReportToolbar
+        showFiltersBar={localFilters.showFiltersBar}
+        onToggleFilters={() => localFilters.setShowFiltersBar((prev) => !prev)}
+        activeFiltersCount={localFilters.activeFiltersCount}
+        onRefresh={refreshData}
+        isRefreshing={isLoading}
+        onExport={exportToExcel}
+      />
 
       {/* Main Grid View Container */}
+      <ReportFilterBar
+        show={localFilters.showFiltersBar}
+        values={localFilters.draft}
+        applied={localFilters.applied}
+        onChange={localFilters.setDraft}
+        onApply={localFilters.apply}
+        onReset={localFilters.reset}
+        onRemoveApplied={localFilters.removeAppliedFilter}
+        onClose={() => localFilters.setShowFiltersBar(false)}
+        hasPendingChanges={localFilters.hasPendingChanges}
+        activeFiltersCount={localFilters.activeFiltersCount}
+        showDateRange={capabilities.showDateRange}
+        showBranches={capabilities.showBranches}
+        showDepartments={capabilities.showDepartments}
+        showCategories={capabilities.showCategories}
+        showSubcategories={capabilities.showSubcategories}
+        showSourcing={capabilities.showSourcing}
+        showItemCode={capabilities.showItemCode}
+        showStatus={false}
+      />
       <div className="flex-1 min-h-0 flex flex-col pt-1 overflow-hidden animate-fadeIn">
         <div className="flex-1 min-h-0 bg-white dark:bg-[#070a13] flex flex-col overflow-hidden">
           {rowData.length === 0 ? (
@@ -351,7 +234,7 @@ export default function ImportLocalSaleStockReport({ state }: Props) {
           ) : (
             <div className="flex-1 min-h-0">
               <GridTable
-                rowData={rowData}
+                rowData={filteredData}
                 columnDefs={columnDefs}
                 pinnedBottomRowData={pinnedBottomRowData}
                 compact={true}

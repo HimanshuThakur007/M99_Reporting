@@ -412,7 +412,7 @@ export default function DashboardPage() {
                 Top 6
               </span>
             </div>
-            <div className="p-3 flex-1 flex items-center justify-center">
+            <div className="p-3 flex-1 flex items-center justify-center w-full min-w-0">
               <DonutChart categories={topCategories} isDark={isDark} />
             </div>
           </div>

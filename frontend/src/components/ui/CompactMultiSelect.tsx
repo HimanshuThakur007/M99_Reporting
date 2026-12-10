@@ -45,26 +45,27 @@ const CompactValueContainer = ({
 }: ValueContainerProps<OptionType, true>) => {
   const selected = props.getValue() as MultiValue<OptionType>;
   const count = selected.length;
+  const inputValue = props.selectProps.inputValue || "";
   // children[0] is the rendered values array (or Placeholder), children[1] is the Input
   const input = Array.isArray(children) ? children[1] : children;
-  const placeholder = Array.isArray(children) && count === 0 ? children[0] : null;
+  const placeholder = Array.isArray(children) && count === 0 && !inputValue ? children[0] : null;
 
   return (
     <components.ValueContainer {...props}>
       {count === 0 ? (
         placeholder
-      ) : (
-        <div className="flex items-center gap-1 min-w-0 flex-1 overflow-hidden">
-          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-primary/10 text-primary dark:bg-primary/25 dark:text-sky-200 border border-primary/20 truncate max-w-[130px]">
-            {selected[0].label}
+      ) : !inputValue ? (
+        <div className="flex items-center gap-1 min-w-0 flex-1 overflow-hidden pointer-events-none">
+          <span className="inline-flex items-center min-w-0 max-w-full px-1.5 h-5 rounded bg-primary/10 text-primary dark:bg-primary/25 dark:text-sky-200 border border-primary/20 text-[10px] font-bold leading-none">
+            <span className="truncate">{selected[0].label}</span>
           </span>
           {count > 1 && (
-            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-black bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200 shrink-0">
+            <span className="inline-flex items-center justify-center px-1.5 h-5 rounded bg-primary text-white text-[9.5px] font-black shrink-0 leading-none">
               +{count - 1}
             </span>
           )}
         </div>
-      )}
+      ) : null}
       {input}
     </components.ValueContainer>
   );
@@ -119,11 +120,11 @@ function useCompactSelectStyles() {
         fontWeight: 700,
         margin: 0,
       }),
-      input: (provided: any) => ({
+      input: (provided: any, state: any) => ({
         ...provided,
         margin: "0px",
         padding: "0px",
-        width: "2px",
+        flex: state.selectProps?.inputValue ? "1 1 auto" : "0 0 2px",
         minWidth: "2px",
         color: isDark ? "#f8fafc" : "#0f172a",
       }),

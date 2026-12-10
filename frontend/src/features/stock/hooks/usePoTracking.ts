@@ -1,3 +1,4 @@
+import { stripHiddenColumnsFromWorkbook } from "../../../utils/excelHiddenColumns";
 import { useState, useMemo, useCallback } from "react";
 import type ExcelJS from "exceljs";
 import { saveAs } from "file-saver";
@@ -347,6 +348,7 @@ export function usePoTracking() {
       worksheet.getColumn(7).width = 16;
       worksheet.getColumn(8).width = 34;
 
+      stripHiddenColumnsFromWorkbook(workbook);
       const buffer = await workbook.xlsx.writeBuffer();
       const blob = new Blob([buffer], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
