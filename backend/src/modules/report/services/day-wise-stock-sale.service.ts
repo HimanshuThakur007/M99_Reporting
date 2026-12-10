@@ -711,7 +711,7 @@ export async function exportDayWiseStockSaleExcelStream(
   const { salesWhereSql } = buildFilterClauses(query, startDate, endDate);
 
   // 3. HTTP headers for Excel download
-  const filename = `Day_Wise_Stock_Sale_Report_${startDate}_to_${endDate}_${Date.now()}.xlsx`;
+  const filename = `DAY-WISE STOCK AND SALE REPORT STORE WISE_${startDate}_to_${endDate}_${Date.now()}.xlsx`;
   res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
   res.setHeader(
     "Content-Type",

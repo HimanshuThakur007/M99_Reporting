@@ -191,7 +191,7 @@ export function useDeptSaleComparison() {
       const url = window.URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = `Dept_Wise_Sale_Comparison_${new Date()
+      anchor.download = `SALE COMPARISON Y TO Y (MONTH TO MONTH) (BRANCH WISE & DEPARTMENT WISE)_${new Date()
         .toISOString()
         .slice(0, 10)}.xlsx`;
       document.body.appendChild(anchor);

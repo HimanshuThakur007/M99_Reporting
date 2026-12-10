@@ -1,6 +1,5 @@
 import {
   LayoutDashboard,
-  Database,
   GitBranch,
   FileSpreadsheet,
   Target,
@@ -44,12 +43,6 @@ export const sidebarSections: SidebarSectionType[] = [
     section: "Inventory Reports",
     items: [
       {
-        id: 21,
-        title: "Stock Ledger",
-        icon: Database,
-        path: "/stock/ledger",
-      },
-      {
         id: 22,
         title: "Branch Master",
         icon: GitBranch,
@@ -61,13 +54,6 @@ export const sidebarSections: SidebarSectionType[] = [
         tooltip: "Active Promotional Schemes & Offers Report (reg_offer)",
         icon: Tag,
         path: "/stock/scheme-report",
-      },
-      {
-        id: 25,
-        title: "AGG Sale Month",
-        tooltip: "Monthly Item x Store Sale & Margin Report (AGG_SALE_MONTH)",
-        icon: TrendingUp,
-        path: "/reports/agg-sale-month",
       },
       {
         id: 46,

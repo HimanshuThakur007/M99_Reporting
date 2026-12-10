@@ -10,7 +10,6 @@ import {
   ChevronRight,
   Send,
   Loader2,
-  Layers,
   ArrowUpRight,
   Terminal,
   FileCode,
@@ -25,6 +24,7 @@ import {
 } from "../services/apiCatalog.api";
 import { API_BASE_URL } from "../../../services/api";
 import { useTheme } from "../../../context/ThemeContext";
+import ErpLoader from "../../../components/ui/ErpLoader";
 
 const API_CATALOG_CACHE_KEY = "api_catalog_cache_v1";
 let apiCatalogMemoryCache: {
@@ -49,7 +49,6 @@ export default function ApiCatalogPage() {
   // Filters
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedMethod, setSelectedMethod] = useState<string>("ALL");
-  const [selectedModule, setSelectedModule] = useState<string>("ALL");
 
   // Expanded rows & sub-tabs
   const [expandedApis, setExpandedApis] = useState<Set<string>>(new Set());
@@ -133,19 +132,17 @@ export default function ApiCatalogPage() {
   const apis = useMemo(() => {
     return allApis.filter((a) => {
       if (selectedMethod !== "ALL" && a.method !== selectedMethod) return false;
-      if (selectedModule !== "ALL" && a.module !== selectedModule) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         return (
           a.endpoint.toLowerCase().includes(q) ||
           a.name.toLowerCase().includes(q) ||
-          a.module.toLowerCase().includes(q) ||
           a.description.toLowerCase().includes(q)
         );
       }
       return true;
     });
-  }, [allApis, selectedMethod, selectedModule, searchQuery]);
+  }, [allApis, selectedMethod, searchQuery]);
 
   const handleSyncToDb = async () => {
     setIsSyncing(true);
@@ -243,20 +240,15 @@ export default function ApiCatalogPage() {
     }
   };
 
-  const availableModules = useMemo(() => {
-    if (stats?.modules && stats.modules.length > 0) return stats.modules;
-    return Array.from(new Set(apis.map((a) => a.module))).sort();
-  }, [stats, apis]);
-
   const getCount = apis.filter((a) => a.method === "GET").length;
   const postCount = apis.filter((a) => a.method === "POST").length;
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col overflow-hidden p-2 gap-2.5 animate-fadeIn">
+    <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-[#f1f5f9] dark:bg-[#070a13] p-3 gap-2.5">
       {/* Toast Notification */}
       {toast && (
         <div
-          className={`fixed bottom-4 right-4 z-50 flex items-center gap-2 px-3.5 py-2.5 rounded-xl shadow-2xl border text-xs font-bold animate-slideIn backdrop-blur-md max-w-md ${
+          className={`fixed bottom-4 right-4 z-50 flex items-center gap-2 px-3.5 py-2.5 rounded-[4px] shadow-lg border text-xs font-bold max-w-md ${
             toast.type === "success"
               ? "bg-emerald-950/95 text-emerald-100 border-emerald-700/60"
               : "bg-rose-950/95 text-rose-100 border-rose-700/60"
@@ -271,17 +263,17 @@ export default function ApiCatalogPage() {
         </div>
       )}
 
-      {/* 1. Compact KPI Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
-        <div className="px-3 py-2 rounded-xl bg-white dark:bg-[#0d1424] border border-slate-200/90 dark:border-slate-800 shadow-2xs flex items-center gap-2.5">
+      {/* 1. Compact ERP KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div className="px-3 py-2 rounded-[4px] bg-white dark:bg-[#0b1120] border border-slate-300 dark:border-slate-800 border-t-2 border-t-[#0d6b8b] flex items-center gap-2.5">
           <div
-            className="p-2 rounded-lg text-white shrink-0 shadow-2xs"
+            className="p-1.5 rounded-[3px] text-white shrink-0"
             style={{ backgroundColor: activeAccent.primary }}
           >
-            <FileCode size={15} />
+            <FileCode size={14} />
           </div>
           <div className="min-w-0">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block leading-none">
+            <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 block leading-none">
               Total APIs
             </span>
             <div className="text-base font-black text-slate-900 dark:text-white leading-tight mt-0.5 tabular-nums">
@@ -290,12 +282,12 @@ export default function ApiCatalogPage() {
           </div>
         </div>
 
-        <div className="px-3 py-2 rounded-xl bg-white dark:bg-[#0d1424] border border-slate-200/90 dark:border-slate-800 shadow-2xs flex items-center gap-2.5">
-          <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
-            <ArrowUpRight size={15} />
+        <div className="px-3 py-2 rounded-[4px] bg-white dark:bg-[#0b1120] border border-slate-300 dark:border-slate-800 border-t-2 border-t-emerald-600 flex items-center gap-2.5">
+          <div className="p-1.5 rounded-[3px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
+            <ArrowUpRight size={14} />
           </div>
           <div className="min-w-0">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block leading-none">
+            <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 block leading-none">
               GET Endpoints
             </span>
             <div className="text-base font-black font-mono text-slate-900 dark:text-white leading-tight mt-0.5 tabular-nums">
@@ -304,12 +296,12 @@ export default function ApiCatalogPage() {
           </div>
         </div>
 
-        <div className="px-3 py-2 rounded-xl bg-white dark:bg-[#0d1424] border border-slate-200/90 dark:border-slate-800 shadow-2xs flex items-center gap-2.5">
-          <div className="p-2 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 shrink-0">
-            <Send size={15} />
+        <div className="px-3 py-2 rounded-[4px] bg-white dark:bg-[#0b1120] border border-slate-300 dark:border-slate-800 border-t-2 border-t-blue-600 flex items-center gap-2.5">
+          <div className="p-1.5 rounded-[3px] bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 shrink-0">
+            <Send size={14} />
           </div>
           <div className="min-w-0">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block leading-none">
+            <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 block leading-none">
               POST Endpoints
             </span>
             <div className="text-base font-black font-mono text-slate-900 dark:text-white leading-tight mt-0.5 tabular-nums">
@@ -318,26 +310,12 @@ export default function ApiCatalogPage() {
           </div>
         </div>
 
-        <div className="px-3 py-2 rounded-xl bg-white dark:bg-[#0d1424] border border-slate-200/90 dark:border-slate-800 shadow-2xs flex items-center gap-2.5">
-          <div className="p-2 rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 shrink-0">
-            <Layers size={15} />
+        <div className="px-3 py-2 rounded-[4px] bg-white dark:bg-[#0b1120] border border-slate-300 dark:border-slate-800 border-t-2 border-t-amber-600 flex items-center gap-2.5">
+          <div className="p-1.5 rounded-[3px] bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 shrink-0">
+            <Database size={14} />
           </div>
           <div className="min-w-0">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block leading-none">
-              Modules
-            </span>
-            <div className="text-base font-black font-mono text-slate-900 dark:text-white leading-tight mt-0.5 tabular-nums">
-              {stats?.totalModules ?? availableModules.length}
-            </div>
-          </div>
-        </div>
-
-        <div className="px-3 py-2 rounded-xl bg-white dark:bg-[#0d1424] border border-slate-200/90 dark:border-slate-800 shadow-2xs flex items-center gap-2.5 col-span-2 sm:col-span-1">
-          <div className="p-2 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 shrink-0">
-            <Database size={15} />
-          </div>
-          <div className="min-w-0">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block leading-none">
+            <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 block leading-none">
               Catalog Table
             </span>
             <div className="text-xs font-mono font-extrabold text-slate-900 dark:text-white leading-tight mt-0.5 truncate">
@@ -347,8 +325,8 @@ export default function ApiCatalogPage() {
         </div>
       </div>
 
-      {/* 2. Compact Filter & Action Bar */}
-      <div className="px-3 py-2 rounded-xl bg-white dark:bg-[#0d1424] border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-2">
+      {/* 2. Compact ERP Filter & Action Bar */}
+      <div className="px-3 py-2 rounded-[4px] bg-white dark:bg-[#0b1120] border border-slate-300 dark:border-slate-800 space-y-2">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
           {/* Search + Method Pills */}
           <div className="flex flex-wrap items-center gap-2 flex-1">
@@ -361,12 +339,12 @@ export default function ApiCatalogPage() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search endpoint, title, module..."
-                className="w-full pl-7 pr-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-750 bg-slate-50 dark:bg-slate-850 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-accent/40"
+                placeholder="Search endpoint, title, description..."
+                className="w-full pl-7 pr-2.5 py-1 rounded-[3px] border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-[#0d6b8b]"
               />
             </div>
 
-            <div className="flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-850 border border-slate-200/80 dark:border-slate-800">
+            <div className="flex items-center p-0.5 rounded-[3px] bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700">
               {(["ALL", "GET", "POST", "DELETE"] as const).map((method) => {
                 const isActive = selectedMethod === method;
                 return (
@@ -430,55 +408,15 @@ export default function ApiCatalogPage() {
             </button>
           </div>
         </div>
-
-        {/* Module Filter Pills */}
-        <div className="flex flex-wrap items-center gap-1 pt-1.5 border-t border-slate-100 dark:border-slate-800/80">
-          <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider mr-1">
-            Module:
-          </span>
-          <button
-            type="button"
-            onClick={() => setSelectedModule("ALL")}
-            style={selectedModule === "ALL" ? { backgroundColor: activeAccent.primary } : undefined}
-            className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
-              selectedModule === "ALL"
-                ? "text-white shadow-2xs"
-                : "bg-slate-100 dark:bg-slate-850 text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800"
-            }`}
-          >
-            All ({stats?.totalApis ?? apis.length})
-          </button>
-          {availableModules.map((mod) => {
-            const isActive = selectedModule === mod;
-            const count = apis.filter((a) => a.module === mod).length;
-            return (
-              <button
-                key={mod}
-                type="button"
-                onClick={() => setSelectedModule(mod)}
-                style={isActive ? { backgroundColor: activeAccent.primary } : undefined}
-                className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
-                  isActive
-                    ? "text-white shadow-2xs"
-                    : "bg-slate-100 dark:bg-slate-850 text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800"
-                }`}
-              >
-                {mod} {selectedModule === "ALL" ? `(${count})` : ""}
-              </button>
-            );
-          })}
-        </div>
       </div>
 
-      {/* 3. High-Density API Catalog Table */}
-      <div className="flex-1 min-h-0 flex flex-col rounded-xl bg-white dark:bg-[#0d1424] border border-slate-200/90 dark:border-slate-800 shadow-2xs overflow-hidden">
+      {/* 3. High-Density ERP API Catalog Table */}
+      <div className="flex-1 min-h-0 flex flex-col rounded-[4px] bg-white dark:bg-[#0b1120] border border-slate-300 dark:border-slate-800 overflow-hidden">
         {isLoading && apis.length === 0 ? (
-          <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-400">
-            <Loader2 size={22} className="animate-spin text-accent" />
-            <span className="text-xs font-semibold">
-              Loading API Catalog from MSSQL (`api_catalog`)...
-            </span>
-          </div>
+          <ErpLoader
+            variant="section"
+            message="Loading API Catalog from MSSQL (api_catalog)..."
+          />
         ) : apis.length === 0 ? (
           <div className="py-10 text-center text-slate-400">
             <Code2 size={24} className="mx-auto mb-1.5 opacity-30" />
@@ -492,7 +430,6 @@ export default function ApiCatalogPage() {
                   <th className="py-2 px-3 w-[82px]">Method</th>
                   <th className="py-2 px-3">Endpoint</th>
                   <th className="py-2 px-3">Name & Description</th>
-                  <th className="py-2 px-3">Module</th>
                   <th className="py-2 px-3 text-right">Inputs</th>
                   <th className="py-2 px-3 text-right w-[160px] sticky right-0 z-30 bg-slate-50 dark:bg-[#0b1120] border-l border-slate-200/60 dark:border-slate-800/80">
                     Actions
@@ -576,13 +513,6 @@ export default function ApiCatalogPage() {
                           </div>
                         </td>
 
-                        {/* Module */}
-                        <td className="py-2 px-3 whitespace-nowrap">
-                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200/70 dark:border-slate-700">
-                            {apiItem.module}
-                          </span>
-                        </td>
-
                         {/* Inputs Count */}
                         <td className="py-2 px-3 text-right whitespace-nowrap tabular-nums text-[11px] text-slate-600 dark:text-slate-300 font-semibold">
                           {inputCount > 0 ? (
@@ -643,7 +573,7 @@ export default function ApiCatalogPage() {
                       {/* Expanded Inline Docs & Live Runner */}
                       {isExpanded && (
                         <tr className="bg-slate-50/70 dark:bg-slate-900/40">
-                          <td colSpan={6} className="p-3 border-b border-slate-200/70 dark:border-slate-800">
+                          <td colSpan={5} className="p-3 border-b border-slate-200/70 dark:border-slate-800">
                             <div className="space-y-2.5">
                               {/* Sub-tabs Navigation */}
                               <div className="flex items-center justify-between flex-wrap gap-2 border-b border-slate-200/80 dark:border-slate-800 pb-2">

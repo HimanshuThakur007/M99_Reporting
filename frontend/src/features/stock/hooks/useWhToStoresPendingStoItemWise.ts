@@ -211,7 +211,7 @@ export function useWhToStoresPendingStoItemWise() {
       });
       saveAs(
         blob,
-        `WH_TO_STORES_PENDING_STO_Item_Wise_${new Date().toISOString().split("T")[0]}.xlsx`
+        `PENDING GIT - WH TO STORES PENDING STO - ITEM WISE_${new Date().toISOString().split("T")[0]}.xlsx`
       );
     } catch (err) {
       console.error("Failed to export Pending STO Excel:", err);

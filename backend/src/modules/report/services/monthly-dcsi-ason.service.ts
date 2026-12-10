@@ -27,6 +27,8 @@ export interface MonthlyDcsiAsonFilters {
   categories?: string | string[];
   subcategories?: string | string[];
   sourcing?: string | string[];
+  months?: string | string[];
+  month?: string;
   search?: string;
   page?: number;
   limit?: number;
@@ -591,7 +593,7 @@ export async function refreshMonthlyDcsiAsonSummary(): Promise<number> {
   return refreshPromise;
 }
 
-function buildSummaryWhere(filters: MonthlyDcsiAsonFilters): Prisma.Sql {
+function buildSummaryWhere(filters: MonthlyDcsiAsonFilters, selectedMonths: DcsiMonth[] = []): Prisma.Sql {
   const conditions: Prisma.Sql[] = [];
 
   const branches = toArray(filters.branches)
@@ -645,10 +647,32 @@ function buildSummaryWhere(filters: MonthlyDcsiAsonFilters): Prisma.Sql {
     )`);
   }
 
+  if (selectedMonths.length > 0) {
+    const monthConds = selectedMonths.map((m) => {
+      const p = m.toLowerCase();
+      return m === "Apr"
+        ? `(${p}_sale_qty <> 0 OR ${p}_sale_val <> 0)`
+        : `((${p}_osq IS NOT NULL AND ${p}_osq <> 0) OR (${p}_osv IS NOT NULL AND ${p}_osv <> 0) OR ${p}_sale_qty <> 0 OR ${p}_sale_val <> 0)`;
+    });
+    conditions.push(Prisma.raw(`(${monthConds.join(" OR ")})`));
+  }
+
   return conditions.length > 0 ? Prisma.sql`WHERE ${Prisma.join(conditions, " AND ")}` : Prisma.empty;
 }
 
-function mapSummaryRow(r: any): MonthlyDcsiAsonRow {
+function mapSummaryRow(r: any, selectedMonths: DcsiMonth[] = []): MonthlyDcsiAsonRow {
+  const hasMonthFilter = selectedMonths.length > 0;
+  const totalSaleQty = hasMonthFilter
+    ? selectedMonths.reduce((acc, m) => acc + Number(r[`${m.toLowerCase()}_sale_qty`] || 0), 0)
+    : Number(r.total_sale_qty || 0);
+  const totalSaleVal = hasMonthFilter
+    ? selectedMonths.reduce((acc, m) => acc + Number(r[`${m.toLowerCase()}_sale_val`] || 0), 0)
+    : Number(r.total_sale_val || 0);
+  const totalSaleValContbPct =
+    selectedMonths.length === 1
+      ? Number(r[`${selectedMonths[0].toLowerCase()}_sale_val_contb_pct`] || 0)
+      : Number(r.total_sale_val_contb_pct || 0);
+
   const row: any = {
     id: String(r.row_key),
     branchCode: Number(r.branch_code),
@@ -659,9 +683,9 @@ function mapSummaryRow(r: any): MonthlyDcsiAsonRow {
     category: String(r.category || ""),
     subCategory: String(r.sub_category || ""),
     impLocal: String(r.imp_local || ""),
-    totalSaleQty: Number(r.total_sale_qty || 0),
-    totalSaleVal: Number(r.total_sale_val || 0),
-    totalSaleValContbPct: Number(r.total_sale_val_contb_pct || 0),
+    totalSaleQty: Math.round(totalSaleQty * 100) / 100,
+    totalSaleVal: Math.round(totalSaleVal * 100) / 100,
+    totalSaleValContbPct,
   };
 
   for (const m of DCSI_MONTHS) {
@@ -700,14 +724,40 @@ export async function getMonthlyDcsiAsonData(filters: MonthlyDcsiAsonFilters = {
   }
 
   const { activeMonths } = getDynamicDcsiFiscalContext();
+  const rawMonths = [...toArray(filters.months), ...toArray(filters.month)].filter(
+    (m) => m.toUpperCase() !== "ALL"
+  );
+  const requestedSet = new Set(rawMonths.map((m) => m.toLowerCase()));
+  const selectedMonths =
+    requestedSet.size > 0
+      ? activeMonths.filter((m) => requestedSet.has(m.toLowerCase()))
+      : [];
+  const targetMonths = selectedMonths.length > 0 ? selectedMonths : activeMonths;
+
   const isExport = Boolean(filters.isExport);
   const page = isExport ? 1 : Math.max(1, Number(filters.page || 1));
   const limit = isExport ? 500000 : Math.min(2000, Math.max(1, Number(filters.limit || 100)));
   const offset = (page - 1) * limit;
-  const whereSql = buildSummaryWhere(filters);
+  const whereSql = buildSummaryWhere(filters, selectedMonths);
+
+  const totalSaleQtyExpr = Prisma.raw(
+    selectedMonths.length > 0
+      ? `(${selectedMonths.map((m) => `ISNULL(SUM(${m.toLowerCase()}_sale_qty), 0)`).join(" + ")})`
+      : `ISNULL(SUM(total_sale_qty), 0)`
+  );
+  const totalSaleValExpr = Prisma.raw(
+    selectedMonths.length > 0
+      ? `(${selectedMonths.map((m) => `ISNULL(SUM(${m.toLowerCase()}_sale_val), 0)`).join(" + ")})`
+      : `ISNULL(SUM(total_sale_val), 0)`
+  );
+  const orderBySaleValExpr = Prisma.raw(
+    selectedMonths.length > 0
+      ? `(${selectedMonths.map((m) => `${m.toLowerCase()}_sale_val`).join(" + ")})`
+      : `total_sale_val`
+  );
 
   const sumColsSql = Prisma.raw(
-    activeMonths
+    targetMonths
       .map((m) => {
         const p = m.toLowerCase();
         return `
@@ -724,8 +774,8 @@ export async function getMonthlyDcsiAsonData(filters: MonthlyDcsiAsonFilters = {
     prisma.$queryRaw<any[]>(Prisma.sql`
       SELECT
         COUNT(*) AS totalRecords,
-        ISNULL(SUM(total_sale_qty), 0) AS total_sale_qty,
-        ISNULL(SUM(total_sale_val), 0) AS total_sale_val,
+        ${totalSaleQtyExpr} AS total_sale_qty,
+        ${totalSaleValExpr} AS total_sale_val,
         ${sumColsSql}
       FROM monthly_dcsi_ason_summary WITH (NOLOCK)
       ${whereSql};
@@ -735,13 +785,13 @@ export async function getMonthlyDcsiAsonData(filters: MonthlyDcsiAsonFilters = {
           SELECT *
           FROM monthly_dcsi_ason_summary WITH (NOLOCK)
           ${whereSql}
-          ORDER BY branch_code ASC, total_sale_val DESC;
+          ORDER BY branch_code ASC, ${orderBySaleValExpr} DESC;
         `)
       : prisma.$queryRaw<any[]>(Prisma.sql`
           SELECT *
           FROM monthly_dcsi_ason_summary WITH (NOLOCK)
           ${whereSql}
-          ORDER BY branch_code ASC, total_sale_val DESC
+          ORDER BY branch_code ASC, ${orderBySaleValExpr} DESC
           OFFSET ${offset} ROWS FETCH NEXT ${limit} ROWS ONLY;
         `),
   ]);
@@ -749,7 +799,7 @@ export async function getMonthlyDcsiAsonData(filters: MonthlyDcsiAsonFilters = {
   const tot = totalsRes?.[0] || {};
   const totalRecords = Number(tot.totalRecords || 0);
   const totalPages = Math.ceil(totalRecords / limit);
-  const rows = (pageRows || []).map(mapSummaryRow);
+  const rows = (pageRows || []).map((r) => mapSummaryRow(r, selectedMonths));
 
   let grandTotal: MonthlyDcsiAsonRow | null = null;
   if (totalRecords > 0) {
@@ -798,6 +848,7 @@ export async function getMonthlyDcsiAsonData(filters: MonthlyDcsiAsonFilters = {
       hasMore: page < totalPages,
       limit,
       months: activeMonths,
+      selectedMonths,
     },
   };
 }
@@ -807,7 +858,10 @@ export async function exportMonthlyDcsiAsonExcelStream(
   filters: MonthlyDcsiAsonFilters = {}
 ) {
   const result = await getMonthlyDcsiAsonData({ ...filters, isExport: true });
-  const exportMonths = result.summaryMetrics.months;
+  const exportMonths: DcsiMonth[] =
+    result.summaryMetrics.selectedMonths && result.summaryMetrics.selectedMonths.length > 0
+      ? result.summaryMetrics.selectedMonths
+      : result.summaryMetrics.months;
 
   res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
   res.setHeader("Content-Disposition", `attachment; filename="monthly_dcsi_ason.xlsx"`);

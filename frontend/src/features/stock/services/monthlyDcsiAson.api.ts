@@ -9,6 +9,7 @@ export interface MonthlyDcsiAsonFilterParams {
   categories?: string[];
   subcategories?: string[];
   sourcing?: string[];
+  months?: string[];
   search?: string;
   page?: number;
   limit?: number;
@@ -29,6 +30,7 @@ export interface MonthlyDcsiAsonApiResponse {
       hasMore: boolean;
       limit: number;
       months?: DcsiMonth[];
+      selectedMonths?: DcsiMonth[];
     };
   };
 }
@@ -42,6 +44,7 @@ function buildSearchParams(filters: MonthlyDcsiAsonFilterParams = {}): URLSearch
   if (filters.categories?.length) filters.categories.forEach((c) => params.append("categories", c));
   if (filters.subcategories?.length) filters.subcategories.forEach((s) => params.append("subcategories", s));
   if (filters.sourcing?.length) filters.sourcing.forEach((s) => params.append("sourcing", s));
+  if (filters.months?.length) filters.months.forEach((m) => params.append("months", m));
   if (filters.search) params.append("search", filters.search);
   if (filters.page != null) params.append("page", String(filters.page));
   if (filters.limit != null) params.append("limit", String(filters.limit));

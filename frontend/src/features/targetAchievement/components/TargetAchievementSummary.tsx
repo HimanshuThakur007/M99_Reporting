@@ -398,7 +398,7 @@ export default function TargetAchievementSummary({ reportsState }: Props) {
       )}
 
       {/* Main Grid View Container */}
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d1424] p-2.5 shadow-2xs relative flex-1 min-h-0 flex flex-col">
+      <div className="bg-white dark:bg-[#070a13] relative flex-1 min-h-0 flex flex-col">
         <SpreadsheetTable
           companyName="Market Ninety Nine Pvt. Ltd."
           columnGroups={columnGroups}

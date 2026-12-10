@@ -271,7 +271,7 @@ export const useDailyImportLocalSaleCont = () => {
     const blob = new Blob([buffer], {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     });
-    saveAs(blob, `Daily_Import_Local_Sale_Cont_Report_${new Date().toISOString().split("T")[0]}.xlsx`);
+    saveAs(blob, `DAILY IMPORT - LOCAL SALE CONT%_${new Date().toISOString().split("T")[0]}.xlsx`);
   }, [monthsList, rawRows, grandTotals]);
 
   return {

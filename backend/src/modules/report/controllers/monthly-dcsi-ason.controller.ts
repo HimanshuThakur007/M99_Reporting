@@ -13,6 +13,7 @@ function extractFilters(query: any) {
     categories: query.categories as string | string[] | undefined,
     subcategories: query.subcategories as string | string[] | undefined,
     sourcing: (query.sourcing || query.impLocal) as string | string[] | undefined,
+    months: (query.months || query.month) as string | string[] | undefined,
     search: query.search as string | undefined,
   };
 }

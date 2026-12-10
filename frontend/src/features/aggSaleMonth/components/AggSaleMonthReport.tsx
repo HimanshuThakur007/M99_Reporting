@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import type { ColDef, ColGroupDef } from "ag-grid-community";
+import ErpLoader from "../../../components/ui/ErpLoader";
 import {
   FileSpreadsheet,
   RefreshCw,
@@ -679,12 +680,10 @@ export default function AggSaleMonthReport({ state }: Props) {
       <div className="flex-1 min-h-0 w-full pt-1">
         <div className="relative h-full w-full bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden flex flex-col">
           {isLoading && (
-            <div className="absolute inset-0 z-20 bg-white/70 dark:bg-slate-900/70 backdrop-blur-xs flex flex-col items-center justify-center gap-3">
-              <RefreshCw className="w-8 h-8 animate-spin text-indigo-600" />
-              <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-                Loading AGG_SALE_MONTH Data...
-              </span>
-            </div>
+            <ErpLoader
+              variant="overlay"
+              message="Loading AGG_SALE_MONTH Data..."
+            />
           )}
           <GridTable
             rowData={data}
@@ -692,7 +691,7 @@ export default function AggSaleMonthReport({ state }: Props) {
             pinnedBottomRowData={pinnedBottomRowData}
             height="100%"
             headerHeight={34}
-            reportHeader={{ RptName: "AGG_SALE_MONTH (Item x Store x Month)" }}
+            reportHeader={{ RptName: "MONTHLY SALE REPORT WITH QTY & VALUE" }}
             showToolbar={true}
           />
         </div>

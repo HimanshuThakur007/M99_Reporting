@@ -60,11 +60,11 @@ export default function MonthlyDcsiAsonReport() {
     exportToExcel,
   } = useMonthlyDcsiAson();
 
-  const [selectedMonth, setSelectedMonth] = useState<"ALL" | DcsiMonth>("ALL");
   const [showFiltersBar, setShowFiltersBar] = useState(false);
   const [draftBarValues, setDraftBarValues] = useState<ReportFilterValues>({
     startDate: "",
     endDate: "",
+    months: appliedFilters.months,
     branches: appliedFilters.branches,
     states: appliedFilters.states,
     cities: appliedFilters.cities,
@@ -78,6 +78,7 @@ export default function MonthlyDcsiAsonReport() {
     setDraftBarValues({
       startDate: "",
       endDate: "",
+      months: appliedFilters.months,
       branches: appliedFilters.branches,
       states: appliedFilters.states,
       cities: appliedFilters.cities,
@@ -92,6 +93,7 @@ export default function MonthlyDcsiAsonReport() {
     () => ({
       startDate: "",
       endDate: "",
+      months: appliedFilters.months,
       branches: appliedFilters.branches,
       states: appliedFilters.states,
       cities: appliedFilters.cities,
@@ -107,6 +109,7 @@ export default function MonthlyDcsiAsonReport() {
     const sameList = (a: any[] = [], b: any[] = []) =>
       a.length === b.length && a.every((item, idx) => item.value === b[idx]?.value);
     return (
+      !sameList(draftBarValues.months, appliedFilters.months) ||
       !sameList(draftBarValues.branches, appliedFilters.branches) ||
       !sameList(draftBarValues.states, appliedFilters.states) ||
       !sameList(draftBarValues.cities, appliedFilters.cities) ||
@@ -119,6 +122,7 @@ export default function MonthlyDcsiAsonReport() {
 
   const handleApplyFilters = useCallback(() => {
     applyFilters({
+      months: draftBarValues.months || [],
       branches: draftBarValues.branches,
       states: draftBarValues.states || [],
       cities: draftBarValues.cities || [],
@@ -137,6 +141,7 @@ export default function MonthlyDcsiAsonReport() {
   const handleRemoveApplied = useCallback(
     (key: FilterKey, value?: string | number) => {
       if (
+        key === "months" ||
         key === "branches" ||
         key === "states" ||
         key === "cities" ||
@@ -159,14 +164,16 @@ export default function MonthlyDcsiAsonReport() {
     [summaryMetrics?.months]
   );
 
-  const visibleMonths: readonly DcsiMonth[] = useMemo(
-    () => (selectedMonth === "ALL" ? activeMonths : [selectedMonth]),
-    [selectedMonth, activeMonths]
-  );
+  const visibleMonths: readonly DcsiMonth[] = useMemo(() => {
+    if (appliedFilters.months.length === 0) return activeMonths;
+    const selectedSet = new Set(appliedFilters.months.map((m) => String(m.value)));
+    const matched = activeMonths.filter((m) => selectedSet.has(m));
+    return matched.length > 0 ? matched : activeMonths;
+  }, [appliedFilters.months, activeMonths]);
 
   const columnDefs: ColDef[] = useMemo(() => {
     const dimHeader =
-      "bg-amber-100 dark:bg-amber-950/60 text-slate-900 dark:text-amber-100 font-bold text-[11px] border-r border-slate-300 dark:border-slate-700 whitespace-nowrap";
+      "bg-[#F8CBAD] dark:bg-orange-950/60 text-slate-900 dark:text-orange-100 font-bold text-[11px] border-r border-slate-300 dark:border-slate-700 whitespace-nowrap";
     const metricHeader =
       "bg-sky-100 dark:bg-slate-800 text-slate-900 dark:text-sky-100 font-bold text-[11px] text-right border-r border-slate-300 dark:border-slate-700 whitespace-nowrap";
     const pinnedBottomCell =
@@ -569,13 +576,8 @@ export default function MonthlyDcsiAsonReport() {
         hasPendingChanges={hasPendingChanges}
         activeFiltersCount={activeFiltersCount}
         showDateRange={false}
-        showMonthSelect={true}
-        monthOptions={[
-          { value: "ALL", label: "All Months (Apr–Nov)" },
-          ...activeMonths.map((m) => ({ value: m, label: `${m} Only` })),
-        ]}
-        selectedMonth={selectedMonth}
-        onMonthChange={(val) => setSelectedMonth(val as "ALL" | DcsiMonth)}
+        showMultiMonthSelect={true}
+        monthOptions={activeMonths.map((m) => ({ value: m, label: m }))}
         showBranches={true}
         showStates={true}
         showCities={true}

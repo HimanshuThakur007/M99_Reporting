@@ -244,7 +244,7 @@ export const exportAggSaleMonthExcel = async (req: Request, res: Response) => {
     );
     res.setHeader(
       "Content-Disposition",
-      `attachment; filename="AGG_SALE_MONTH_${result.filterMeta.startDate}_to_${result.filterMeta.endDate}.xlsx"`
+      `attachment; filename="MONTHLY SALE REPORT WITH QTY & VALUE_${result.filterMeta.startDate}_to_${result.filterMeta.endDate}.xlsx"`
     );
 
     await workbook.xlsx.write(res);

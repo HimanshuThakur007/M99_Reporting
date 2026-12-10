@@ -43,7 +43,7 @@ const GridToolbar: React.FC<GridToolbarProps> = ({
   }, [isOpen]);
 
   return (
-    <div className="flex items-center justify-between mb-3.5 w-full">
+      <div className="flex items-center justify-between px-3 py-1.5 bg-white dark:bg-[#0b1120] border-b border-slate-200 dark:border-slate-800 w-full">
       {/* Left side actions */}
       <div className="flex items-center gap-2">
         {showExport && (
@@ -51,10 +51,10 @@ const GridToolbar: React.FC<GridToolbarProps> = ({
             variant="outline"
             size="sm"
             onClick={onExportExcel}
-            className="flex items-center gap-1.5 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50/50 border-emerald-250 cursor-pointer"
+            className="flex items-center gap-1.5 rounded-[3px] bg-[#1a9b50] hover:bg-[#158042] text-white border-transparent cursor-pointer"
           >
-            <FileSpreadsheet size={14} />
-            <span>Export Excel</span>
+            <FileSpreadsheet size={13} />
+            <span>Export</span>
           </Button>
         )}
       </div>

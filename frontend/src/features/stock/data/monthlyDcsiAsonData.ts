@@ -20,6 +20,11 @@ export function getActiveDcsiMonths(now: Date = new Date()): DcsiMonth[] {
   return DCSI_MONTHS.slice(0, activeCount) as DcsiMonth[];
 }
 
+export function getCurrentDcsiMonth(now: Date = new Date()): DcsiMonth {
+  const active = getActiveDcsiMonths(now);
+  return active[active.length - 1] ?? "Apr";
+}
+
 export interface DcsiMonthMetrics {
   osq: number | null;
   osv: number | null;

@@ -5,7 +5,7 @@ import prisma from "../../../../database/prisma";
 export const exportMonthlySaleExcel = async (res: Response, query: any) => {
   res.setHeader(
     "Content-Disposition",
-    'attachment; filename="monthly-sale-export.xlsx"',
+    'attachment; filename="ITEM WISE MONTH WISE SALE & STOCK.xlsx"',
   );
   res.setHeader(
     "Content-Type",

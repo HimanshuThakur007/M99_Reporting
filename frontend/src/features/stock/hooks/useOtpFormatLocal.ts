@@ -632,7 +632,7 @@ export function useOtpFormatLocal() {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       });
       const today = new Date().toISOString().split("T")[0];
-      saveAs(blob, `OTB_Format_Local_${today}.xlsx`);
+      saveAs(blob, `OTB FORMAT LOCAL_${today}.xlsx`);
     } catch (error) {
       console.error("Failed to export OTB Format Local report to Excel:", error);
     }

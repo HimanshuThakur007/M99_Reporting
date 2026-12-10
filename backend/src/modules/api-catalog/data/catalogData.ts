@@ -1911,6 +1911,115 @@ export const ALL_APP_APIS: ApiCatalogEntry[] = [
       url: "/api/api-catalog/sync",
       curl: "curl -X POST \"http://localhost:5000/api/api-catalog/sync\""
     },
-    exampleResponse: { success: true, syncedCount: 80 }
+    exampleResponse: { success: true, syncedCount: 91 }
+  },
+  {
+    module: "Reports",
+    name: "Debug Raw Logic Query",
+    method: "GET",
+    endpoint: "/api/reports/debug-raw-logic-query",
+    description: "Diagnostic endpoint to inspect raw Logic ERP query output for store achievements.",
+    exampleRequest: {
+      url: "/api/reports/debug-raw-logic-query",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/debug-raw-logic-query\""
+    },
+    exampleResponse: { success: true, data: [] }
+  },
+  {
+    module: "Stock & Targets",
+    name: "Get Store Targets (Stock Alias)",
+    method: "GET",
+    endpoint: "/api/stock/store-targets",
+    description: "Lists store monthly targets via the /api/stock mount.",
+    queryParams: [
+      { name: "monthYear", type: "string", required: false, description: "Filter by month-year (e.g. OCT-2026)" }
+    ],
+    exampleRequest: {
+      url: "/api/stock/store-targets?monthYear=OCT-2026",
+      curl: "curl -X GET \"http://localhost:5000/api/stock/store-targets?monthYear=OCT-2026\""
+    },
+    exampleResponse: { success: true, data: [] }
+  },
+  {
+    module: "Stock & Targets",
+    name: "Save Store Target (Stock Alias)",
+    method: "POST",
+    endpoint: "/api/stock/store-targets",
+    description: "Creates or updates a store monthly target via the /api/stock mount.",
+    requestPayload: [
+      { field: "monthYear", type: "string", required: true, description: "Target month-year" },
+      { field: "branchCode", type: "number", required: true, description: "Branch code" },
+      { field: "target", type: "number", required: true, description: "Target amount" }
+    ],
+    exampleRequest: {
+      url: "/api/stock/store-targets",
+      body: { monthYear: "OCT-2026", branchCode: 5010, target: 5000000 }
+    },
+    exampleResponse: { success: true }
+  },
+  {
+    module: "Stock & Targets",
+    name: "Delete Store Target (Stock Alias)",
+    method: "DELETE",
+    endpoint: "/api/stock/store-targets/:id",
+    description: "Deletes a store target record by ID via the /api/stock mount.",
+    exampleRequest: {
+      url: "/api/stock/store-targets/1",
+      curl: "curl -X DELETE \"http://localhost:5000/api/stock/store-targets/1\""
+    },
+    exampleResponse: { success: true }
+  },
+  {
+    module: "Stock & Targets",
+    name: "Get Store Target Branches (Stock Alias)",
+    method: "GET",
+    endpoint: "/api/stock/store-targets/branches",
+    description: "Lists branches available for store target configuration via the /api/stock mount.",
+    exampleRequest: {
+      url: "/api/stock/store-targets/branches",
+      curl: "curl -X GET \"http://localhost:5000/api/stock/store-targets/branches\""
+    },
+    exampleResponse: { success: true, data: [] }
+  },
+  {
+    module: "Stock & Targets",
+    name: "Download Store Targets Template (Stock Alias)",
+    method: "GET",
+    endpoint: "/api/stock/store-targets/template",
+    description: "Downloads the Excel template for bulk store target uploads via the /api/stock mount.",
+    exampleRequest: {
+      url: "/api/stock/store-targets/template",
+      curl: "curl -X GET \"http://localhost:5000/api/stock/store-targets/template\""
+    },
+    exampleResponse: { file: "store_targets_template.xlsx" }
+  },
+  {
+    module: "Stock & Targets",
+    name: "Upload Store Targets Excel (Stock Alias)",
+    method: "POST",
+    endpoint: "/api/stock/upload-store-targets",
+    description: "Bulk uploads store monthly targets from an Excel file via the /api/stock mount.",
+    exampleRequest: {
+      url: "/api/stock/upload-store-targets",
+      curl: "curl -X POST -F \"file=@targets.xlsx\" \"http://localhost:5000/api/stock/upload-store-targets\""
+    },
+    exampleResponse: { success: true, imported: 113 }
+  },
+  {
+    module: "Stock & Targets",
+    name: "Sync Store Achievements (Stock Alias)",
+    method: "POST",
+    endpoint: "/api/stock/store-achievements/sync",
+    description: "Syncs store sales achievements from Logic ERP via the /api/stock mount.",
+    requestPayload: [
+      { field: "monthYear", type: "string", required: true, description: "Target month-year" },
+      { field: "startDate", type: "string", required: true, description: "Start date (YYYY-MM-DD)" },
+      { field: "endDate", type: "string", required: true, description: "End date (YYYY-MM-DD)" }
+    ],
+    exampleRequest: {
+      url: "/api/stock/store-achievements/sync",
+      body: { monthYear: "OCT-2026", startDate: "2026-10-01", endDate: "2026-10-31" }
+    },
+    exampleResponse: { success: true, count: 113 }
   }
 ];

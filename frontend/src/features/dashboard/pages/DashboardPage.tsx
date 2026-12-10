@@ -1,21 +1,21 @@
 import { useState, useEffect } from "react";
 import { useDashboard } from "../hooks/useDashboard";
-import { api } from "../../../services/api";
+import { useLocalReportFilters } from "../../../hooks/useLocalReportFilters";
+import ReportFilterBar from "../../../components/filters/ReportFilterBar";
+import ErpLoader from "../../../components/ui/ErpLoader";
 import {
   TrendingUp,
   Package,
   ShoppingCart,
   CircleDollarSign,
-  Loader2,
-  ArrowUpRight,
-  Database,
+  SlidersHorizontal,
   RefreshCw,
-  Sparkles,
-  Store,
-  Tag,
-  Archive,
-  CheckCircle2,
-  AlertTriangle,
+  Percent,
+  Target,
+  Building2,
+  Layers,
+  Globe2,
+  Award,
 } from "lucide-react";
 import { Sparkline } from "../components/Sparkline";
 import { AreaChart } from "../components/AreaChart";
@@ -32,57 +32,38 @@ const getThemeColor = (themeId: string) => {
     case "amber":
       return "#d97706";
     default:
-      return "#2563eb";
+      return "#0d6b8b";
   }
 };
 
-export default function DashboardPage() {
-  const { dashboardData, isLoadingData, fetchDashboardData } = useDashboard();
-  const [isSyncing, setIsSyncing] = useState(false);
-  const [syncingEntity, setSyncingEntity] = useState<string | null>(null);
-  const [syncStatus, setSyncStatus] = useState<{
-    type: "success" | "error" | null;
-    message: string;
-  }>({
-    type: null,
-    message: "",
-  });
+const formatCompactINR = (val: number) => {
+  const abs = Math.abs(val);
+  if (abs >= 1e7) return `₹${(val / 1e7).toFixed(2)} Cr`;
+  if (abs >= 1e5) return `₹${(val / 1e5).toFixed(2)} L`;
+  return `₹${val.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+};
 
-  const handleResync = async (entity: "branches" | "items" | "stock" | "all") => {
-    setIsSyncing(true);
-    setSyncingEntity(entity);
-    setSyncStatus({ type: null, message: "" });
-    try {
-      const response = await api.post(`/sync/${entity}?force=true`);
-      if (response.success) {
-        let msg = response.message || `${entity.toUpperCase()} synced successfully!`;
-        if (entity === "stock") {
-          if (response.totalImported !== undefined) {
-            msg = `Stock synced! File: ${response.fileName || "FTP"}, Rows: ${response.totalImported.toLocaleString()}`;
-          } else {
-            msg = response.message || "Stock synced successfully!";
-          }
-        } else if (entity === "all") {
-          msg = `Full sync complete! Branches, Items, and Stock synced.`;
-        }
-        setSyncStatus({
-          type: "success",
-          message: msg,
-        });
-        fetchDashboardData();
-      } else {
-        throw new Error(response.message || `Failed to sync ${entity}`);
-      }
-    } catch (error: any) {
-      setSyncStatus({
-        type: "error",
-        message: error.message || `Failed to sync ${entity}`,
-      });
-    } finally {
-      setIsSyncing(false);
-      setSyncingEntity(null);
-    }
-  };
+const formatLocalISODate = (d: Date) => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+};
+
+export default function DashboardPage() {
+  const now = new Date();
+  const defaultStartDate = formatLocalISODate(
+    new Date(now.getFullYear(), now.getMonth(), 1)
+  );
+  const defaultEndDate = formatLocalISODate(now);
+
+  const localFilters = useLocalReportFilters({
+    startDate: defaultStartDate,
+    endDate: defaultEndDate,
+  });
+  const { dashboardData, isLoadingData, fetchDashboardData } = useDashboard(
+    localFilters.applied
+  );
 
   const [themeColor, setThemeColor] = useState(() => {
     const active = localStorage.getItem("app-theme") || "default";
@@ -105,412 +86,618 @@ export default function DashboardPage() {
   }, []);
 
   const summary = dashboardData?.summary || {
-    totalOpeningStock: 0,
-    totalOpeningStockValue: 0,
+    totalClosingStock: 0,
+    totalClosingStockValue: 0,
+    totalClosingStockSp: 0,
     totalSaleQty: 0,
+    totalGrossSale: 0,
+    totalDiscount: 0,
     totalSaleValue: 0,
+    totalCogs: 0,
+    totalMarginValue: 0,
+    marginPct: 0,
+    activeStores: 0,
+    activeSkus: 0,
+    salesAsOfDate: null,
+    stockAsOfDate: null,
+  };
+
+  const targetSummary = dashboardData?.targetSummary || {
+    monthYear: null,
+    totalTarget: 0,
+    totalAchieved: 0,
+    achievementPct: 0,
+    storeCount: 0,
   };
 
   const topBranches = dashboardData?.topBranches || [];
   const topCategories = dashboardData?.topCategories || [];
+  const topDepartments = dashboardData?.topDepartments || [];
+  const sourcingMix = dashboardData?.sourcingMix || [];
+  const topItems = dashboardData?.topItems || [];
   const trend = dashboardData?.trend || [];
 
   const maxBranchSales = Math.max(...topBranches.map((b) => b.salesValue), 1);
+  const totalDeptSales = topDepartments.reduce((s, d) => s + d.salesValue, 0) || 1;
+  const totalSourcingSales = sourcingMix.reduce((s, m) => s + m.salesValue, 0) || 1;
   const trendValues = trend.map((t) => t.salesValue);
+  const avgDailySale =
+    trend.length > 0
+      ? trend.reduce((s, t) => s + t.salesValue, 0) / trend.length
+      : 0;
+  const peakDay =
+    trend.length > 0
+      ? trend.reduce((best, cur) =>
+          cur.salesValue > best.salesValue ? cur : best
+        )
+      : null;
+
   if (isLoadingData && !dashboardData) {
-    return (
-      <div className="h-[calc(100vh-140px)] w-full flex flex-col items-center justify-center bg-white dark:bg-[#070a13] border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-sm gap-3">
-        <div className="relative flex items-center justify-center">
-          <div className="h-10 w-10 rounded-full border-2 border-primary/20 border-t-primary animate-spin" />
-          <Loader2 className="animate-spin text-primary absolute" size={20} />
-        </div>
-        <span className="text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest animate-pulse">
-          Retrieving BI Aggregates...
-        </span>
-      </div>
-    );
+    return <ErpLoader variant="page" message="Loading Monthly Summary..." />;
   }
 
+  const currentMonthLabel = new Date().toLocaleDateString("en-US", {
+    month: "long",
+    year: "numeric",
+  });
+
   return (
-    <div className="font-sans space-y-4 pb-4 animate-fadeIn">
-      {/* KPI Cards Section */}
+    <div className="flex-1 min-h-0 flex flex-col font-sans bg-[#f1f5f9] dark:bg-[#070a13]">
+      {/* Top Toolbar */}
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 bg-white dark:bg-[#0b1120] border-b border-slate-300 dark:border-slate-800">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="text-[11px] font-black uppercase tracking-wider text-slate-800 dark:text-slate-100">
+            Monthly Business Summary
+          </span>
+          <div className="hidden sm:flex items-center gap-2 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+            <span className="px-1.5 py-0.5 rounded-[3px] bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-bold">
+              {localFilters.applied.startDate || localFilters.applied.endDate
+                ? `${localFilters.applied.startDate || "..."} to ${localFilters.applied.endDate || "..."}`
+                : currentMonthLabel}
+            </span>
+            {summary.salesAsOfDate && (
+              <span className="px-1.5 py-0.5 rounded-[3px] bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                Sales up to {summary.salesAsOfDate}
+              </span>
+            )}
+            {summary.stockAsOfDate && (
+              <span className="px-1.5 py-0.5 rounded-[3px] bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                Stock as of {summary.stockAsOfDate}
+              </span>
+            )}
+            <span className="px-1.5 py-0.5 rounded-[3px] bg-[#0d6b8b]/10 text-[#0d6b8b] dark:text-sky-300 border border-[#0d6b8b]/20 font-bold">
+              {summary.activeStores.toLocaleString()} Active Stores •{" "}
+              {summary.activeSkus.toLocaleString()} Products Sold
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => localFilters.setShowFiltersBar((prev) => !prev)}
+            className={`flex items-center gap-1.5 h-7 px-2.5 rounded-[3px] text-[11px] font-bold transition-colors cursor-pointer border ${
+              localFilters.showFiltersBar || localFilters.activeFiltersCount > 0
+                ? "bg-[#0d6b8b] text-white border-[#0d6b8b]"
+                : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700"
+            }`}
+          >
+            <SlidersHorizontal size={12} />
+            <span>Filters</span>
+            {localFilters.activeFiltersCount > 0 && (
+              <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-1 text-[9px] font-black text-[#0d6b8b]">
+                {localFilters.activeFiltersCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={fetchDashboardData}
+            disabled={isLoadingData}
+            title="Refresh Dashboard Data"
+            className="h-7 px-2.5 rounded-[3px] flex items-center gap-1 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 text-[11px] font-bold transition-colors disabled:opacity-50 cursor-pointer"
+          >
+            <RefreshCw
+              size={12}
+              className={isLoadingData ? "animate-spin text-[#0d6b8b]" : ""}
+            />
+            <span className="hidden sm:inline">Refresh</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Standard Report Filter Bar */}
+      <ReportFilterBar
+        show={localFilters.showFiltersBar}
+        values={localFilters.draft}
+        applied={localFilters.applied}
+        onChange={localFilters.setDraft}
+        onApply={localFilters.apply}
+        onReset={localFilters.reset}
+        onRemoveApplied={localFilters.removeAppliedFilter}
+        onClose={() => localFilters.setShowFiltersBar(false)}
+        hasPendingChanges={localFilters.hasPendingChanges}
+        activeFiltersCount={localFilters.activeFiltersCount}
+        showDateRange={true}
+        showBranches={true}
+        showDepartments={true}
+        showCategories={true}
+        showSubcategories={true}
+        showSourcing={true}
+        showItemCode={false}
+        showStatus={false}
+      />
+
+      {/* Scrollable ERP Dashboard Canvas */}
       <div
-        className={`space-y-4 transition-all duration-300 ${
-          isLoadingData ? "opacity-50 pointer-events-none" : ""
+        className={`flex-1 overflow-y-auto p-3 space-y-3 transition-opacity duration-200 ${
+          isLoadingData ? "opacity-60 pointer-events-none" : ""
         }`}
       >
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {/* Card 1: Sales Value */}
-          <div className="bg-white dark:bg-[#0a0f1d] p-4.5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 border-t-2 border-t-primary shadow-xs hover:shadow-md hover:-translate-y-0.5 hover:border-primary/40 transition-all duration-200 group flex flex-col justify-between h-[126px] relative overflow-hidden">
-            <div className="flex justify-between items-start">
-              <div className="space-y-1">
-                <span className="text-[9.5px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest block">
-                  Total Sales Revenue
+        {/* Row 1: 6-Card Summary Strip */}
+        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2.5">
+          {/* 1. Total Sales */}
+          <div className="bg-white dark:bg-[#0b1120] p-3 rounded-[4px] border border-slate-300 dark:border-slate-800 border-t-2 border-t-[#0d6b8b] flex flex-col justify-between">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
+                  Total Sales (Net)
                 </span>
-                <h3 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight leading-none">
-                  ₹
-                  {summary.totalSaleValue.toLocaleString(undefined, {
-                    maximumFractionDigits: 0,
-                  })}
-                </h3>
+                <div className="text-lg font-black text-slate-900 dark:text-white tabular-nums mt-0.5 truncate">
+                  {formatCompactINR(summary.totalSaleValue)}
+                </div>
               </div>
-              <div className="h-8 w-8 rounded-xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center group-hover:scale-105 transition-transform shadow-3xs">
-                <TrendingUp size={15} />
-              </div>
+              <TrendingUp size={15} className="text-[#0d6b8b] shrink-0 mt-0.5" />
             </div>
-
-            <div className="flex items-end justify-between pt-1">
-              <span className="text-[8.5px] text-emerald-600 dark:text-emerald-400 font-extrabold bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/40 px-2 py-0.5 rounded-md flex items-center gap-0.5 leading-none shadow-3xs">
-                <ArrowUpRight size={10} className="stroke-[2.5]" />
-                <span>Accumulating</span>
+            <div className="flex items-center justify-between pt-2 mt-2 border-t border-slate-100 dark:border-slate-800/80 text-[9.5px]">
+              <span className="text-slate-500 dark:text-slate-400 font-semibold truncate">
+                Before Disc: {formatCompactINR(summary.totalGrossSale)}
               </span>
               <Sparkline data={trendValues} color={themeColor} />
             </div>
           </div>
 
-          {/* Card 2: Units Sold */}
-          <div className="bg-white dark:bg-[#0a0f1d] p-4.5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 border-t-2 border-t-emerald-500 shadow-xs hover:shadow-md hover:-translate-y-0.5 hover:border-emerald-500/40 transition-all duration-200 group flex flex-col justify-between h-[126px] relative overflow-hidden">
-            <div className="flex justify-between items-start">
-              <div className="space-y-1">
-                <span className="text-[9.5px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest block">
-                  Total Units Sold
+          {/* 2. Total Profit / Margin */}
+          <div className="bg-white dark:bg-[#0b1120] p-3 rounded-[4px] border border-slate-300 dark:border-slate-800 border-t-2 border-t-emerald-600 flex flex-col justify-between">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
+                  Total Profit (Margin)
                 </span>
-                <h3 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight leading-none">
-                  {summary.totalSaleQty.toLocaleString()}
-                </h3>
+                <div className="text-lg font-black text-slate-900 dark:text-white tabular-nums mt-0.5 truncate">
+                  {formatCompactINR(summary.totalMarginValue)}
+                </div>
               </div>
-              <div className="h-8 w-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900/50 flex items-center justify-center group-hover:scale-105 transition-transform shadow-3xs">
-                <ShoppingCart size={15} />
-              </div>
+              <Percent size={15} className="text-emerald-600 shrink-0 mt-0.5" />
             </div>
-
-            <div className="flex items-end justify-between pt-1">
-              <span className="text-[8.5px] text-slate-600 dark:text-slate-400 font-extrabold bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/60 px-2 py-0.5 rounded-md leading-none shadow-3xs">
-                Checkout Quantity
+            <div className="flex items-center justify-between pt-2 mt-2 border-t border-slate-100 dark:border-slate-800/80 text-[9.5px]">
+              <span className="px-1.5 py-0.5 rounded-[2px] bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-extrabold border border-emerald-200 dark:border-emerald-800">
+                {summary.marginPct.toFixed(1)}% Margin
               </span>
-              <Sparkline
-                data={trendValues.map((v, i) => v * (1 + 0.1 * Math.sin(i)))}
-                color="#10b981"
-              />
+              <span className="text-slate-400 font-semibold tabular-nums">
+                Cost: {formatCompactINR(summary.totalCogs)}
+              </span>
             </div>
           </div>
 
-          {/* Card 3: Opening Stock */}
-          <div className="bg-white dark:bg-[#0a0f1d] p-4.5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 border-t-2 border-t-indigo-500 shadow-xs hover:shadow-md hover:-translate-y-0.5 hover:border-indigo-500/40 transition-all duration-200 group flex flex-col justify-between h-[126px] relative overflow-hidden">
-            <div className="flex justify-between items-start">
-              <div className="space-y-1">
-                <span className="text-[9.5px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest block">
-                  Opening Stock Qty
+          {/* 3. Total Quantity Sold */}
+          <div className="bg-white dark:bg-[#0b1120] p-3 rounded-[4px] border border-slate-300 dark:border-slate-800 border-t-2 border-t-sky-600 flex flex-col justify-between">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
+                  Total Quantity Sold
                 </span>
-                <h3 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight leading-none">
-                  {summary.totalOpeningStock.toLocaleString()}
-                </h3>
-              </div>
-              <div className="h-8 w-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-900/50 flex items-center justify-center group-hover:scale-105 transition-transform shadow-3xs">
-                <Package size={15} />
-              </div>
-            </div>
-
-            <div className="flex items-end justify-between pt-1">
-              <span className="text-[8.5px] text-slate-600 dark:text-slate-400 font-extrabold bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/60 px-2 py-0.5 rounded-md leading-none shadow-3xs">
-                Store Balance
-              </span>
-              <Sparkline
-                data={trendValues.map((v, i) => v * (0.8 + 0.15 * Math.cos(i)))}
-                color="#6366f1"
-              />
-            </div>
-          </div>
-
-          {/* Card 4: Opening Stock Value */}
-          <div className="bg-white dark:bg-[#0a0f1d] p-4.5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 border-t-2 border-t-violet-500 shadow-xs hover:shadow-md hover:-translate-y-0.5 hover:border-violet-500/40 transition-all duration-200 group flex flex-col justify-between h-[126px] relative overflow-hidden">
-            <div className="flex justify-between items-start">
-              <div className="space-y-1">
-                <span className="text-[9.5px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest block">
-                  Opening Stock Value
-                </span>
-                <h3 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight leading-none">
-                  ₹
-                  {summary.totalOpeningStockValue.toLocaleString(undefined, {
+                <div className="text-lg font-black text-slate-900 dark:text-white tabular-nums mt-0.5 truncate">
+                  {summary.totalSaleQty.toLocaleString(undefined, {
                     maximumFractionDigits: 0,
                   })}
+                </div>
+              </div>
+              <ShoppingCart size={15} className="text-sky-600 shrink-0 mt-0.5" />
+            </div>
+            <div className="flex items-center justify-between pt-2 mt-2 border-t border-slate-100 dark:border-slate-800/80 text-[9.5px]">
+              <span className="text-slate-500 dark:text-slate-400 font-semibold">
+                Avg ₹
+                {summary.totalSaleQty > 0
+                  ? (summary.totalSaleValue / summary.totalSaleQty).toFixed(0)
+                  : "0"}
+                /pc
+              </span>
+              <span className="text-slate-400 font-semibold">
+                Disc: {formatCompactINR(summary.totalDiscount)}
+              </span>
+            </div>
+          </div>
+
+          {/* 4. Closing Stock Quantity */}
+          <div className="bg-white dark:bg-[#0b1120] p-3 rounded-[4px] border border-slate-300 dark:border-slate-800 border-t-2 border-t-indigo-600 flex flex-col justify-between">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
+                  Closing Stock (Qty)
+                </span>
+                <div className="text-lg font-black text-slate-900 dark:text-white tabular-nums mt-0.5 truncate">
+                  {summary.totalClosingStock.toLocaleString(undefined, {
+                    maximumFractionDigits: 0,
+                  })}
+                </div>
+              </div>
+              <Package size={15} className="text-indigo-600 shrink-0 mt-0.5" />
+            </div>
+            <div className="flex items-center justify-between pt-2 mt-2 border-t border-slate-100 dark:border-slate-800/80 text-[9.5px]">
+              <span className="text-slate-500 dark:text-slate-400 font-semibold">
+                {summary.stockAsOfDate
+                  ? `As of ${summary.stockAsOfDate}`
+                  : "Latest Closing Stock"}
+              </span>
+            </div>
+          </div>
+
+          {/* 5. Closing Stock Value */}
+          <div className="bg-white dark:bg-[#0b1120] p-3 rounded-[4px] border border-slate-300 dark:border-slate-800 border-t-2 border-t-violet-600 flex flex-col justify-between">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
+                  Closing Stock Value (Cost)
+                </span>
+                <div className="text-lg font-black text-slate-900 dark:text-white tabular-nums mt-0.5 truncate">
+                  {formatCompactINR(summary.totalClosingStockValue)}
+                </div>
+              </div>
+              <CircleDollarSign size={15} className="text-violet-600 shrink-0 mt-0.5" />
+            </div>
+            <div className="flex items-center justify-between pt-2 mt-2 border-t border-slate-100 dark:border-slate-800/80 text-[9.5px]">
+              <span className="text-slate-500 dark:text-slate-400 font-semibold">
+                Selling Value: {formatCompactINR(summary.totalClosingStockSp)}
+              </span>
+            </div>
+          </div>
+
+          {/* 6. Store Sales Target */}
+          <div className="bg-white dark:bg-[#0b1120] p-3 rounded-[4px] border border-slate-300 dark:border-slate-800 border-t-2 border-t-amber-600 flex flex-col justify-between">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
+                  Sales Target ({targetSummary.monthYear || "Latest"})
+                </span>
+                <div className="text-lg font-black text-slate-900 dark:text-white tabular-nums mt-0.5 truncate">
+                  {targetSummary.achievementPct.toFixed(1)}% Achieved
+                </div>
+              </div>
+              <Target size={15} className="text-amber-600 shrink-0 mt-0.5" />
+            </div>
+            <div className="flex items-center justify-between pt-2 mt-2 border-t border-slate-100 dark:border-slate-800/80 text-[9.5px]">
+              <span className="text-slate-500 dark:text-slate-400 font-semibold truncate">
+                {formatCompactINR(targetSummary.totalAchieved)} of{" "}
+                {formatCompactINR(targetSummary.totalTarget)}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Row 2: Day-by-Day Sales Chart + Sales by Category */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+          <div className="lg:col-span-2 bg-white dark:bg-[#0b1120] rounded-[4px] border border-slate-300 dark:border-slate-800 overflow-hidden flex flex-col">
+            <div className="px-3 py-2 bg-slate-50 dark:bg-[#0f172a] border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <TrendingUp size={13} className="text-[#0d6b8b]" />
+                <h3 className="text-[11px] font-black text-slate-800 dark:text-white uppercase tracking-wider">
+                  Day-by-Day Sales Trend
                 </h3>
               </div>
-              <div className="h-8 w-8 rounded-xl bg-violet-50 dark:bg-violet-950/30 text-violet-600 dark:text-violet-400 border border-violet-100 dark:border-violet-900/50 flex items-center justify-center group-hover:scale-105 transition-transform shadow-3xs">
-                <CircleDollarSign size={15} />
+              <div className="flex items-center gap-3 text-[10px] font-bold text-slate-500 dark:text-slate-400 tabular-nums">
+                <span>Daily Avg: {formatCompactINR(avgDailySale)}</span>
+                {peakDay && (
+                  <span className="text-emerald-700 dark:text-emerald-400">
+                    Best Day ({peakDay.statusDate}): {formatCompactINR(peakDay.salesValue)}
+                  </span>
+                )}
               </div>
             </div>
-
-            <div className="flex items-end justify-between pt-1">
-              <span className="text-[8.5px] text-violet-600 dark:text-violet-400 font-extrabold bg-violet-50 dark:bg-violet-950/30 border border-violet-100 dark:border-violet-900/40 px-2 py-0.5 rounded-md leading-none shadow-3xs">
-                Asset Valuation
-              </span>
-              <Sparkline
-                data={trendValues.map(
-                  (v, i) => v * (1.2 + 0.1 * Math.sin(i * 1.5)),
-                )}
-                color="#8b5cf6"
-              />
+            <div className="p-3 h-[225px]">
+              <AreaChart trend={trend} color={themeColor} isDark={isDark} />
             </div>
           </div>
-        </div>
-      </div>
 
-      {/* Charts & Visualization Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* Daily Trend Line Chart (Spans 2 columns) */}
-        <div className="lg:col-span-2 bg-white dark:bg-[#0a0f1d] p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-blue-500 shadow-[0_0_6px_#3b82f6]" />
-              <h3 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">
-                Sales Revenue Performance (30 Days)
-              </h3>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-[9px] font-black text-primary bg-primary/10 border border-primary/20 px-2.5 py-0.5 rounded-full uppercase tracking-wider">
-                Trendline Analysis
+          <div className="bg-white dark:bg-[#0b1120] rounded-[4px] border border-slate-300 dark:border-slate-800 overflow-hidden flex flex-col">
+            <div className="px-3 py-2 bg-slate-50 dark:bg-[#0f172a] border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Layers size={13} className="text-indigo-600" />
+                <h3 className="text-[11px] font-black text-slate-800 dark:text-white uppercase tracking-wider">
+                  Sales by Category
+                </h3>
+              </div>
+              <span className="text-[9.5px] font-bold text-slate-500 uppercase">
+                Top 6
               </span>
             </div>
-          </div>
-
-          <div className="h-[230px]">
-            <AreaChart trend={trend} color={themeColor} isDark={isDark} />
+            <div className="p-3 flex-1 flex items-center justify-center">
+              <DonutChart categories={topCategories} isDark={isDark} />
+            </div>
           </div>
         </div>
 
-        {/* Top Categories Distribution */}
-        <div className="bg-white dark:bg-[#0a0f1d] p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-indigo-500 shadow-[0_0_6px_#6366f1]" />
-              <h3 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">
-                Category Sales Contribution
-              </h3>
+        {/* Row 3: Sales & Profit by Department + Import vs Local Sales & Target */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+          {/* Department Breakdown Table */}
+          <div className="lg:col-span-2 bg-white dark:bg-[#0b1120] rounded-[4px] border border-slate-300 dark:border-slate-800 overflow-hidden flex flex-col">
+            <div className="px-3 py-2 bg-slate-50 dark:bg-[#0f172a] border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Layers size={13} className="text-[#0d6b8b]" />
+                <h3 className="text-[11px] font-black text-slate-800 dark:text-white uppercase tracking-wider">
+                  Sales & Profit by Department
+                </h3>
+              </div>
+              <span className="text-[9.5px] font-bold text-slate-500 uppercase">
+                Top 6 Departments
+              </span>
             </div>
-            <span className="text-[9px] font-black text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/40 px-2.5 py-0.5 rounded-full uppercase tracking-wider">
-              Share %
-            </span>
-          </div>
-
-          <DonutChart categories={topCategories} isDark={isDark} />
-        </div>
-      </div>
-      {/* Bottom Row: Contribution Progress & Operations Control Deck */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* Top Branches Bar List (Spans 2 columns) */}
-        <div className="lg:col-span-2 bg-white dark:bg-[#0a0f1d] p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_6px_#10b981]" />
-              <h3 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">
-                Top Performing Branches
-              </h3>
-            </div>
-            <span className="text-[9px] font-black text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-900/40 px-2.5 py-0.5 rounded-full uppercase tracking-wider">
-              Volume Rank
-            </span>
-          </div>
-
-          {topBranches.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3.5 py-1">
-              {topBranches.map((branch, index) => {
-                const percent = (branch.salesValue / maxBranchSales) * 100;
-                return (
-                  <div
-                    key={branch.branchCode}
-                    className="p-2.5 rounded-xl border border-slate-100 dark:border-slate-800/60 bg-slate-50/50 dark:bg-slate-900/40 space-y-2 group hover:border-blue-500/30 hover:bg-white dark:hover:bg-slate-850 transition-all duration-200 shadow-3xs"
-                  >
-                    <div className="flex justify-between items-center text-xs">
-                      <div className="flex items-center gap-2 truncate">
-                        <span
-                          className={`h-5 w-5 rounded-lg flex items-center justify-center text-[10px] font-black leading-none ${
-                            index === 0
-                              ? "bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-800"
-                              : index === 1
-                                ? "bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700"
-                                : index === 2
-                                  ? "bg-orange-100 dark:bg-orange-950/50 text-orange-800 dark:text-orange-300 border border-orange-300 dark:border-orange-800"
-                                  : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-transparent"
-                          }`}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-[11px]">
+                <thead>
+                  <tr className="bg-slate-100/80 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-[9.5px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <th className="py-1.5 px-3">Department</th>
+                    <th className="py-1.5 px-3 text-right">Qty Sold</th>
+                    <th className="py-1.5 px-3 text-right">Total Sales</th>
+                    <th className="py-1.5 px-3 text-right">Profit (Margin)</th>
+                    <th className="py-1.5 px-3 text-right">Margin %</th>
+                    <th className="py-1.5 px-3 w-28">Sales Share</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800 tabular-nums">
+                  {topDepartments.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-6 text-center text-slate-400">
+                        No department data
+                      </td>
+                    </tr>
+                  ) : (
+                    topDepartments.map((dept) => {
+                      const sharePct = (dept.salesValue / totalDeptSales) * 100;
+                      return (
+                        <tr
+                          key={dept.department}
+                          className="hover:bg-slate-50 dark:hover:bg-slate-900/50"
                         >
-                          {index === 0 ? "🥇" : index === 1 ? "🥈" : index === 2 ? "🥉" : index + 1}
+                          <td className="py-1.5 px-3 font-bold text-slate-800 dark:text-slate-200">
+                            {dept.department}
+                          </td>
+                          <td className="py-1.5 px-3 text-right text-slate-600 dark:text-slate-300">
+                            {dept.saleQty.toLocaleString(undefined, {
+                              maximumFractionDigits: 0,
+                            })}
+                          </td>
+                          <td className="py-1.5 px-3 text-right font-bold text-slate-900 dark:text-white">
+                            {formatCompactINR(dept.salesValue)}
+                          </td>
+                          <td className="py-1.5 px-3 text-right text-emerald-700 dark:text-emerald-400 font-semibold">
+                            {formatCompactINR(dept.marginValue)}
+                          </td>
+                          <td className="py-1.5 px-3 text-right font-bold text-slate-700 dark:text-slate-300">
+                            {dept.marginPct.toFixed(1)}%
+                          </td>
+                          <td className="py-1.5 px-3">
+                            <div className="flex items-center gap-1.5">
+                              <div className="flex-1 h-1.5 bg-slate-200 dark:bg-slate-800 rounded-sm overflow-hidden">
+                                <div
+                                  className="h-full bg-[#0d6b8b]"
+                                  style={{ width: `${Math.min(sharePct, 100)}%` }}
+                                />
+                              </div>
+                              <span className="text-[9.5px] font-bold text-slate-500 w-8 text-right">
+                                {sharePct.toFixed(0)}%
+                              </span>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Sourcing Mix & Store Target Gauge */}
+          <div className="bg-white dark:bg-[#0b1120] rounded-[4px] border border-slate-300 dark:border-slate-800 overflow-hidden flex flex-col">
+            <div className="px-3 py-2 bg-slate-50 dark:bg-[#0f172a] border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Globe2 size={13} className="text-violet-600" />
+                <h3 className="text-[11px] font-black text-slate-800 dark:text-white uppercase tracking-wider">
+                  Import vs Local Sales & Target
+                </h3>
+              </div>
+            </div>
+            <div className="p-3 space-y-3 flex-1 flex flex-col justify-between">
+              <div className="space-y-2.5">
+                {sourcingMix.map((item) => {
+                  const pct = (item.salesValue / totalSourcingSales) * 100;
+                  const isImport = item.sourcing.toUpperCase().includes("IMP");
+                  return (
+                    <div key={item.sourcing} className="space-y-1">
+                      <div className="flex items-center justify-between text-[11px] tabular-nums">
+                        <span className="font-bold text-slate-800 dark:text-slate-200">
+                          {item.sourcing}
                         </span>
-                        <div className="truncate">
-                          <span className="font-extrabold text-slate-850 dark:text-slate-200 truncate block">
-                            {branch.branchName}
+                        <span className="font-bold text-slate-900 dark:text-white">
+                          {formatCompactINR(item.salesValue)}{" "}
+                          <span className="text-[9.5px] text-slate-500 font-semibold">
+                            ({pct.toFixed(1)}% • Margin {item.marginPct.toFixed(1)}%)
                           </span>
-                          <span className="text-[9px] text-slate-400 font-semibold">
-                            Code: #{branch.branchCode}
-                          </span>
-                        </div>
+                        </span>
                       </div>
-                      <div className="text-right">
-                        <span className="font-black text-slate-900 dark:text-white block">
-                          ₹
-                          {branch.salesValue.toLocaleString(undefined, {
+                      <div className="w-full h-2 bg-slate-200 dark:bg-slate-800 rounded-sm overflow-hidden">
+                        <div
+                          className={`h-full ${
+                            isImport ? "bg-indigo-600" : "bg-[#0d6b8b]"
+                          }`}
+                          style={{ width: `${Math.min(pct, 100)}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Target Achievement Box */}
+              <div className="p-2.5 rounded-[3px] bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-1.5">
+                <div className="flex items-center justify-between text-[10.5px] font-bold">
+                  <span className="text-slate-600 dark:text-slate-300 uppercase tracking-wider">
+                    Store Target ({targetSummary.monthYear || "Latest"})
+                  </span>
+                  <span className="text-amber-600 dark:text-amber-400 tabular-nums">
+                    {targetSummary.achievementPct.toFixed(1)}% Achieved
+                  </span>
+                </div>
+                <div className="w-full h-2 bg-slate-200 dark:bg-slate-800 rounded-sm overflow-hidden">
+                  <div
+                    className="h-full bg-amber-500"
+                    style={{
+                      width: `${Math.min(targetSummary.achievementPct, 100)}%`,
+                    }}
+                  />
+                </div>
+                <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400 tabular-nums font-semibold">
+                  <span>Achieved: {formatCompactINR(targetSummary.totalAchieved)}</span>
+                  <span>Target: {formatCompactINR(targetSummary.totalTarget)}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Row 4: Top Performing Branches & Top Selling SKUs */}
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+          {/* Top Performing Branches Table */}
+          <div className="bg-white dark:bg-[#0b1120] rounded-[4px] border border-slate-300 dark:border-slate-800 overflow-hidden">
+            <div className="px-3 py-2 bg-slate-50 dark:bg-[#0f172a] border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Building2 size={13} className="text-emerald-600" />
+                <h3 className="text-[11px] font-black text-slate-800 dark:text-white uppercase tracking-wider">
+                  Top Performing Stores
+                </h3>
+              </div>
+              <span className="text-[9.5px] font-bold text-slate-500 uppercase">
+                Top 8 Stores
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-[11px]">
+                <thead>
+                  <tr className="bg-slate-100/80 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-[9.5px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <th className="py-1.5 px-3 w-8">#</th>
+                    <th className="py-1.5 px-3">Store Name</th>
+                    <th className="py-1.5 px-3 text-right">Qty Sold</th>
+                    <th className="py-1.5 px-3 text-right">Total Sales</th>
+                    <th className="py-1.5 px-3 text-right">Margin %</th>
+                    <th className="py-1.5 px-3 w-20">Share</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800 tabular-nums">
+                  {topBranches.map((branch, idx) => {
+                    const relPct = (branch.salesValue / maxBranchSales) * 100;
+                    return (
+                      <tr
+                        key={branch.branchCode}
+                        className="hover:bg-slate-50 dark:hover:bg-slate-900/50"
+                      >
+                        <td className="py-1.5 px-3 font-black text-slate-400">
+                          {idx + 1}
+                        </td>
+                        <td className="py-1.5 px-3">
+                          <div className="font-bold text-slate-800 dark:text-slate-200 truncate max-w-[180px]">
+                            {branch.branchName}
+                          </div>
+                          <div className="text-[9px] text-slate-400">
+                            #{branch.branchCode}
+                          </div>
+                        </td>
+                        <td className="py-1.5 px-3 text-right text-slate-600 dark:text-slate-300">
+                          {branch.saleQty.toLocaleString(undefined, {
                             maximumFractionDigits: 0,
                           })}
-                        </span>
-                        <span className="text-[9px] text-emerald-600 dark:text-emerald-400 font-bold">
-                          {percent.toFixed(0)}% of leader
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="w-full bg-slate-200/70 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
-                      <div
-                        className="bg-gradient-to-r from-blue-500 via-indigo-500 to-violet-500 h-full rounded-full transition-all duration-500 group-hover:from-blue-600 group-hover:to-violet-600"
-                        style={{ width: `${percent}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="h-32 flex items-center justify-center text-slate-400 text-xs font-semibold">
-              No branch contribution data
-            </div>
-          )}
-        </div>
-
-        {/* Operations & System Sync Deck */}
-        <div className="bg-white dark:bg-[#0a0f1d] p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs flex flex-col justify-between">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-violet-500 shadow-[0_0_6px_#8b5cf6]" />
-                <h3 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">
-                  Operations & Live Sync
-                </h3>
-              </div>
-              <Sparkles size={14} className="text-violet-500" />
-            </div>
-
-            {/* Executive Highlights */}
-            <div className="space-y-2.5 pt-1">
-              <div className="p-3 bg-gradient-to-r from-blue-50/80 to-indigo-50/30 dark:from-blue-950/30 dark:to-indigo-950/20 rounded-xl border border-blue-100/60 dark:border-blue-900/40 text-[10px] font-bold text-blue-950 dark:text-blue-200 leading-normal flex items-start gap-2.5 shadow-3xs group hover:scale-[1.01] transition-all">
-                <span className="h-1.5 w-1.5 rounded-full bg-blue-500 mt-1 shrink-0 animate-ping shadow-[0_0_6px_#3b82f6]" />
-                <div>
-                  <span className="font-black block uppercase text-[8px] text-blue-600 dark:text-blue-400 tracking-wider">
-                    Top Store Leader
-                  </span>
-                  {topBranches[0]
-                    ? `${topBranches[0].branchName} leads performance with ₹${topBranches[0].salesValue.toLocaleString(undefined, { maximumFractionDigits: 0 })} revenue.`
-                    : "Retrieving store statistics..."}
-                </div>
-              </div>
-
-              <div className="p-3 bg-gradient-to-r from-indigo-50/80 to-violet-50/30 dark:from-indigo-950/30 dark:to-violet-950/20 rounded-xl border border-indigo-100/60 dark:border-indigo-900/40 text-[10px] font-bold text-indigo-950 dark:text-indigo-200 leading-normal flex items-start gap-2.5 shadow-3xs group hover:scale-[1.01] transition-all">
-                <span className="h-1.5 w-1.5 rounded-full bg-indigo-500 mt-1 shrink-0 shadow-[0_0_6px_#6366f1]" />
-                <div>
-                  <span className="font-black block uppercase text-[8px] text-indigo-600 dark:text-indigo-400 tracking-wider">
-                    Top Segment
-                  </span>
-                  {topCategories[0]
-                    ? `${topCategories[0].category} accounts for ₹${topCategories[0].salesValue.toLocaleString(undefined, { maximumFractionDigits: 0 })} sales.`
-                    : "Retrieving category statistics..."}
-                </div>
-              </div>
+                        </td>
+                        <td className="py-1.5 px-3 text-right font-bold text-slate-900 dark:text-white">
+                          {formatCompactINR(branch.salesValue)}
+                        </td>
+                        <td className="py-1.5 px-3 text-right font-bold text-emerald-700 dark:text-emerald-400">
+                          {branch.marginPct.toFixed(1)}%
+                        </td>
+                        <td className="py-1.5 px-3">
+                          <div className="w-full h-1.5 bg-slate-200 dark:bg-slate-800 rounded-sm overflow-hidden">
+                            <div
+                              className="h-full bg-emerald-600"
+                              style={{ width: `${relPct}%` }}
+                            />
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           </div>
 
-          {/* Sync Trigger Action Controls */}
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 mt-4 space-y-3">
-            {syncStatus.type && (
-              <div
-                className={`p-2.5 rounded-xl border text-[9.5px] font-bold leading-normal flex items-start gap-2 shadow-2xs animate-fadeIn ${
-                  syncStatus.type === "success"
-                    ? "bg-emerald-50/80 border-emerald-200 text-emerald-800 dark:bg-emerald-950/30 dark:border-emerald-800/50 dark:text-emerald-300"
-                    : "bg-rose-50/80 border-rose-200 text-rose-800 dark:bg-rose-950/30 dark:border-rose-800/50 dark:text-rose-300"
-                }`}
-              >
-                {syncStatus.type === "success" ? (
-                  <CheckCircle2 size={13} className="shrink-0 text-emerald-600 dark:text-emerald-400 mt-0.5" />
-                ) : (
-                  <AlertTriangle size={13} className="shrink-0 text-rose-600 dark:text-rose-400 mt-0.5" />
-                )}
-                <span>{syncStatus.message}</span>
+          {/* Top Selling Items Table */}
+          <div className="bg-white dark:bg-[#0b1120] rounded-[4px] border border-slate-300 dark:border-slate-800 overflow-hidden">
+            <div className="px-3 py-2 bg-slate-50 dark:bg-[#0f172a] border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Award size={13} className="text-amber-600" />
+                <h3 className="text-[11px] font-black text-slate-800 dark:text-white uppercase tracking-wider">
+                  Top Selling Products
+                </h3>
               </div>
-            )}
-
-            {/* Sync All button */}
-            <button
-              onClick={() => handleResync("all")}
-              disabled={isSyncing}
-              className={`w-full h-8.5 rounded-xl text-[10px] font-extrabold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all duration-200 cursor-pointer shadow-sm hover:shadow-md ${
-                isSyncing
-                  ? "bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-600 cursor-not-allowed border border-slate-200 dark:border-slate-700"
-                  : "bg-primary hover:bg-primary-hover text-white hover:scale-[1.01] shadow-primary/25"
-              }`}
-            >
-              {isSyncing && syncingEntity === "all" ? (
-                <>
-                  <Loader2 size={12} className="animate-spin" />
-                  <span>Synchronizing All ERP Data...</span>
-                </>
-              ) : (
-                <>
-                  <RefreshCw size={12} />
-                  <span>Manual Resync All (Branches, Items, Stock)</span>
-                </>
-              )}
-            </button>
-
-            {/* Individual Resync options */}
-            <div className="grid grid-cols-3 gap-1.5 pt-1">
-              <button
-                onClick={() => handleResync("branches")}
-                disabled={isSyncing}
-                title="Resync Branch Master from API"
-                className="h-7.5 px-2 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-[9.5px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-3xs hover:border-primary"
-              >
-                {isSyncing && syncingEntity === "branches" ? (
-                  <Loader2 size={10} className="animate-spin text-primary" />
-                ) : (
-                  <Store size={10} className="text-primary" />
-                )}
-                <span>Branches</span>
-              </button>
-
-              <button
-                onClick={() => handleResync("items")}
-                disabled={isSyncing}
-                title="Resync Item Master from API"
-                className="h-7.5 px-2 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-[9.5px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-3xs hover:border-indigo-400"
-              >
-                {isSyncing && syncingEntity === "items" ? (
-                  <Loader2 size={10} className="animate-spin text-indigo-600" />
-                ) : (
-                  <Tag size={10} className="text-indigo-500" />
-                )}
-                <span>Items</span>
-              </button>
-
-              <button
-                onClick={() => handleResync("stock")}
-                disabled={isSyncing}
-                title="Resync Stock Ledger from FTP"
-                className="h-7.5 px-2 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-[9.5px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-3xs hover:border-violet-400"
-              >
-                {isSyncing && syncingEntity === "stock" ? (
-                  <Loader2 size={10} className="animate-spin text-violet-600" />
-                ) : (
-                  <Archive size={10} className="text-violet-500" />
-                )}
-                <span>Stock</span>
-              </button>
+              <span className="text-[9.5px] font-bold text-slate-500 uppercase">
+                Top 8 by Sales
+              </span>
             </div>
-
-            <div className="flex items-center justify-between text-[9px] font-black text-slate-400 dark:text-slate-500 leading-none pt-1">
-              <div className="flex items-center gap-1.5">
-                <Database size={11} className="text-emerald-500" />
-                <span className="text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
-                  MSSQL Real-Time Store
-                </span>
-              </div>
-              <span className="text-emerald-600 dark:text-emerald-400 font-extrabold">Active</span>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-[11px]">
+                <thead>
+                  <tr className="bg-slate-100/80 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-[9.5px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <th className="py-1.5 px-3">Item Code</th>
+                    <th className="py-1.5 px-3">Product Name</th>
+                    <th className="py-1.5 px-3">Department</th>
+                    <th className="py-1.5 px-3 text-right">Qty Sold</th>
+                    <th className="py-1.5 px-3 text-right">Total Sales</th>
+                    <th className="py-1.5 px-3 text-right">Margin %</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800 tabular-nums">
+                  {topItems.map((item) => (
+                    <tr
+                      key={item.itemCode}
+                      className="hover:bg-slate-50 dark:hover:bg-slate-900/50"
+                    >
+                      <td className="py-1.5 px-3 font-mono text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                        {item.itemCode}
+                      </td>
+                      <td
+                        className="py-1.5 px-3 font-bold text-slate-800 dark:text-slate-200 truncate max-w-[180px]"
+                        title={item.itemName}
+                      >
+                        {item.itemName}
+                      </td>
+                      <td className="py-1.5 px-3 text-[10px] text-slate-500 dark:text-slate-400 truncate max-w-[90px]">
+                        {item.department}
+                      </td>
+                      <td className="py-1.5 px-3 text-right text-slate-600 dark:text-slate-300">
+                        {item.saleQty.toLocaleString(undefined, {
+                          maximumFractionDigits: 0,
+                        })}
+                      </td>
+                      <td className="py-1.5 px-3 text-right font-bold text-slate-900 dark:text-white">
+                        {formatCompactINR(item.salesValue)}
+                      </td>
+                      <td className="py-1.5 px-3 text-right font-bold text-emerald-700 dark:text-emerald-400">
+                        {item.marginPct.toFixed(1)}%
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
         </div>

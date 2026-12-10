@@ -1,70 +1,131 @@
 import { useState, useEffect, useCallback } from "react";
-import { useFilter } from "../../../context/FilterContext";
-
+import type { ReportFilterValues } from "../../../components/filters/ReportFilterBar";
 import { api } from "../../../services/api";
 
 export interface DashboardSummary {
-  totalOpeningStock: number;
-  totalOpeningStockValue: number;
+  totalClosingStock: number;
+  totalClosingStockValue: number;
+  totalClosingStockSp: number;
   totalSaleQty: number;
+  totalGrossSale: number;
+  totalDiscount: number;
   totalSaleValue: number;
+  totalCogs: number;
+  totalMarginValue: number;
+  marginPct: number;
+  activeStores: number;
+  activeSkus: number;
+  salesAsOfDate: string | null;
+  stockAsOfDate: string | null;
+}
+
+export interface TargetSummary {
+  monthYear: string | null;
+  totalTarget: number;
+  totalAchieved: number;
+  achievementPct: number;
+  storeCount: number;
 }
 
 export interface BranchSales {
   branchCode: number;
   branchName: string;
+  saleQty: number;
   salesValue: number;
+  marginValue: number;
+  marginPct: number;
 }
 
 export interface CategorySales {
   category: string;
   salesValue: number;
+  marginValue: number;
+  marginPct: number;
+}
+
+export interface DepartmentSales {
+  department: string;
+  saleQty: number;
+  salesValue: number;
+  marginValue: number;
+  marginPct: number;
+}
+
+export interface SourcingMixItem {
+  sourcing: string;
+  saleQty: number;
+  salesValue: number;
+  marginValue: number;
+  marginPct: number;
+}
+
+export interface TopItemSale {
+  itemCode: string;
+  itemName: string;
+  department: string;
+  saleQty: number;
+  salesValue: number;
+  marginValue: number;
+  marginPct: number;
 }
 
 export interface SalesTrend {
   statusDate: string;
   salesValue: number;
+  marginValue: number;
+  saleQty: number;
 }
 
 export interface DashboardData {
   summary: DashboardSummary;
+  targetSummary: TargetSummary;
   topBranches: BranchSales[];
   topCategories: CategorySales[];
+  topDepartments: DepartmentSales[];
+  sourcingMix: SourcingMixItem[];
+  topItems: TopItemSale[];
   trend: SalesTrend[];
 }
 
-export const useDashboard = () => {
-  const {
-    selectedBranches,
-    selectedCategories,
-    selectedSubCategories,
-    selectedDepartments,
-    startDate,
-    endDate,
-  } = useFilter();
-
+export const useDashboard = (appliedFilters: ReportFilterValues) => {
   const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
   const [isLoadingData, setIsLoadingData] = useState(false);
 
-  // Fetch dashboard data based on filters
   const fetchDashboardData = useCallback(async () => {
     setIsLoadingData(true);
     try {
       const params = new URLSearchParams();
-      if (selectedBranches.length > 0) {
-        selectedBranches.forEach((b) => params.append("branchCode", String(b.value)));
+      if (appliedFilters.branches.length > 0) {
+        appliedFilters.branches.forEach((b) =>
+          params.append("branchCode", String(b.value))
+        );
       }
-      if (selectedCategories.length > 0) {
-        selectedCategories.forEach((c) => params.append("category", String(c.value)));
+      if (appliedFilters.categories.length > 0) {
+        appliedFilters.categories.forEach((c) =>
+          params.append("category", String(c.value))
+        );
       }
-      if (selectedSubCategories.length > 0) {
-        selectedSubCategories.forEach((s) => params.append("subCategory", String(s.value)));
+      if ((appliedFilters.subcategories?.length || 0) > 0) {
+        appliedFilters.subcategories?.forEach((s) =>
+          params.append("subCategory", String(s.value))
+        );
       }
-      if (selectedDepartments.length > 0) {
-        selectedDepartments.forEach((d) => params.append("department", String(d.value)));
+      if (appliedFilters.departments.length > 0) {
+        appliedFilters.departments.forEach((d) =>
+          params.append("department", String(d.value))
+        );
       }
-      if (startDate) params.append("startDate", startDate);
-      if (endDate) params.append("endDate", endDate);
+      if ((appliedFilters.sourcing?.length || 0) > 0) {
+        appliedFilters.sourcing?.forEach((src) =>
+          params.append("sourcing", String(src.value))
+        );
+      }
+      if (appliedFilters.startDate) {
+        params.append("startDate", appliedFilters.startDate);
+      }
+      if (appliedFilters.endDate) {
+        params.append("endDate", appliedFilters.endDate);
+      }
 
       const json = await api.get("/reports/dashboard-summary", params);
       if (json.success && json.data) {
@@ -75,12 +136,11 @@ export const useDashboard = () => {
     } finally {
       setIsLoadingData(false);
     }
-  }, [selectedBranches, selectedCategories, selectedSubCategories, selectedDepartments, startDate, endDate]);
+  }, [appliedFilters]);
 
-  // Trigger refetch when filters change
   useEffect(() => {
     fetchDashboardData();
-  }, [selectedBranches, selectedCategories, selectedSubCategories, selectedDepartments, startDate, endDate]);
+  }, [fetchDashboardData]);
 
   return {
     dashboardData,

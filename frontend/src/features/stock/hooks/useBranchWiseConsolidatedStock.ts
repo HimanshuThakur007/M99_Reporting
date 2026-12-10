@@ -223,7 +223,7 @@ export function useBranchWiseConsolidatedStock() {
       });
       saveAs(
         blob,
-        `Branch_Wise_Consolidated_Stock_${new Date().toISOString().split("T")[0]}.xlsx`
+        `BRANCH WISE CONSOLIDATED STOCK REPORT_${new Date().toISOString().split("T")[0]}.xlsx`
       );
     } catch (err) {
       console.error("Failed to export Excel:", err);

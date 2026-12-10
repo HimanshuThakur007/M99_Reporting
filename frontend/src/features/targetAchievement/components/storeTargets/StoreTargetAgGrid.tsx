@@ -1,6 +1,5 @@
 import React, { useMemo } from "react";
 import {
-  Loader2,
   Store,
   AlertCircle,
   Edit2,
@@ -8,6 +7,7 @@ import {
 } from "lucide-react";
 import type { ColDef, ColGroupDef } from "ag-grid-community";
 import GridTable from "../../../../components/GridTable/GridTable";
+import ErpLoader from "../../../../components/ui/ErpLoader";
 import {
   getDaysInMonth,
   getPeriodStart,
@@ -361,14 +361,12 @@ export const StoreTargetAgGrid: React.FC<StoreTargetAgGridProps> = ({
       )}
 
       {/* Grid Container */}
-      <div className="flex-1 min-h-0 bg-white dark:bg-[#0d1424] rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs flex flex-col overflow-hidden">
+      <div className="flex-1 min-h-0 bg-white dark:bg-[#070a13] flex flex-col overflow-hidden">
         {isLoading && targets.length === 0 ? (
-          <div className="flex-1 flex flex-col items-center justify-center p-8 text-slate-400">
-            <Loader2 size={24} className="animate-spin text-primary mb-2" />
-            <p className="text-xs font-semibold">
-              Loading targets from database...
-            </p>
-          </div>
+          <ErpLoader
+            variant="section"
+            message="Loading targets from database..."
+          />
         ) : targets.length === 0 ? (
           <div className="flex-1 flex flex-col items-center justify-center p-12 text-center">
             <div className="w-12 h-12 rounded-full bg-accent/10 text-accent flex items-center justify-center mb-3">

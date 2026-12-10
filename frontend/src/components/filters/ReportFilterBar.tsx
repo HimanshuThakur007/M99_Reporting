@@ -23,6 +23,8 @@ export interface ReportFilterValues {
   status?: OptionType[];
   sourcing?: OptionType[];
   priceRanges?: OptionType[];
+  month?: string;
+  months?: OptionType[];
 }
 
 export const EMPTY_REPORT_FILTER_VALUES: ReportFilterValues = {
@@ -53,6 +55,8 @@ const SOURCING_OPTIONS: OptionType[] = [
 
 export type FilterKey =
   | "dateRange"
+  | "month"
+  | "months"
   | "itemCode"
   | "branches"
   | "states"
@@ -77,6 +81,7 @@ export interface ReportFilterBarProps {
   activeFiltersCount?: number;
   showDateRange?: boolean;
   showMonthSelect?: boolean;
+  showMultiMonthSelect?: boolean;
   monthOptions?: OptionType[];
   selectedMonth?: string;
   onMonthChange?: (monthYear: string) => void;
@@ -108,6 +113,7 @@ export default function ReportFilterBar({
   activeFiltersCount = 0,
   showDateRange = true,
   showMonthSelect = false,
+  showMultiMonthSelect = false,
   monthOptions = [],
   selectedMonth = "",
   onMonthChange,
@@ -156,6 +162,8 @@ export default function ReportFilterBar({
     applied &&
     (applied.startDate ||
       applied.endDate ||
+      Boolean(applied.month && applied.month !== "ALL") ||
+      (applied.months?.length || 0) > 0 ||
       Boolean((applied.itemCode || "").trim()) ||
       applied.branches.length > 0 ||
       (applied.states?.length || 0) > 0 ||
@@ -193,6 +201,39 @@ export default function ReportFilterBar({
               )}
             </span>
           )}
+
+          {applied.month && applied.month !== "ALL" && (
+            <span className="inline-flex items-center gap-1 bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 px-2 py-0.5 rounded-md text-[10px] font-bold">
+              <span>Month: {applied.month}</span>
+              {onRemoveApplied && (
+                <button
+                  type="button"
+                  onClick={() => onRemoveApplied("month")}
+                  className="hover:text-emerald-950 dark:hover:text-white cursor-pointer"
+                >
+                  <X size={10} strokeWidth={2.5} />
+                </button>
+              )}
+            </span>
+          )}
+
+          {(applied.months || []).map((m) => (
+            <span
+              key={`m-${m.value}`}
+              className="inline-flex items-center gap-1 bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 px-2 py-0.5 rounded-md text-[10px] font-bold"
+            >
+              <span>Month: {m.label}</span>
+              {onRemoveApplied && (
+                <button
+                  type="button"
+                  onClick={() => onRemoveApplied("months", m.value)}
+                  className="hover:text-emerald-950 dark:hover:text-white cursor-pointer"
+                >
+                  <X size={10} strokeWidth={2.5} />
+                </button>
+              )}
+            </span>
+          ))}
 
           {(applied.itemCode || "").trim() && (
             <span className="inline-flex items-center gap-1 bg-sky-500/10 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-500/25 px-2 py-0.5 rounded-md text-[10px] font-bold">
@@ -389,7 +430,18 @@ export default function ReportFilterBar({
       {activePillsBar}
 
       {show && (
-        <div className="bg-slate-50/95 dark:bg-[#0b1120] border-b border-slate-200 dark:border-slate-800 px-3 py-2 shrink-0 animate-fadeIn">
+        <div
+          onKeyDown={(e) => {
+            if ((e.ctrlKey || e.metaKey || e.altKey) && e.key === "Enter") {
+              e.preventDefault();
+              onApply();
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              onClose();
+            }
+          }}
+          className="bg-white dark:bg-[#0b1120] border-b border-slate-300 dark:border-slate-800 px-3 py-2 shrink-0"
+        >
           <div className="flex flex-wrap items-end gap-2">
             {showMonthSelect && monthOptions.length > 0 && (
               <div className="flex-1 min-w-[155px] space-y-0.5">
@@ -405,6 +457,20 @@ export default function ReportFilterBar({
                     if (opt) onMonthChange?.(String(opt.value));
                   }}
                   placeholder="Select Month..."
+                />
+              </div>
+            )}
+
+            {showMultiMonthSelect && monthOptions.length > 0 && (
+              <div className="flex-1 min-w-[155px] space-y-0.5">
+                <label className="block text-[9px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Month
+                </label>
+                <CompactMultiSelect
+                  options={monthOptions}
+                  value={values.months || []}
+                  onChange={(months) => onChange({ ...values, months })}
+                  placeholder="All Months..."
                 />
               </div>
             )}
@@ -606,35 +672,36 @@ export default function ReportFilterBar({
               </div>
             )}
 
-            {/* Actions: Apply + Reset + Hide */}
+            {/* Actions: Oracle ERP Style Search / Clear / Hide */}
             <div className="flex items-center justify-end gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={onApply}
-                className={`h-[30px] px-3 rounded-md text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-all shadow-2xs ${
+                className={`h-[30px] px-3 rounded-[3px] text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors ${
                   hasPendingChanges
-                    ? "bg-primary hover:bg-primary-hover text-white ring-2 ring-primary/30"
-                    : "bg-primary/90 hover:bg-primary text-white"
+                    ? "bg-[#0d6b8b] hover:bg-[#09546e] text-white ring-2 ring-[#0d6b8b]/30"
+                    : "bg-[#2878b5] hover:bg-[#1f6398] text-white"
                 }`}
               >
                 <Check size={12} strokeWidth={2.5} />
-                <span>Apply</span>
+                <span>Search</span>
               </button>
               {(activeFiltersCount > 0 || hasPendingChanges) && (
                 <button
                   type="button"
                   onClick={onReset}
-                  title="Reset All Filters"
-                  className="h-[30px] px-2 rounded-md border border-rose-200 dark:border-rose-900/60 bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                  title="Clear All Filters"
+                  className="h-[30px] px-2.5 rounded-[3px] bg-[#d94136] hover:bg-[#b83228] text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
                 >
                   <FilterX size={11} />
+                  <span>Clear</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={onClose}
                 title="Hide Filter Bar"
-                className="h-[30px] px-2 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                className="h-[30px] px-2 rounded-[3px] border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
               >
                 <X size={12} />
               </button>

@@ -165,7 +165,7 @@ export function useHoldingInventoryPoReport() {
       const url = window.URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = `SubCategory_Holding_Inventory_Pending_PO_${new Date()
+      anchor.download = `SUB CAT WISE HOLDING INVENTORY & PENDING PO REPORT_${new Date()
         .toISOString()
         .slice(0, 10)}.xlsx`;
       document.body.appendChild(anchor);

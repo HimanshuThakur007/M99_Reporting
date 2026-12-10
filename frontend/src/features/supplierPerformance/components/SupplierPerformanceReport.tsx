@@ -128,8 +128,8 @@ export default function SupplierPerformanceReport() {
       </div>
 
       {/* Main Grid View in Full-Height Card */}
-      <div className="flex-1 min-h-0 relative pt-1">
-        <div className="h-full w-full rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs bg-white dark:bg-[#0d1424] overflow-hidden flex flex-col">
+      <div className="flex-1 min-h-0 relative">
+        <div className="h-full w-full bg-white dark:bg-[#070a13] overflow-hidden flex flex-col">
           {viewMode === "aggrid" ? (
             <SupplierPerformanceAgGrid
               rowData={filteredData}

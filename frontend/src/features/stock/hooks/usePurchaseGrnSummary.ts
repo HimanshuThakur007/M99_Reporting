@@ -343,7 +343,7 @@ export function usePurchaseGrnSummary() {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       });
       const today = new Date().toISOString().split("T")[0];
-      saveAs(blob, `Purchase_GRN_Summary_${today}.xlsx`);
+      saveAs(blob, `PURCHASE (GRN) (SUMMARY) FROM DATE RANGE_${today}.xlsx`);
     } catch (error) {
       console.error("Failed to export Purchase GRN Summary report to Excel:", error);
     }

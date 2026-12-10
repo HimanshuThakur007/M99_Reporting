@@ -1,4 +1,5 @@
 import { lazy, Suspense } from "react";
+import ErpLoader from "../../components/ui/ErpLoader";
 import { Routes, Route, Navigate } from "react-router-dom";
 import ProtectedRoute from "./ProtectedRoute";
 import PublicRoute from "./PublicRoute";
@@ -58,11 +59,7 @@ const DataSyncPage = lazy(() => import("../../features/settings/pages/DataSyncPa
 const ApiCatalogPage = lazy(() => import("../../features/apiCatalog/pages/ApiCatalogPage"));
 
 function PageFallback() {
-  return (
-    <div className="flex h-full min-h-[240px] w-full items-center justify-center">
-      <div className="h-7 w-7 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-    </div>
-  );
+  return <ErpLoader variant="page" message="Loading Workspace..." />;
 }
 
 export default function AppRoutes() {

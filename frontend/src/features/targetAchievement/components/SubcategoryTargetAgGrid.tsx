@@ -892,7 +892,7 @@ export const SubcategoryTargetAgGrid: React.FC<SubcategoryTargetAgGridProps> = (
   }, [topSummary]);
 
   return (
-    <div className="flex-1 min-h-0 bg-white dark:bg-[#0d1424] rounded-xl border border-slate-300 dark:border-slate-700 shadow-sm flex flex-col overflow-hidden excel-ag-grid">
+    <div className="flex-1 min-h-0 bg-white dark:bg-[#070a13] flex flex-col overflow-hidden excel-ag-grid">
       <div className="flex-1 min-h-0">
         <GridTable
           rowData={rowData}

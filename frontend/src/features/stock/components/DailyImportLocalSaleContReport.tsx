@@ -320,7 +320,7 @@ export default function DailyImportLocalSaleContReport({ state }: Props) {
 
       {/* Main Grid View Container */}
       <div className="flex-1 min-h-0 flex flex-col pt-1 overflow-hidden animate-fadeIn">
-        <div className="flex-1 min-h-0 bg-white dark:bg-[#0d1424] rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs flex flex-col overflow-hidden">
+        <div className="flex-1 min-h-0 bg-white dark:bg-[#070a13] flex flex-col overflow-hidden">
           {rowData.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center p-12 text-center">
               <div className="w-12 h-12 rounded-full bg-accent/10 text-accent flex items-center justify-center mb-3">

@@ -298,9 +298,9 @@ export default function SpreadsheetTable({
   };
 
   return (
-    <div className="flex flex-col flex-grow min-h-0 w-full h-full space-y-2.5">
+    <div className="flex flex-col flex-grow min-h-0 w-full h-full">
       {/* Search and Table Pagination Controls Toolbar */}
-      <div className="flex items-center justify-between gap-3 bg-slate-50/90 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 px-3 py-1.5 rounded-xl shrink-0">
+      <div className="flex items-center justify-between gap-3 bg-slate-50/90 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 px-3 py-1.5 shrink-0">
         <div className="flex items-center gap-3 flex-1 min-w-0">
           <div className="relative w-52 shrink-0">
             <span className="absolute inset-y-0 left-0 flex items-center pl-2.5 pointer-events-none text-slate-400">
@@ -317,7 +317,7 @@ export default function SpreadsheetTable({
                   scrollContainerRef.current.scrollTop = 0;
                 }
               }}
-              className="w-full h-7 pl-7 pr-2.5 rounded-lg border border-slate-200 dark:border-slate-750 bg-white dark:bg-slate-850 text-[11px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-primary transition-all shadow-3xs"
+              className="w-full h-7 pl-7 pr-2.5 rounded-[3px] border border-slate-200 dark:border-slate-750 bg-white dark:bg-slate-850 text-[11px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-primary transition-all"
             />
           </div>
           {!enablePagination && (
@@ -383,7 +383,7 @@ export default function SpreadsheetTable({
                   setPageSize(Number(e.target.value));
                   setCurrentPage(1);
                 }}
-                className="h-7 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 focus:outline-none focus:border-primary"
+                className="h-7 px-2 rounded-[3px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 focus:outline-none focus:border-primary"
               >
                 <option value={10}>10</option>
                 <option value={20}>20</option>
@@ -410,10 +410,10 @@ export default function SpreadsheetTable({
       <div
         ref={scrollContainerRef}
         onScroll={handleScroll}
-        className="flex-grow flex-1 min-h-0 relative overflow-auto rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0d1424]"
+        className="flex-grow flex-1 min-h-0 relative overflow-auto border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#070a13]"
         style={{ overflowAnchor: "none" }}
       >
-        <table className="min-w-full border-collapse font-sans text-slate-805 text-xs table-fixed">
+        <table className="min-w-full border-collapse font-sans text-slate-805 text-xs table-fixed tabular-nums">
           <thead>
             {/* Row 1: Company Title Banner - Sticky */}
             <tr className="h-9">

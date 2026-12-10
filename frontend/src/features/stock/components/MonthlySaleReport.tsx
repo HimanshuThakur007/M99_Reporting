@@ -265,10 +265,10 @@ export default function MonthlySaleReport({ reportsState }: Props) {
         />
       </div>
 
-      {/* Grid Data Section - Styled identically to Summary */}
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d1424] p-2.5 shadow-2xs relative flex-1 min-h-0 flex flex-col">
+      {/* Grid Data Section */}
+      <div className="bg-white dark:bg-[#070a13] relative flex-1 min-h-0 flex flex-col">
         {/* Controls Header Row */}
-        <div className="flex items-center justify-between mb-2 pb-2 border-b border-slate-100 dark:border-slate-800 shrink-0 flex-wrap gap-2">
+        <div className="flex items-center justify-between px-3 py-1.5 border-b border-slate-200 dark:border-slate-800 shrink-0 flex-wrap gap-2">
           <div className="text-xs text-slate-500 dark:text-slate-400 font-bold flex items-center gap-2">
             <span className="h-2 w-2 rounded-full bg-primary animate-pulse" />
             <span>

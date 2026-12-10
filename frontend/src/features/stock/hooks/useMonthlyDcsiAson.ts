@@ -6,7 +6,10 @@ import {
   getMonthlyDcsiAsonExportUrl,
   type MonthlyDcsiAsonFilterParams,
 } from "../services/monthlyDcsiAson.api";
-import type { MonthlyDcsiAsonRow } from "../data/monthlyDcsiAsonData";
+import {
+  getCurrentDcsiMonth,
+  type MonthlyDcsiAsonRow,
+} from "../data/monthlyDcsiAsonData";
 
 export interface MonthlyDcsiAppliedFilters {
   branches: OptionType[];
@@ -16,8 +19,11 @@ export interface MonthlyDcsiAppliedFilters {
   categories: OptionType[];
   subcategories: OptionType[];
   sourcing: OptionType[];
+  months: OptionType[];
   search: string;
 }
+
+const DEFAULT_CURRENT_MONTH = getCurrentDcsiMonth();
 
 const EMPTY_FILTERS: MonthlyDcsiAppliedFilters = {
   branches: [],
@@ -27,6 +33,7 @@ const EMPTY_FILTERS: MonthlyDcsiAppliedFilters = {
   categories: [],
   subcategories: [],
   sourcing: [],
+  months: [{ value: DEFAULT_CURRENT_MONTH, label: DEFAULT_CURRENT_MONTH }],
   search: "",
 };
 
@@ -61,6 +68,9 @@ export const useMonthlyDcsiAson = () => {
     }
     if (appliedFilters.sourcing.length > 0) {
       params.sourcing = appliedFilters.sourcing.map((s) => String(s.value));
+    }
+    if (appliedFilters.months.length > 0) {
+      params.months = appliedFilters.months.map((m) => String(m.value));
     }
     if (appliedFilters.search.trim()) {
       params.search = appliedFilters.search.trim();
@@ -153,6 +163,7 @@ export const useMonthlyDcsiAson = () => {
     if (appliedFilters.categories.length > 0) count++;
     if (appliedFilters.subcategories.length > 0) count++;
     if (appliedFilters.sourcing.length > 0) count++;
+    if (appliedFilters.months.length > 0) count++;
     if (appliedFilters.search.trim()) count++;
     return count;
   }, [appliedFilters]);

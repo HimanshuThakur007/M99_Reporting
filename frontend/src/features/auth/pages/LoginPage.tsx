@@ -1,155 +1,198 @@
+import {
+  Database,
+  ShieldCheck,
+  BarChart3,
+  Boxes,
+  Target,
+  Sun,
+  Moon,
+  Lock,
+  Activity,
+  Layers,
+} from "lucide-react";
 import LoginForm from "../components/LoginForm";
 import M99Logo from "../../../assets/images/M_LOGO.png";
-import { TrendingUp, ShieldCheck } from "lucide-react";
+import { useTheme } from "../../../context/ThemeContext";
 
 export default function Login() {
+  const { isDark, setThemeMode } = useTheme();
+  const currentYear = new Date().getFullYear();
+
   return (
-    <div className="flex min-h-screen w-full font-sans bg-slate-50 dark:bg-[#070a13] overflow-hidden relative">
-      
-      {/* Background Decorative Drifting Spheres */}
-      <div className="absolute top-[-20%] left-[-20%] w-[60%] h-[60%] rounded-full bg-primary/10 blur-[120px] animate-drift-slow pointer-events-none" />
-      <div className="absolute bottom-[-20%] right-[-20%] w-[60%] h-[60%] rounded-full bg-primary/10 blur-[120px] animate-drift-medium pointer-events-none" />
+    <div className="relative flex flex-col h-screen w-full font-sans bg-slate-100 dark:bg-[#050912] overflow-hidden select-none">
+      {/* Subtle Architectural ERP Grid & Ambient Teal Glow */}
+      <div
+        className="absolute inset-0 pointer-events-none opacity-[0.35] dark:opacity-[0.18]"
+        style={{
+          backgroundImage:
+            "radial-gradient(#0d6b8b 0.75px, transparent 0.75px)",
+          backgroundSize: "20px 20px",
+        }}
+      />
+      <div className="absolute -top-32 -left-32 w-[480px] h-[480px] rounded-full bg-[#0d6b8b]/18 dark:bg-[#0d6b8b]/25 blur-[110px] pointer-events-none" />
+      <div className="absolute -bottom-32 -right-32 w-[480px] h-[480px] rounded-full bg-amber-400/10 dark:bg-sky-500/15 blur-[110px] pointer-events-none" />
 
-      {/* Left side: Premium branding, stats & artwork (Hidden on mobile) */}
-      <div className="relative hidden w-1/2 flex-col justify-between p-12 text-slate-800 dark:text-slate-100 lg:flex xl:w-[60%] overflow-hidden border-r border-slate-200/60 dark:border-slate-800 bg-white/40 dark:bg-slate-900/40 backdrop-blur-md">
-        
-        {/* Top: Brand Header */}
-        <div className="relative z-10 flex items-center gap-3">
-          <img
-            src={M99Logo}
-            alt="Enterprise Reporting Logo"
-            className="h-9 w-auto object-contain filter drop-shadow-[0_2px_8px_rgba(59,130,246,0.1)] hover:scale-103 transition-transform"
-          />
-        </div>
-
-        {/* Mock Live Analytics Showcase in Center */}
-        <div className="relative z-10 my-auto w-full max-w-md mx-auto space-y-8 animate-fadeIn">
-          <div className="space-y-4">
-            <h1 className="text-4xl font-black tracking-tight text-slate-900 dark:text-white leading-tight md:text-5xl">
-              Derive precision <br />
-              <span className="text-primary">
-                business intelligence
-              </span>.
-            </h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed font-medium">
-              Access secure, automated reporting dashboards and derive real-time insights from your operational database stream.
-            </p>
+      {/* Top ERP Header Bar */}
+      <header className="h-10 shrink-0 flex items-center justify-between bg-[#0d6b8b] dark:bg-[#094a61] text-white border-b border-[#084e66] relative z-20 shadow-sm">
+        <div className="flex items-center h-full">
+          <div className="h-full px-2 py-1 flex items-center justify-center bg-[#084e66] dark:bg-[#063647] border-r border-white/10">
+            <img
+              src={M99Logo}
+              alt="Market99 Logo"
+              className="h-full w-auto object-contain rounded-[2px]"
+            />
           </div>
-
-          {/* Floating Glassmorphic mock card */}
-          <div className="bg-white/70 dark:bg-[#0d1424]/80 glass-panel rounded-2xl p-5.5 shadow-2xl border border-slate-200/60 dark:border-slate-800 relative overflow-hidden group hover:translate-y-[-2px] transition-all duration-300">
-            <div className="absolute top-0 left-0 w-full h-0.5 bg-primary" />
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                <span className="text-[9px] font-black text-slate-450 dark:text-slate-400 uppercase tracking-widest">
-                  Live Operations Stream
-                </span>
-              </div>
-              <span className="text-[8.5px] font-black text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded uppercase tracking-wider">
-                Sync Active
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4 mb-4">
-              <div className="space-y-1">
-                <span className="text-[9.5px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block">Total Asset Value</span>
-                <span className="text-xl font-black text-slate-800 dark:text-white tracking-tight leading-none block">₹8.49 Cr</span>
-              </div>
-              <div className="space-y-1">
-                <span className="text-[9.5px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block">Daily Turnover</span>
-                <span className="text-xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight leading-none block">₹36.8L</span>
-              </div>
-            </div>
-
-            {/* Simulated Data Wave */}
-            <div className="h-10 flex items-end gap-1.5 pt-1">
-              <div className="w-full bg-primary/20 rounded-t-sm h-[35%] group-hover:h-[45%] transition-all duration-500" />
-              <div className="w-full bg-primary/40 rounded-t-sm h-[55%] group-hover:h-[65%] transition-all duration-500" />
-              <div className="w-full bg-primary/30 rounded-t-sm h-[42%] group-hover:h-[52%] transition-all duration-500" />
-              <div className="w-full bg-primary/60 rounded-t-sm h-[75%] group-hover:h-[85%] transition-all duration-500" />
-              <div className="w-full bg-primary/80 rounded-t-sm h-[90%] group-hover:h-[100%] transition-all duration-500" />
-              <div className="w-full bg-primary/50 rounded-t-sm h-[60%] group-hover:h-[70%] transition-all duration-500" />
-              <div className="w-full bg-primary/30 rounded-t-sm h-[40%] group-hover:h-[50%] transition-all duration-500" />
-            </div>
-          </div>
-
-          {/* Quick Info Grid */}
-          <div className="grid grid-cols-2 gap-6 pt-2">
-            <div className="flex items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary border border-primary/20 shadow-3xs">
-                <TrendingUp size={16} />
-              </div>
-              <div>
-                <h4 className="text-xs font-black text-slate-700 dark:text-slate-200 uppercase tracking-wider">Real-time Metrics</h4>
-                <p className="text-[10.5px] text-slate-450 dark:text-slate-400 mt-1 leading-normal font-medium">Instantly aggregated branch KPIs</p>
-              </div>
-            </div>
-            <div className="flex items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-800 shadow-3xs">
-                <ShieldCheck size={16} />
-              </div>
-              <div>
-                <h4 className="text-xs font-black text-slate-700 dark:text-slate-200 uppercase tracking-wider">Secure Audit</h4>
-                <p className="text-[10.5px] text-slate-455 dark:text-slate-400 mt-1 leading-normal font-medium">Prisma database level queries</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Bottom Footer */}
-        <div className="relative z-10 text-[10px] font-bold text-slate-450 dark:text-slate-500 uppercase tracking-widest">
-          &copy; {new Date().getFullYear()} Market99. All rights reserved.
-        </div>
-      </div>
-
-      {/* Right side: Login Form */}
-      <div className="flex w-full flex-col justify-between p-6 sm:p-12 lg:w-1/2 xl:w-[40%] bg-white/40 dark:bg-[#070a13]/80 backdrop-blur-md relative z-10">
-        
-        {/* Header visible on mobile only */}
-        <div className="flex items-center justify-between lg:hidden border-b border-slate-200 dark:border-slate-800 pb-4">
-          <img
-            src={M99Logo}
-            alt="Enterprise Reporting Logo"
-            className="h-8 w-auto object-contain filter drop-shadow-[0_2px_8px_rgba(59,130,246,0.05)]"
-          />
-          <span className="text-[9px] font-black tracking-widest text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2.5 py-1 rounded-lg">
-            Analytics Portal
+          <span className="px-3 text-xs sm:text-[13px] font-extrabold tracking-tight">
+            Market99 Enterprise Reporting Portal
           </span>
         </div>
 
-        <div className="my-auto mx-auto w-full max-w-sm space-y-6 py-12">
-          {/* Form Header */}
-          <div className="space-y-1.5 text-center sm:text-left">
-            <h2 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white">
-              Enterprise Login
-            </h2>
-            <p className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-              AUTHORIZED REPORTING DECK ACCESS
-            </p>
+        <div className="flex items-center gap-2 pr-3">
+          <span className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-black/20 text-[10px] font-semibold text-emerald-200">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+            <Database size={10} />
+            <span>MSSQL Ready</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setThemeMode(isDark ? "light" : "dark")}
+            className="h-7 w-7 rounded hover:bg-white/15 flex items-center justify-center text-white cursor-pointer transition-colors"
+            title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
+          >
+            {isDark ? <Sun size={14} /> : <Moon size={14} />}
+          </button>
+        </div>
+      </header>
+
+      {/* Main Centered ERP Sign-In Window */}
+      <main className="flex-1 flex items-center justify-center p-4 overflow-y-auto relative z-10">
+        <div className="w-full max-w-4xl rounded-[5px] border border-slate-300/90 dark:border-slate-700/80 bg-white dark:bg-[#0b1120] shadow-[0_24px_60px_rgba(15,23,42,0.16)] dark:shadow-[0_24px_70px_rgba(0,0,0,0.65)] overflow-hidden grid grid-cols-1 md:grid-cols-12 relative">
+          {/* Top Market99 Accent Line */}
+          <div className="absolute top-0 left-0 right-0 h-[3px] bg-gradient-to-r from-[#0d6b8b] via-[#feed00] to-[#0d6b8b] z-20" />
+
+          {/* Left ERP Showcase Panel */}
+          <div className="md:col-span-6 bg-gradient-to-br from-[#163344] via-[#122b3a] to-[#0a3f54] text-white p-7 flex flex-col justify-between relative overflow-hidden border-b md:border-b-0 md:border-r border-[#0e222e]">
+            {/* Subtle decorative glow inside dark panel */}
+            <div className="absolute -right-16 -top-16 w-52 h-52 rounded-full bg-[#0d6b8b]/30 blur-3xl pointer-events-none" />
+
+            <div className="space-y-5 relative z-10">
+              <div className="flex items-center justify-between">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[3px] bg-white/10 border border-white/15 text-[10px] font-bold uppercase tracking-wider text-[#feed00]">
+                  <Lock size={10} />
+                  <span>Unified Reporting Suite</span>
+                </div>
+                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-300">
+                  <Activity size={11} />
+                  <span>Live Sync</span>
+                </span>
+              </div>
+
+              <div>
+                <h1 className="text-2xl font-black tracking-tight text-white leading-tight">
+                  Market99{" "}
+                  <span className="text-[#feed00]">Business Intelligence</span>
+                </h1>
+                <p className="text-xs text-slate-300 mt-2 leading-relaxed">
+                  High-density desktop analytics workspace for branch inventory,
+                  daily margins, procurement tracking, and store targets.
+                </p>
+              </div>
+
+              {/* Mini ERP Telemetry Strip */}
+              <div className="grid grid-cols-3 gap-2 pt-1">
+                <div className="bg-black/20 border border-white/10 rounded-[3px] px-2.5 py-2">
+                  <div className="text-[9px] uppercase tracking-wider text-slate-400 font-bold">
+                    Reports
+                  </div>
+                  <div className="text-sm font-extrabold text-white mt-0.5">
+                    30+ Live
+                  </div>
+                </div>
+                <div className="bg-black/20 border border-white/10 rounded-[3px] px-2.5 py-2">
+                  <div className="text-[9px] uppercase tracking-wider text-slate-400 font-bold">
+                    Engine
+                  </div>
+                  <div className="text-sm font-extrabold text-sky-300 mt-0.5">
+                    MSSQL
+                  </div>
+                </div>
+                <div className="bg-black/20 border border-white/10 rounded-[3px] px-2.5 py-2">
+                  <div className="text-[9px] uppercase tracking-wider text-slate-400 font-bold">
+                    Export
+                  </div>
+                  <div className="text-sm font-extrabold text-emerald-300 mt-0.5">
+                    XLSX
+                  </div>
+                </div>
+              </div>
+
+              {/* Module Highlights */}
+              <div className="space-y-2 pt-2 border-t border-white/10">
+                <div className="flex items-center gap-2.5 text-[11.5px] text-slate-200">
+                  <Boxes size={14} className="text-sky-300 shrink-0" />
+                  <span>Stock Ledger, Closing Stock &amp; PO Tracking</span>
+                </div>
+                <div className="flex items-center gap-2.5 text-[11.5px] text-slate-200">
+                  <BarChart3 size={14} className="text-[#feed00] shrink-0" />
+                  <span>Daily Margin &amp; Vendor Growth Analytics</span>
+                </div>
+                <div className="flex items-center gap-2.5 text-[11.5px] text-slate-200">
+                  <Target size={14} className="text-emerald-300 shrink-0" />
+                  <span>Department &amp; Store Target Achievement</span>
+                </div>
+                <div className="flex items-center gap-2.5 text-[11.5px] text-slate-200">
+                  <Layers size={14} className="text-sky-300 shrink-0" />
+                  <span>Price Range &amp; Import-Local Contribution</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-5 mt-5 border-t border-white/10 text-[10px] text-slate-300/80 flex items-center justify-between relative z-10">
+              <span className="flex items-center gap-1.5">
+                <ShieldCheck size={12} className="text-emerald-400" />
+                <span>Session Year {currentYear}</span>
+              </span>
+              <span className="font-semibold text-white">Market99 Pvt. Ltd.</span>
+            </div>
           </div>
 
-          <div className="relative rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d1424] p-6 sm:p-8 shadow-2xl relative overflow-hidden">
-            {/* Glowing Accent Border at top */}
-            <div className="absolute top-0 left-0 h-[2px] w-full bg-primary" />
-            <LoginForm />
-          </div>
+          {/* Right Sign-In Form Panel */}
+          <div className="md:col-span-6 p-7 sm:p-9 flex flex-col justify-between bg-white dark:bg-[#0b1120]">
+            <div>
+              <div className="flex items-center justify-between pb-4 mb-6 border-b border-slate-200 dark:border-slate-800">
+                <div>
+                  <h2 className="text-lg font-extrabold text-slate-900 dark:text-white tracking-tight">
+                    Operator Sign In
+                  </h2>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    Authenticate to open your reporting session.
+                  </p>
+                </div>
+                <span className="px-2 py-0.5 rounded-[3px] bg-[#0d6b8b]/10 text-[#0d6b8b] dark:bg-sky-500/15 dark:text-sky-300 border border-[#0d6b8b]/20 text-[9.5px] font-extrabold uppercase tracking-wider">
+                  Secure
+                </span>
+              </div>
 
-          <div className="text-center">
-            <a
-              href="#"
-              className="text-xs font-extrabold text-primary hover:underline transition-colors uppercase tracking-wider"
-            >
-              Reset Terminal Access?
-            </a>
+              <LoginForm />
+            </div>
+
+            <div className="mt-6 pt-3.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-[10px] text-slate-400 dark:text-slate-500">
+              <span>Protected Reporting Portal</span>
+              <span className="font-semibold text-slate-500 dark:text-slate-400">
+                Authorized Personnel Only
+              </span>
+            </div>
           </div>
         </div>
+      </main>
 
-        {/* Desktop Admin disclaimer */}
-        <div className="text-center text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider sm:text-left pt-6">
-          Protected System. IP address monitored under security logs.
-        </div>
-      </div>
+      {/* Bottom ERP Status Bar */}
+      <footer className="h-6 shrink-0 flex items-center justify-between px-3 bg-slate-100 dark:bg-[#0b1120] border-t border-slate-300/80 dark:border-slate-800 text-[10px] text-slate-600 dark:text-slate-400 relative z-20">
+        <span className="font-medium">
+          &copy; {currentYear} Market99. All rights reserved.
+        </span>
+        <span className="font-mono text-[9.5px]">Reporting Portal Authentication</span>
+      </footer>
     </div>
   );
 }

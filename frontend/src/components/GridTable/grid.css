@@ -1,42 +1,57 @@
 /* Modern Premium AG Grid Stylesheet */
 
-/* Card wrapper for all reporting tables */
+/* Full-bleed Oracle/ERP AG-Grid wrapper (no SaaS card) */
 .table-responsive {
-  border: 1px solid #e2e8f0 !important;
-  border-radius: 12px !important;
+  border: none !important;
+  border-top: 1px solid #cbd5e1 !important;
+  border-radius: 0 !important;
   overflow: hidden !important;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.03), 0 2px 4px -1px rgba(0, 0, 0, 0.02) !important;
+  box-shadow: none !important;
   background: #ffffff !important;
 }
 
-/* 1. Standard Theme Quartz */
+.dark .table-responsive {
+  border-top: 1px solid #1e293b !important;
+  background: #070a13 !important;
+}
+
+/* 1. Standard Theme Quartz (Oracle/ERP Crisp Grid) */
 .ag-theme-quartz {
-  --ag-border-color: #e2e8f0 !important;
-  --ag-row-border-color: #f1f5f9 !important;
+  --ag-border-color: #cbd5e1 !important;
+  --ag-row-border-color: #e2e8f0 !important;
   --ag-header-background-color: var(--color-primary) !important;
   --ag-header-foreground-color: #ffffff !important;
   --ag-row-background-color: #ffffff !important;
-  --ag-odd-row-background-color: #fafbfd !important;
-  --ag-row-hover-color: var(--color-accent-light, rgba(38, 71, 150, 0.04)) !important;
-  --ag-selected-row-background-color: var(--color-accent-light) !important;
+  --ag-odd-row-background-color: #f8fafc !important;
+  --ag-row-hover-color: rgba(13, 107, 139, 0.06) !important;
+  --ag-selected-row-background-color: rgba(13, 107, 139, 0.12) !important;
   --ag-header-column-resize-handle-color: rgba(255, 255, 255, 0.35) !important;
   --ag-header-cell-hover-background-color: transparent !important;
   --ag-header-cell-moving-background-color: transparent !important;
   --ag-font-family: var(--font-sans, "Plus Jakarta Sans", sans-serif) !important;
-  --ag-row-height: var(--app-ag-row-height, 48px) !important;
-  --ag-header-height: var(--grid-header-height, var(--app-ag-header-height, 44px)) !important;
-  --ag-grid-size: 6px !important;
+  --app-ag-row-height: var(--app-ag-row-height, 36px) !important;
+  --ag-header-height: var(--grid-header-height, var(--app-ag-header-height, 38px)) !important;
+  --ag-grid-size: 5px !important;
   --ag-font-size: var(--app-ag-font-size, 12px) !important;
+  --ag-wrapper-border-radius: 0px !important;
 }
 
 /* Standard Header cell styling */
 .ag-theme-quartz .ag-header {
-  border-bottom: 2px solid rgba(0, 0, 0, 0.15) !important;
+  border-bottom: 1px solid #94a3b8 !important;
   background: var(--color-primary) !important;
 }
 
 .ag-theme-quartz .ag-header-cell {
-  border-right: none !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.2) !important;
+}
+
+.ag-theme-quartz .ag-cell {
+  border-right: 1px solid #e2e8f0 !important;
+}
+
+.dark .ag-theme-quartz .ag-cell {
+  border-right: 1px solid #1e293b !important;
 }
 
 .ag-theme-quartz .ag-header-cell-label,
@@ -808,10 +823,10 @@
 }
 
 
-/* 2. Compact ERP-Style Grid Customizations - Optimized for maximum density & beauty */
+/* 2. Compact ERP-Style Grid Customizations - Optimized for maximum density & ERP gridlines */
 .ag-theme-erp-compact {
-  --ag-border-color: #e2e8f0 !important;
-  --ag-row-border-color: #f1f5f9 !important;
+  --ag-border-color: #cbd5e1 !important;
+  --ag-row-border-color: #e2e8f0 !important;
   --ag-header-background-color: var(--color-primary) !important;
   --ag-header-foreground-color: #ffffff !important;
   --ag-row-background-color: #ffffff !important;
@@ -822,28 +837,30 @@
   --ag-header-cell-hover-background-color: transparent !important;
   --ag-header-cell-moving-background-color: transparent !important;
   --ag-font-family: var(--font-sans, "Plus Jakarta Sans", sans-serif) !important;
-  --ag-row-height: 36px !important;
-  --ag-header-height: var(--grid-header-height, var(--app-ag-compact-header-height, 38px)) !important;
+  --ag-row-height: 34px !important;
+  --ag-header-height: var(--grid-header-height, var(--app-ag-compact-header-height, 36px)) !important;
   --ag-grid-size: 4px !important;
   --ag-font-size: var(--app-ag-compact-font-size, 11.5px) !important;
+  --ag-wrapper-border-radius: 0px !important;
 }
 
 .ag-theme-erp-compact .ag-header {
-  border-bottom: 2px solid rgba(0, 0, 0, 0.15) !important;
+  border-bottom: 1px solid #94a3b8 !important;
   background: var(--color-primary) !important;
 }
 
-.ag-theme-erp-compact .ag-header-cell {
-  border-right: none !important;
-  padding-left: 12px !important;
-  padding-right: 12px !important;
+.ag-theme-erp-compact .ag-header-cell,
+.ag-theme-erp-compact .ag-header-group-cell {
+  border-right: 1px solid rgba(255, 255, 255, 0.22) !important;
+  padding-left: 8px !important;
+  padding-right: 8px !important;
 }
 
 .ag-theme-erp-compact .ag-header-cell-label {
   font-weight: 800 !important;
   font-size: 9.5px !important;
   text-transform: uppercase !important;
-  letter-spacing: 0.07em !important;
+  letter-spacing: 0.05em !important;
   color: #ffffff !important;
 }
 
@@ -862,11 +879,15 @@
 }
 
 .ag-theme-erp-compact .ag-cell {
-  line-height: 35px !important;
-  padding-left: 12px !important;
-  padding-right: 12px !important;
-  font-weight: 550 !important;
-  border-right: none !important;
+  line-height: 33px !important;
+  padding-left: 8px !important;
+  padding-right: 8px !important;
+  font-weight: 500 !important;
+  border-right: 1px solid #e2e8f0 !important;
+}
+
+.dark .ag-theme-erp-compact .ag-cell {
+  border-right: 1px solid #1e293b !important;
 }
 
 .ag-theme-erp-compact .ag-cell:not([class*="text-"]) {
@@ -1420,6 +1441,28 @@
 .dark .ag-cell.month-separator-border,
 .dark .ag-row-pinned .ag-cell.month-separator-border {
   border-right: 3px solid #94a3b8 !important;
+}
+
+/* ERP Table Geometry & Tabular Numbers (Preserves all existing colors) */
+.ag-theme-quartz .ag-root-wrapper,
+.ag-theme-quartz-dark .ag-root-wrapper,
+.ag-theme-erp-compact .ag-root-wrapper {
+  border-radius: 0 !important;
+}
+
+.ag-theme-quartz .ag-cell,
+.ag-theme-quartz-dark .ag-cell,
+.ag-theme-erp-compact .ag-cell {
+  font-variant-numeric: tabular-nums !important;
+  padding-left: 8px !important;
+  padding-right: 8px !important;
+}
+
+.ag-theme-quartz .ag-menu,
+.ag-theme-quartz-dark .ag-menu,
+.ag-theme-quartz .ag-popup-child,
+.ag-theme-quartz-dark .ag-popup-child {
+  border-radius: 3px !important;
 }
 
 

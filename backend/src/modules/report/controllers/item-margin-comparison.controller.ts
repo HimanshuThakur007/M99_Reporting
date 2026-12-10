@@ -110,7 +110,7 @@ export const exportItemMarginComparisonExcelHandler = async (req: Request, res: 
     );
     res.setHeader(
       "Content-Disposition",
-      `attachment; filename=Item_Wise_Monthly_Margin_Report_Comparison_${Date.now()}.xlsx`
+      `attachment; filename="ITEM WISE MONTHLY MARGIN REPORT COMPARISION_${Date.now()}.xlsx"`
     );
 
     await workbook.xlsx.write(res);

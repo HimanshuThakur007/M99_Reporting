@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import ErpLoader from "../../../components/ui/ErpLoader";
 import {
   Database,
   FileSpreadsheet,
@@ -669,15 +670,11 @@ export default function ItemDetailsReport({ state }: Props) {
       <div className="flex-1 min-h-0 flex flex-col pt-1 overflow-hidden animate-fadeIn">
         <div className="flex-1 min-h-0 bg-white dark:bg-[#0d1424] rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs flex flex-col overflow-hidden">
           {isLoading && rowData.length === 0 ? (
-            <div className="flex-1 flex flex-col items-center justify-center p-12 text-center">
-              <RefreshCw size={26} className="animate-spin text-primary mb-3" />
-              <h3 className="text-sm font-bold text-slate-800 dark:text-white">
-                Loading Price Range Item Details...
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mt-1">
-                Aggregating item master, sales &amp; closing stock from internal database
-              </p>
-            </div>
+            <ErpLoader
+              variant="section"
+              message="Loading Price Range Item Details..."
+              subMessage="Aggregating item master, sales & closing stock from internal database"
+            />
           ) : rowData.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center p-12 text-center">
               <div className="w-12 h-12 rounded-full bg-accent/10 text-accent flex items-center justify-center mb-3">

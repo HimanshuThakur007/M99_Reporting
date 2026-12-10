@@ -262,7 +262,7 @@ export function useLastGrn() {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       });
       const today = new Date().toISOString().split("T")[0];
-      saveAs(blob, `Last_GRN_Report_${today}.xlsx`);
+      saveAs(blob, `LAST GRN DATE_${today}.xlsx`);
     } catch (error) {
       console.error("Failed to export Last GRN report to Excel:", error);
     }

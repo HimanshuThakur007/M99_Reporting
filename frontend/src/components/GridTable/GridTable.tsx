@@ -1,7 +1,7 @@
 import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { AgGridReact } from "ag-grid-react";
 import type { ColDef } from "ag-grid-community";
-import { Loader2 } from "lucide-react";
+import ErpLoader from "../ui/ErpLoader";
 
 import type { AgGridTableProps } from "./grid.types";
 import { exportExcel } from "../../services/exportExcel";
@@ -309,6 +309,9 @@ const GridTable = forwardRef<any, AgGridTableProps>(
             rowModelType="clientSide"
             theme="legacy"
             loading={loading}
+            loadingOverlayComponent={() => (
+              <ErpLoader variant="section" message="Loading records..." />
+            )}
             rowSelection={enableSelection ? "multiple" : "single"}
             onSelectionChanged={
               enableSelection ? onSelectionChanged : undefined
@@ -369,11 +372,8 @@ const GridTable = forwardRef<any, AgGridTableProps>(
 
         {/* Bottom infinite scroll loader */}
         {isLoadingMore && (
-          <div className="absolute bottom-3 left-1/2 transform -translate-x-1/2 bg-white/95 dark:bg-slate-900/95 text-slate-800 dark:text-slate-200 px-3 py-1.5 rounded-full text-xs flex items-center gap-1.5 shadow-md z-50 backdrop-blur-xs border border-slate-200 dark:border-slate-800 animate-bounce">
-            <Loader2 size={12} className="animate-spin text-primary" />
-            <span className="font-bold text-[10px] tracking-wide uppercase">
-              Loading more records...
-            </span>
+          <div className="absolute bottom-3 left-1/2 transform -translate-x-1/2 bg-white/95 dark:bg-slate-900/95 text-slate-800 dark:text-slate-200 px-3 py-1.5 rounded-[4px] text-xs flex items-center gap-1.5 shadow-md z-50 border border-slate-300 dark:border-slate-700">
+            <ErpLoader variant="inline" size={12} message="Loading more records..." />
           </div>
         )}
       </div>

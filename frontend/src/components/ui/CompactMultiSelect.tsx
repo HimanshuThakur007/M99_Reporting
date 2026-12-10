@@ -91,7 +91,7 @@ function useCompactSelectStyles() {
         minHeight: "30px",
         height: "30px",
         fontSize: "11px",
-        borderRadius: "0.375rem",
+        borderRadius: "3px",
         borderColor: state.isFocused
           ? activeAccent.primary
           : isDark

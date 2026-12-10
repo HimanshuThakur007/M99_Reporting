@@ -71,6 +71,7 @@ export const getDashboardSummaryQuerySchema = z.object({
   category: zMultiString,
   subCategory: zMultiString,
   department: zMultiString,
+  sourcing: zMultiString,
   startDate: z.string().optional(),
   endDate: z.string().optional(),
 });

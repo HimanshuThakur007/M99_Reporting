@@ -186,7 +186,7 @@ export default function DateRangePicker({
         ref={triggerRef}
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className={`w-full h-[30px] px-2.5 rounded-md border flex items-center justify-between gap-2 text-[11px] transition-colors cursor-pointer ${
+        className={`w-full h-[30px] px-2.5 rounded-[3px] border flex items-center justify-between gap-2 text-[11px] transition-colors cursor-pointer ${
           isOpen
             ? "border-primary bg-white dark:bg-slate-900"
             : "border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0f172a] hover:border-slate-400 dark:hover:border-slate-500"

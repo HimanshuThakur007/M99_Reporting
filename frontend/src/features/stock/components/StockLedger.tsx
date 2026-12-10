@@ -329,9 +329,9 @@ export default function StockLedger({ reportsState }: Props) {
   return (
     <div className="space-y-2 flex-1 min-h-0 flex flex-col overflow-hidden animate-fadeIn">
       {/* Grid Data Section */}
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0d1424] p-2.5 shadow-2xs relative flex-1 min-h-0 flex flex-col">
+      <div className="bg-white dark:bg-[#070a13] relative flex-1 min-h-0 flex flex-col">
         {/* Controls row */}
-        <div className="flex items-center justify-between mb-2 pb-2 border-b border-slate-100 dark:border-slate-800 shrink-0">
+        <div className="flex items-center justify-between px-3 py-1.5 border-b border-slate-200 dark:border-slate-800 shrink-0">
           <div className="text-xs text-slate-500 dark:text-slate-400 font-bold flex items-center gap-2">
             <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
             <span>

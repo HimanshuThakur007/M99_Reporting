@@ -13,11 +13,9 @@ import {
   TrendingUp,
   Sliders,
   Eye,
-  Database,
   ShieldCheck,
 } from "lucide-react";
 import { useTheme } from "../../../context/ThemeContext";
-import ServerConnectivityView from "../components/ServerConnectivityView";
 import {
   FONT_FAMILIES,
   FONT_SIZE_PRESETS,
@@ -39,7 +37,6 @@ export default function SettingsPage() {
     resetDefaults,
   } = useTheme();
 
-  const [activeTab, setActiveTab] = useState<"server" | "appearance">("appearance");
   const [notification, setNotification] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -65,71 +62,48 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto p-2 space-y-2.5 animate-fadeIn select-none">
+    <div className="flex-1 overflow-y-auto bg-[#f1f5f9] dark:bg-[#070a13] p-3 space-y-2.5 select-none">
       {/* Toast Notification */}
       {notification && (
-        <div className="fixed bottom-4 right-4 z-50 flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900/95 dark:bg-white/95 text-white dark:text-slate-900 shadow-2xl border border-slate-700/80 dark:border-slate-200 text-xs font-bold animate-slideIn backdrop-blur-md">
+        <div className="fixed bottom-4 right-4 z-50 flex items-center gap-2 px-3.5 py-2 rounded-[4px] bg-slate-900/95 dark:bg-white/95 text-white dark:text-slate-900 shadow-2xl border border-slate-700/80 dark:border-slate-200 text-xs font-bold animate-slideIn backdrop-blur-md">
           <Sparkles size={13} className="text-amber-400 dark:text-amber-600 animate-pulse" />
           <span>{notification}</span>
         </div>
       )}
 
-      {/* Compact Navigation Tabs + Action Bar */}
-      <div className="px-3 py-2 rounded-xl bg-white dark:bg-[#0d1424] border border-slate-200/90 dark:border-slate-800 shadow-2xs flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-850 border border-slate-200/80 dark:border-slate-800">
-          <button
-            onClick={() => setActiveTab("server")}
-            style={activeTab === "server" ? { backgroundColor: activeAccent.primary } : undefined}
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
-              activeTab === "server"
-                ? "text-white shadow-2xs"
-                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-            }`}
-          >
-            <Database size={13} />
-            <span>Connected Server & Tables</span>
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-          </button>
-
-          <button
-            onClick={() => setActiveTab("appearance")}
-            style={activeTab === "appearance" ? { backgroundColor: activeAccent.primary } : undefined}
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
-              activeTab === "appearance"
-                ? "text-white shadow-2xs"
-                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-            }`}
+      {/* Header Action Bar */}
+      <div className="px-3 py-2 rounded-[4px] bg-white dark:bg-[#0b1120] border border-slate-300 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-2">
+          <div
+            className="p-1.5 rounded-[3px] text-white"
+            style={{ backgroundColor: activeAccent.primary }}
           >
             <Sliders size={13} />
-            <span>Typography & Appearance</span>
-          </button>
+          </div>
+          <span className="text-xs font-extrabold text-slate-900 dark:text-white uppercase tracking-wider">
+            Typography & Appearance
+          </span>
         </div>
 
-        {activeTab === "appearance" && (
-          <button
-            onClick={handleReset}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-750 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all cursor-pointer"
-            title="Restore factory typography & theme defaults"
-          >
-            <RotateCcw size={12} />
-            <span>Reset Defaults</span>
-          </button>
-        )}
+        <button
+          onClick={handleReset}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all cursor-pointer"
+          title="Restore factory typography & theme defaults"
+        >
+          <RotateCcw size={12} />
+          <span>Reset Defaults</span>
+        </button>
       </div>
 
-      {/* Tab 1: Server Connectivity View | Tab 2: Appearance */}
-      {activeTab === "server" ? (
-        <ServerConnectivityView />
-      ) : (
-        /* Tab 2: Typography & Appearance Grid */
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-3">
+      {/* Typography & Appearance Grid */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-3">
           {/* Left Column: Configuration Controls (7 cols) */}
           <div className="xl:col-span-7 space-y-3">
             {/* Section 1: Font Family Selection */}
-            <div className="p-3.5 rounded-xl bg-white dark:bg-[#0d1424] border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-3">
+            <div className="p-3.5 rounded-[4px] bg-white dark:bg-[#0b1120] border border-slate-300 dark:border-slate-800 space-y-3">
               <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800/80">
                 <div className="flex items-center gap-2">
-                  <div className="p-1.5 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                  <div className="p-1.5 rounded-[3px] bg-blue-500/10 text-blue-600 dark:text-blue-400">
                     <Type size={15} />
                   </div>
                   <div>
@@ -154,9 +128,9 @@ export default function SettingsPage() {
                       key={font.id}
                       onClick={() => handleFontSelect(font.id, font.name)}
                       style={{ fontFamily: font.fontFamily }}
-                      className={`relative text-left p-2.5 rounded-xl border transition-all duration-150 cursor-pointer ${
+                      className={`relative text-left p-2.5 rounded-[4px] border transition-all duration-150 cursor-pointer ${
                         isSelected
-                          ? "border-accent bg-accent/5 dark:bg-accent/15 ring-1 ring-accent/30 shadow-2xs"
+                          ? "border-accent bg-accent/5 dark:bg-accent/15 ring-1 ring-accent/30 "
                           : "border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-850/30 hover:border-slate-300 dark:hover:border-slate-700"
                       }`}
                     >
@@ -191,10 +165,10 @@ export default function SettingsPage() {
             </div>
 
             {/* Section 2: Global Font Scale & Sizing */}
-            <div className="p-3.5 rounded-xl bg-white dark:bg-[#0d1424] border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-3">
+            <div className="p-3.5 rounded-[4px] bg-white dark:bg-[#0b1120] border border-slate-300 dark:border-slate-800 space-y-3">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800/80">
                 <div className="flex items-center gap-2.5">
-                  <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                  <div className="p-2 rounded-[4px] bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
                     <Maximize2 size={18} />
                   </div>
                   <div>
@@ -206,7 +180,7 @@ export default function SettingsPage() {
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200/60 dark:border-indigo-800/50 text-indigo-700 dark:text-indigo-300 font-mono text-xs font-black">
+                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200/60 dark:border-indigo-800/50 text-indigo-700 dark:text-indigo-300 font-mono text-xs font-black">
                   <span>{settings.fontScale}%</span>
                   <span className="text-[10px] text-indigo-400 font-medium">
                     ({(16 * (settings.fontScale / 100)).toFixed(1)}px base)
@@ -222,7 +196,7 @@ export default function SettingsPage() {
                     <button
                       key={preset.id}
                       onClick={() => handleScalePreset(preset.scalePercent, preset.label)}
-                      className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
+                      className={`p-3.5 rounded-[4px] border text-left transition-all cursor-pointer ${
                         isActive
                           ? "border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/40 ring-2 ring-indigo-500/30 shadow-xs"
                           : "border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-850/40 hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -264,7 +238,7 @@ export default function SettingsPage() {
                     step="0.5"
                     value={settings.fontScale}
                     onChange={(e) => setFontScale(Number(e.target.value))}
-                    className="flex-1 h-2 bg-slate-200 dark:bg-slate-800 rounded-lg appearance-none cursor-pointer accent-accent"
+                    className="flex-1 h-2 bg-slate-200 dark:bg-slate-800 rounded-[3px] appearance-none cursor-pointer accent-accent"
                   />
                   <span className="text-xs text-slate-400 font-bold font-mono">130%</span>
                 </div>
@@ -272,10 +246,10 @@ export default function SettingsPage() {
             </div>
 
             {/* Section 3: AG-Grid Table Typography & Density */}
-            <div className="p-3.5 rounded-xl bg-white dark:bg-[#0d1424] border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-3">
+            <div className="p-3.5 rounded-[4px] bg-white dark:bg-[#0b1120] border border-slate-300 dark:border-slate-800 space-y-3">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800/80">
                 <div className="flex items-center gap-2.5">
-                  <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                  <div className="p-2 rounded-[4px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
                     <Table size={18} />
                   </div>
                   <div>
@@ -287,7 +261,7 @@ export default function SettingsPage() {
                     </p>
                   </div>
                 </div>
-                <span className="text-[10px] font-mono font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 rounded-lg border border-emerald-200/60 dark:border-emerald-800/60">
+                <span className="text-[10px] font-mono font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 rounded-[3px] border border-emerald-200/60 dark:border-emerald-800/60">
                   {activeTableFont.fontSize}px cell text
                 </span>
               </div>
@@ -303,7 +277,7 @@ export default function SettingsPage() {
                         setTableFontSize(key);
                         showToast(`Table density set to ${opt.label}`);
                       }}
-                      className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+                      className={`p-4 rounded-[4px] border text-left transition-all cursor-pointer ${
                         isSelected
                           ? "border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/30 ring-2 ring-emerald-500/30 shadow-xs"
                           : "border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-850/40 hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -328,10 +302,10 @@ export default function SettingsPage() {
             </div>
 
             {/* Section 4: Visual Theme & Accent Colors */}
-            <div className="p-3.5 rounded-xl bg-white dark:bg-[#0d1424] border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-3">
+            <div className="p-3.5 rounded-[4px] bg-white dark:bg-[#0b1120] border border-slate-300 dark:border-slate-800 space-y-3">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800/80">
                 <div className="flex items-center gap-2.5">
-                  <div className="p-2 rounded-xl bg-violet-500/10 text-violet-600 dark:text-violet-400">
+                  <div className="p-2 rounded-[4px] bg-violet-500/10 text-violet-600 dark:text-violet-400">
                     <Palette size={18} />
                   </div>
                   <div>
@@ -360,9 +334,9 @@ export default function SettingsPage() {
                         setThemeMode(id as "light" | "dark" | "system");
                         showToast(`Theme switched to ${label} mode`);
                       }}
-                      className={`flex items-center justify-center gap-2 py-3 rounded-2xl border text-xs font-bold transition-all cursor-pointer ${
+                      className={`flex items-center justify-center gap-2 py-3 rounded-[4px] border text-xs font-bold transition-all cursor-pointer ${
                         isSelected
-                          ? "border-accent bg-accent/10 text-accent dark:text-white font-extrabold shadow-2xs ring-2 ring-accent/30"
+                          ? "border-accent bg-accent/10 text-accent dark:text-white font-extrabold  ring-2 ring-accent/30"
                           : "border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-850/40 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
                       }`}
                     >
@@ -388,14 +362,14 @@ export default function SettingsPage() {
                           setAccentColor(color.id);
                           showToast(`Accent color updated to ${color.name}`);
                         }}
-                        className={`flex items-center gap-2.5 p-2.5 rounded-2xl border text-left transition-all cursor-pointer ${
+                        className={`flex items-center gap-2.5 p-2.5 rounded-[4px] border text-left transition-all cursor-pointer ${
                           isSelected
                             ? "border-slate-400 dark:border-slate-600 bg-slate-100 dark:bg-slate-800 ring-2 ring-slate-300 dark:ring-slate-700 shadow-xs"
                             : "border-slate-200/80 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-850"
                         }`}
                       >
                         <span
-                          className="h-5 w-5 rounded-lg shrink-0 shadow-2xs border border-black/10"
+                          className="h-5 w-5 rounded-[3px] shrink-0  border border-black/10"
                           style={{ backgroundColor: color.primary }}
                         />
                         <span className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">
@@ -412,10 +386,10 @@ export default function SettingsPage() {
           {/* Right Column: Live Interactive Preview Playground (5 cols) */}
           <div className="xl:col-span-5 space-y-3">
             <div className="sticky top-2 space-y-3">
-              <div className="p-3.5 rounded-xl bg-white dark:bg-[#0d1424] border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-3">
+              <div className="p-3.5 rounded-[4px] bg-white dark:bg-[#0b1120] border border-slate-300 dark:border-slate-800 space-y-3">
                 <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
                   <div className="flex items-center gap-2">
-                    <div className="p-1.5 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                    <div className="p-1.5 rounded-[3px] bg-amber-500/10 text-amber-600 dark:text-amber-400">
                       <Eye size={16} />
                     </div>
                     <div>
@@ -433,7 +407,7 @@ export default function SettingsPage() {
                 </div>
 
                 {/* Sample 1: Typography Hierarchy */}
-                <div className="space-y-2 p-4 rounded-2xl bg-slate-50/80 dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-800">
+                <div className="space-y-2 p-4 rounded-[4px] bg-slate-50/80 dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-800">
                   <span className="text-[9px] font-black uppercase text-slate-400 tracking-wider block">
                     Typography Hierarchy
                   </span>
@@ -459,7 +433,7 @@ export default function SettingsPage() {
                 </div>
 
                 {/* Sample 2: Metric KPI Card */}
-                <div className="p-4 rounded-2xl bg-gradient-to-br from-white to-slate-50 dark:from-[#11192e] dark:to-[#0c1222] border border-slate-200 dark:border-slate-750 shadow-2xs space-y-2">
+                <div className="p-4 rounded-[4px] bg-gradient-to-br from-white to-slate-50 dark:from-[#11192e] dark:to-[#0c1222] border border-slate-200 dark:border-slate-750  space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                       Total Enterprise Turnover
@@ -484,12 +458,12 @@ export default function SettingsPage() {
                 </div>
 
                 {/* Sample 3: Sample Grid Table Row */}
-                <div className="space-y-1.5 p-4 rounded-2xl bg-slate-50/80 dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-800">
+                <div className="space-y-1.5 p-4 rounded-[4px] bg-slate-50/80 dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-800">
                   <div className="flex items-center justify-between text-[9px] font-black uppercase text-slate-400 tracking-wider">
                     <span>AG-Grid Row Simulation</span>
                     <span className="font-mono">{activeTableFont.fontSize}px / {activeTableFont.rowHeight}px</span>
                   </div>
-                  <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden text-xs">
+                  <div className="border border-slate-200 dark:border-slate-800 rounded-[4px] overflow-hidden text-xs">
                     <div
                       className="flex items-center px-3 font-extrabold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700"
                       style={{ height: `${activeTableFont.headerHeight - 4}px` }}
@@ -534,12 +508,12 @@ export default function SettingsPage() {
                   </span>
                   <div className="flex items-center gap-2 flex-wrap">
                     <button
-                      className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-white shadow-2xs cursor-pointer hover:opacity-90 transition-opacity"
+                      className="px-3.5 py-1.5 rounded-[4px] text-xs font-bold text-white  cursor-pointer hover:opacity-90 transition-opacity"
                       style={{ backgroundColor: activeAccent.primary }}
                     >
                       Primary Action
                     </button>
-                    <button className="px-3.5 py-1.5 rounded-xl text-xs font-bold border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 transition-colors cursor-pointer">
+                    <button className="px-3.5 py-1.5 rounded-[4px] text-xs font-bold border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 transition-colors cursor-pointer">
                       Secondary Outline
                     </button>
                     <span className="px-3 py-1 rounded-full text-[10px] font-extrabold bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/20">
@@ -550,7 +524,7 @@ export default function SettingsPage() {
               </div>
 
               {/* Architecture Info Box */}
-              <div className="p-4 rounded-2xl bg-blue-50/60 dark:bg-blue-950/20 border border-blue-200/60 dark:border-blue-900/40 text-xs space-y-1.5">
+              <div className="p-4 rounded-[4px] bg-blue-50/60 dark:bg-blue-950/20 border border-blue-200/60 dark:border-blue-900/40 text-xs space-y-1.5">
                 <div className="flex items-center gap-1.5 font-bold text-blue-900 dark:text-blue-300">
                   <ShieldCheck size={14} className="text-accent" />
                   <span>Persistent State Architecture</span>
@@ -562,7 +536,6 @@ export default function SettingsPage() {
             </div>
           </div>
         </div>
-      )}
-    </div>
+      </div>
   );
 }

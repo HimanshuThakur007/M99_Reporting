@@ -252,7 +252,7 @@ export function useDailyMarginReport() {
       const url = window.URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = `DAILY_MARGIN_REPORT_${new Date().toISOString().split("T")[0]}.xlsx`;
+      anchor.download = `DAILY MARGIN REPORT_${new Date().toISOString().split("T")[0]}.xlsx`;
       anchor.click();
       window.URL.revokeObjectURL(url);
     } catch (err: any) {

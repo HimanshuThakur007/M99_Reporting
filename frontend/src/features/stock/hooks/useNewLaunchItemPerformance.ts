@@ -453,7 +453,7 @@ export function useNewLaunchItemPerformance() {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       });
       const today = new Date().toISOString().split("T")[0];
-      saveAs(blob, `New_Launch_Item_Performance_${today}.xlsx`);
+      saveAs(blob, `NEW LAUNCH ITEM REPORT SALE PERFORMENCE_${today}.xlsx`);
     } catch (error) {
       console.error("Failed to export New Launch Item Performance to Excel:", error);
     }

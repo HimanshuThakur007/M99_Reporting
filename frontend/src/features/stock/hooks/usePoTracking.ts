@@ -353,7 +353,7 @@ export function usePoTracking() {
       });
       saveAs(
         blob,
-        `PO_Tracking_Report_${new Date().toISOString().split("T")[0]}.xlsx`
+        `PO TRACKING REPORT_${new Date().toISOString().split("T")[0]}.xlsx`
       );
     } catch (err) {
       console.error("Failed to export PO tracking Excel:", err);

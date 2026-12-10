@@ -70,6 +70,9 @@ export function useLocalReportFilters(
         if (key === "itemCode") {
           return { ...prev, itemCode: "" };
         }
+        if (key === "month") {
+          return { ...prev, month: "ALL" };
+        }
         const list = prev[key] || [];
         const nextList = list.filter((item) => item.value !== value);
         // If removing last category, also clear subcategories

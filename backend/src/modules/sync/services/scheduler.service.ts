@@ -765,7 +765,8 @@ export async function checkAndRunScheduledJobs() {
 
   const tasks: Array<{ name: string; run: () => Promise<boolean> }> = [
     { name: "Master Data Sync", run: () => runMasterDataStage(now, todayStr) },
-    { name: "FTP Stock Sync", run: () => runFtpStockStage(now, todayStr) },
+    // Disabled: Stock Ledger FTP Stock Sync turned off
+    // { name: "FTP Stock Sync", run: () => runFtpStockStage(now, todayStr) },
     { name: "Store Achievements Sync", run: () => runStoreAchievementsStage() },
     { name: "Day-Wise Store Sales Sync", run: () => runDayWiseStoreSalesStage(now) },
     { name: "AGG_SALE_MONTH Sync", run: () => runAggSaleMonthStage(now) },

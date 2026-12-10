@@ -196,7 +196,7 @@ export const useDayWiseStockSale = () => {
       const blobUrl = window.URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = blobUrl;
-      link.download = `Day_Wise_Opening_Stock_and_Sale_Report_Store_Wise_${appliedFilters.startDate || "2026-11"}_${appliedFilters.endDate || ""}_${Date.now()}.xlsx`;
+      link.download = `DAY-WISE STOCK AND SALE REPORT STORE WISE_${appliedFilters.startDate || "2026-11"}_${appliedFilters.endDate || ""}_${Date.now()}.xlsx`;
       document.body.appendChild(link);
       link.click();
       link.remove();

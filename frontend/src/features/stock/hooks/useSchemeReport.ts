@@ -164,7 +164,7 @@ export const useSchemeReport = (active = true) => {
       const blob = new Blob([buffer], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       });
-      saveAs(blob, "Scheme_Report.xlsx");
+      saveAs(blob, "SCHEME CAMPAIGN REPORT ITEM WISE.xlsx");
     } catch (err) {
       console.error("Export error:", err);
     }

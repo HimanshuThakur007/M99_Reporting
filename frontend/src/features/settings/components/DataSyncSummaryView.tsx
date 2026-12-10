@@ -1,4 +1,5 @@
 import { Fragment, useState, useEffect, useMemo, useCallback } from "react";
+import ErpLoader from "../../../components/ui/ErpLoader";
 import {
   RefreshCw,
   Database,
@@ -308,7 +309,7 @@ export default function DataSyncSummaryView() {
       {/* Toast Notification */}
       {toast && (
         <div
-          className={`fixed bottom-4 right-4 z-50 flex items-center gap-2 px-3.5 py-2.5 rounded-xl shadow-2xl border text-xs font-bold animate-slideIn backdrop-blur-md max-w-md ${
+          className={`fixed bottom-4 right-4 z-50 flex items-center gap-2 px-3.5 py-2.5 rounded-[4px] shadow-2xl border text-xs font-bold animate-slideIn backdrop-blur-md max-w-md ${
             toast.type === "success"
               ? "bg-emerald-950/95 text-emerald-100 border-emerald-700/60"
               : "bg-rose-950/95 text-rose-100 border-rose-700/60"
@@ -325,9 +326,9 @@ export default function DataSyncSummaryView() {
 
       {/* 1. Compact KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-        <div className="px-3 py-2 rounded-xl bg-white dark:bg-[#0d1424] border border-slate-200/90 dark:border-slate-800 shadow-2xs flex items-center gap-2.5">
+        <div className="px-3 py-2 rounded-[4px] bg-white dark:bg-[#0b1120] border border-slate-300 dark:border-slate-800 flex items-center gap-2.5">
           <div
-            className="p-2 rounded-lg text-white shrink-0 shadow-2xs"
+            className="p-2 rounded-[3px] text-white shrink-0 "
             style={{ backgroundColor: activeAccent.primary }}
           >
             <Layers size={15} />
@@ -343,8 +344,8 @@ export default function DataSyncSummaryView() {
           </div>
         </div>
 
-        <div className="px-3 py-2 rounded-xl bg-white dark:bg-[#0d1424] border border-slate-200/90 dark:border-slate-800 shadow-2xs flex items-center gap-2.5">
-          <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
+        <div className="px-3 py-2 rounded-[4px] bg-white dark:bg-[#0b1120] border border-slate-300 dark:border-slate-800 flex items-center gap-2.5">
+          <div className="p-2 rounded-[3px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
             <Database size={15} />
           </div>
           <div className="min-w-0">
@@ -357,8 +358,8 @@ export default function DataSyncSummaryView() {
           </div>
         </div>
 
-        <div className="px-3 py-2 rounded-xl bg-white dark:bg-[#0d1424] border border-slate-200/90 dark:border-slate-800 shadow-2xs flex items-center gap-2.5">
-          <div className="p-2 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 shrink-0">
+        <div className="px-3 py-2 rounded-[4px] bg-white dark:bg-[#0b1120] border border-slate-300 dark:border-slate-800 flex items-center gap-2.5">
+          <div className="p-2 rounded-[3px] bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 shrink-0">
             <Clock size={15} />
           </div>
           <div className="min-w-0">
@@ -376,9 +377,9 @@ export default function DataSyncSummaryView() {
           </div>
         </div>
 
-        <div className="px-3 py-2 rounded-xl bg-white dark:bg-[#0d1424] border border-slate-200/90 dark:border-slate-800 shadow-2xs flex items-center gap-2.5">
+        <div className="px-3 py-2 rounded-[4px] bg-white dark:bg-[#0b1120] border border-slate-300 dark:border-slate-800 flex items-center gap-2.5">
           <div
-            className={`p-2 rounded-lg border shrink-0 ${
+            className={`p-2 rounded-[3px] border shrink-0 ${
               isAnySyncing
                 ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/25"
                 : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
@@ -409,7 +410,7 @@ export default function DataSyncSummaryView() {
       </div>
 
       {/* 2. Compact Filter & Action Bar */}
-      <div className="px-3 py-2 rounded-xl bg-white dark:bg-[#0d1424] border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-2">
+      <div className="px-3 py-2 rounded-[4px] bg-white dark:bg-[#0b1120] border border-slate-300 dark:border-slate-800 space-y-2">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
           <div className="flex items-center gap-1 flex-wrap">
             {CATEGORIES.map((cat) => {
@@ -419,9 +420,9 @@ export default function DataSyncSummaryView() {
                   key={cat}
                   onClick={() => setCategoryFilter(cat)}
                   style={isActive ? { backgroundColor: activeAccent.primary } : undefined}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-[3px] text-[11px] font-bold transition-all cursor-pointer ${
                     isActive
-                      ? "text-white shadow-2xs"
+                      ? "text-white "
                       : "bg-slate-100 dark:bg-slate-850 text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800"
                   }`}
                 >
@@ -442,14 +443,14 @@ export default function DataSyncSummaryView() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Filter dataset, table, source..."
-                className="w-full pl-7 pr-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-750 bg-slate-50 dark:bg-slate-850 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-accent/40"
+                className="w-full pl-7 pr-2.5 py-1.5 rounded-[3px] border border-slate-200 dark:border-slate-750 bg-slate-50 dark:bg-slate-850 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-accent/40"
               />
             </div>
 
             <button
               onClick={() => fetchSummary(true)}
               disabled={refreshing || loading}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-750 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] border border-slate-200 dark:border-slate-750 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
             >
               <RefreshCw size={12} className={refreshing ? "animate-spin" : ""} />
               <span>Refresh</span>
@@ -459,7 +460,7 @@ export default function DataSyncSummaryView() {
               onClick={handleSyncAll}
               disabled={Boolean(syncAllProgress?.active) || loading}
               style={{ backgroundColor: activeAccent.primary }}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-white text-xs font-bold shadow-sm hover:opacity-90 transition-all cursor-pointer disabled:opacity-50"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] text-white text-xs font-bold shadow-sm hover:opacity-90 transition-all cursor-pointer disabled:opacity-50"
             >
               {syncAllProgress?.active ? (
                 <>
@@ -506,14 +507,12 @@ export default function DataSyncSummaryView() {
       </div>
 
       {/* 3. High-Density Data Inventory & Manual Sync Table */}
-      <div className="rounded-xl bg-white dark:bg-[#0d1424] border border-slate-200/90 dark:border-slate-800 shadow-2xs overflow-hidden">
+      <div className="rounded-[4px] bg-white dark:bg-[#0b1120] border border-slate-300 dark:border-slate-800 overflow-hidden">
         {loading ? (
-          <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-400">
-            <RefreshCw size={20} className="animate-spin text-accent" />
-            <span className="text-xs font-semibold">
-              Loading backend table counts & date ranges...
-            </span>
-          </div>
+          <ErpLoader
+            variant="section"
+            message="Loading backend table counts & date ranges..."
+          />
         ) : filteredDatasets.length === 0 ? (
           <div className="py-10 text-center text-slate-400">
             <Database size={22} className="mx-auto mb-1.5 opacity-30" />
@@ -697,7 +696,7 @@ export default function DataSyncSummaryView() {
                         </td>
 
                         {/* Manual Sync Column (Sticky Right) */}
-                        <td className="py-2 px-3 whitespace-nowrap text-right sticky right-0 bg-white/95 dark:bg-[#0d1424]/95 border-l border-slate-100 dark:border-slate-800/80">
+                        <td className="py-2 px-3 whitespace-nowrap text-right sticky right-0 bg-white/95 dark:bg-[#0b1120]/95 border-l border-slate-100 dark:border-slate-800/80">
                           <div className="inline-flex items-center justify-end gap-1.5">
                             {hasCustomParams && (
                               <button
@@ -706,7 +705,7 @@ export default function DataSyncSummaryView() {
                                   setExpandedOptionsKey(isExpanded ? null : ds.key)
                                 }
                                 title="Select custom date or period"
-                                className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border text-[10px] font-bold transition-all cursor-pointer ${
+                                className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-[3px] border text-[10px] font-bold transition-all cursor-pointer ${
                                   isExpanded || hasCustomSelected
                                     ? "border-accent bg-accent/10 text-accent"
                                     : "border-slate-200 dark:border-slate-750 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-750"
@@ -725,10 +724,10 @@ export default function DataSyncSummaryView() {
                                   ? { backgroundColor: activeAccent.primary }
                                   : undefined
                               }
-                              className={`inline-flex items-center justify-center gap-1.5 min-w-[82px] px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all ${
+                              className={`inline-flex items-center justify-center gap-1.5 min-w-[82px] px-2.5 py-1.5 rounded-[3px] text-[11px] font-bold transition-all ${
                                 isRowSyncing
                                   ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 cursor-wait"
-                                  : "text-white shadow-2xs hover:opacity-90 active:scale-97 cursor-pointer"
+                                  : "text-white  hover:opacity-90 active:scale-97 cursor-pointer"
                               }`}
                             >
                               <RefreshCw
@@ -762,7 +761,7 @@ export default function DataSyncSummaryView() {
                                       onChange={(e) =>
                                         updateCustomOption(ds.key, "startDate", e.target.value)
                                       }
-                                      className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono text-slate-800 dark:text-slate-200"
+                                      className="px-2 py-1 rounded-[3px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono text-slate-800 dark:text-slate-200"
                                     />
                                   </div>
                                   <div className="flex items-center gap-1.5">
@@ -776,7 +775,7 @@ export default function DataSyncSummaryView() {
                                       onChange={(e) =>
                                         updateCustomOption(ds.key, "endDate", e.target.value)
                                       }
-                                      className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono text-slate-800 dark:text-slate-200"
+                                      className="px-2 py-1 rounded-[3px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono text-slate-800 dark:text-slate-200"
                                     />
                                   </div>
                                 </>
@@ -794,7 +793,7 @@ export default function DataSyncSummaryView() {
                                     onChange={(e) =>
                                       updateCustomOption(ds.key, "date", e.target.value)
                                     }
-                                    className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono text-slate-800 dark:text-slate-200"
+                                    className="px-2 py-1 rounded-[3px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono text-slate-800 dark:text-slate-200"
                                   />
                                 </div>
                               )}
@@ -811,7 +810,7 @@ export default function DataSyncSummaryView() {
                                     onChange={(e) =>
                                       updateCustomOption(ds.key, "monthYear", e.target.value)
                                     }
-                                    className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono text-slate-800 dark:text-slate-200 w-28"
+                                    className="px-2 py-1 rounded-[3px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono text-slate-800 dark:text-slate-200 w-28"
                                   />
                                 </div>
                               )}
@@ -821,7 +820,7 @@ export default function DataSyncSummaryView() {
                                 onClick={() => handleSyncSingle(ds)}
                                 disabled={isRowSyncing}
                                 style={{ backgroundColor: activeAccent.primary }}
-                                className="px-3 py-1 rounded-lg text-white text-[11px] font-bold hover:opacity-90 cursor-pointer disabled:opacity-50"
+                                className="px-3 py-1 rounded-[3px] text-white text-[11px] font-bold hover:opacity-90 cursor-pointer disabled:opacity-50"
                               >
                                 Run Custom Sync
                               </button>
@@ -842,7 +841,7 @@ export default function DataSyncSummaryView() {
       <PipelineMonitorPanel />
 
       {/* 4. Compact Recent Sync Activity Logs */}
-      <div className="rounded-xl bg-white dark:bg-[#0d1424] border border-slate-200/90 dark:border-slate-800 shadow-2xs overflow-hidden">
+      <div className="rounded-[4px] bg-white dark:bg-[#0b1120] border border-slate-300 dark:border-slate-800 overflow-hidden">
         <div className="px-3 py-1.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-900/50">
           <div className="flex items-center gap-2">
             <History size={13} className="text-slate-500" />

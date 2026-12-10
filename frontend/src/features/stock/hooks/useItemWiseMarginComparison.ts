@@ -166,7 +166,7 @@ export const useItemWiseMarginComparison = (active = true) => {
       const blobUrl = window.URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = blobUrl;
-      link.download = `Item_Wise_Monthly_Margin_Report_Comparison_${Date.now()}.xlsx`;
+      link.download = `ITEM WISE MONTHLY MARGIN REPORT COMPARISION_${Date.now()}.xlsx`;
       document.body.appendChild(link);
       link.click();
       link.remove();

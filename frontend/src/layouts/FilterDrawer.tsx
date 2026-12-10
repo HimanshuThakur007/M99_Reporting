@@ -55,9 +55,9 @@ export default function FilterDrawer() {
   const selectStyles = useMemo(() => ({
     control: (provided: any, state: any) => ({
       ...provided,
-      minHeight: "34px",
+      minHeight: "30px",
       fontSize: "11px",
-      borderRadius: "0.5rem",
+      borderRadius: "3px",
       borderColor: state.isFocused
         ? activeAccent.primary
         : isDark
@@ -352,20 +352,20 @@ export default function FilterDrawer() {
         </div>
 
         {/* Footer actions */}
-        <div className="border-t border-slate-100 dark:border-slate-800 p-4 bg-slate-50 dark:bg-slate-900/60 flex items-center gap-2">
+        <div className="border-t border-slate-200 dark:border-slate-800 p-3 bg-slate-50 dark:bg-slate-900/60 flex items-center gap-2">
           <button
             onClick={handleClearFilters}
-            className="flex items-center justify-center gap-1 w-full h-9 rounded-lg border border-slate-200 dark:border-slate-750 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300 transition-colors shadow-2xs cursor-pointer"
+            className="flex items-center justify-center gap-1 w-full h-[30px] rounded-[3px] bg-[#d94136] hover:bg-[#b83228] text-xs font-bold text-white transition-colors cursor-pointer"
           >
             <FilterX size={12} />
-            <span>Reset All</span>
+            <span>Clear</span>
           </button>
           
           <button
             onClick={() => setIsDrawerOpen(false)}
-            className="flex items-center justify-center w-full h-9 rounded-lg bg-primary hover:bg-primary-hover text-xs font-bold text-white transition-colors shadow-md cursor-pointer"
+            className="flex items-center justify-center w-full h-[30px] rounded-[3px] bg-[#2878b5] hover:bg-[#1f6398] text-xs font-bold text-white transition-colors cursor-pointer"
           >
-            <span>Close</span>
+            <span>Done</span>
           </button>
         </div>
       </div>

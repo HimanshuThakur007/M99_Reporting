@@ -198,11 +198,11 @@ export default function ServerConnectivityView() {
   return (
     <div className="space-y-2.5">
       {/* 1. Server Connection Summary Header Card */}
-      <div className="p-3.5 rounded-xl bg-white dark:bg-[#0d1424] border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-3">
+      <div className="p-3.5 rounded-[4px] bg-white dark:bg-[#0b1120] border border-slate-300 dark:border-slate-800 space-y-3">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-start sm:items-center gap-3.5">
             <div
-              className={`p-3.5 rounded-2xl flex items-center justify-center ${
+              className={`p-3.5 rounded-[4px] flex items-center justify-center ${
                 isServerConnected
                   ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shadow-xs"
                   : "bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 shadow-xs"
@@ -269,7 +269,7 @@ export default function ServerConnectivityView() {
                   : "Ping external server to verify connection"
               }
               style={!isServerConnected ? { backgroundColor: activeAccent.primary } : undefined}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-[4px] text-xs font-bold transition-all ${
                 isServerConnected
                   ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 cursor-not-allowed shadow-none"
                   : "text-white shadow-md hover:opacity-90 active:scale-98 cursor-pointer disabled:opacity-50"
@@ -292,7 +292,7 @@ export default function ServerConnectivityView() {
 
         {/* Server Quick Stats */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800/80">
-          <div className="p-3.5 rounded-2xl bg-slate-50/70 dark:bg-slate-850/50 border border-slate-200/60 dark:border-slate-800">
+          <div className="p-3.5 rounded-[4px] bg-slate-50/70 dark:bg-slate-850/50 border border-slate-200/60 dark:border-slate-800">
             <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
               Encryption
             </span>
@@ -302,7 +302,7 @@ export default function ServerConnectivityView() {
             </div>
           </div>
 
-          <div className="p-3.5 rounded-2xl bg-slate-50/70 dark:bg-slate-850/50 border border-slate-200/60 dark:border-slate-800">
+          <div className="p-3.5 rounded-[4px] bg-slate-50/70 dark:bg-slate-850/50 border border-slate-200/60 dark:border-slate-800">
             <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
               Trust Server Cert
             </span>
@@ -312,7 +312,7 @@ export default function ServerConnectivityView() {
             </div>
           </div>
 
-          <div className="p-3.5 rounded-2xl bg-slate-50/70 dark:bg-slate-850/50 border border-slate-200/60 dark:border-slate-800">
+          <div className="p-3.5 rounded-[4px] bg-slate-50/70 dark:bg-slate-850/50 border border-slate-200/60 dark:border-slate-800">
             <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
               {selectedDb} Latency
             </span>
@@ -326,7 +326,7 @@ export default function ServerConnectivityView() {
             </div>
           </div>
 
-          <div className="p-3.5 rounded-2xl bg-slate-50/70 dark:bg-slate-850/50 border border-slate-200/60 dark:border-slate-800">
+          <div className="p-3.5 rounded-[4px] bg-slate-50/70 dark:bg-slate-850/50 border border-slate-200/60 dark:border-slate-800">
             <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
               Connection Pool
             </span>
@@ -344,7 +344,7 @@ export default function ServerConnectivityView() {
         {/* Disconnection Warning & Diagnostics Panel */}
         {!isServerConnected && !loadingStatus && (
           <div className="space-y-4 pt-1">
-            <div className="p-5 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex items-start gap-3.5 text-xs text-amber-900 dark:text-amber-200">
+            <div className="p-5 rounded-[4px] bg-amber-500/10 border border-amber-500/25 flex items-start gap-3.5 text-xs text-amber-900 dark:text-amber-200">
               <AlertCircle size={20} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
               <div className="space-y-3 flex-1">
                 <div>
@@ -358,7 +358,7 @@ export default function ServerConnectivityView() {
 
                 {/* 2 Clear Guidance Steps */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                  <div className="p-3.5 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-amber-300/70 dark:border-amber-900/50 text-[11px] space-y-1">
+                  <div className="p-3.5 rounded-[4px] bg-white/80 dark:bg-slate-900/70 border border-amber-300/70 dark:border-amber-900/50 text-[11px] space-y-1">
                     <div className="flex items-center gap-1.5 font-bold text-amber-950 dark:text-amber-100">
                       <Wifi size={13} className="text-amber-600" />
                       <span>Action 1: Azure Portal NSG</span>
@@ -368,7 +368,7 @@ export default function ServerConnectivityView() {
                     </p>
                   </div>
 
-                  <div className="p-3.5 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-amber-300/70 dark:border-amber-900/50 text-[11px] space-y-1">
+                  <div className="p-3.5 rounded-[4px] bg-white/80 dark:bg-slate-900/70 border border-amber-300/70 dark:border-amber-900/50 text-[11px] space-y-1">
                     <div className="flex items-center gap-1.5 font-bold text-amber-950 dark:text-amber-100">
                       <Terminal size={13} className="text-indigo-600" />
                       <span>Action 2: Windows Server Firewall</span>
@@ -382,7 +382,7 @@ export default function ServerConnectivityView() {
             </div>
 
             {/* Quick Connection Tester Form */}
-            <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-850/60 border border-slate-200 dark:border-slate-800 space-y-3.5">
+            <div className="p-5 rounded-[4px] bg-slate-50 dark:bg-slate-850/60 border border-slate-200 dark:border-slate-800 space-y-3.5">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <span className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                   <Activity size={14} className="text-accent" />
@@ -426,7 +426,7 @@ export default function ServerConnectivityView() {
                     value={testHost}
                     onChange={(e) => setTestHost(e.target.value)}
                     placeholder="20.235.75.118"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-accent/30"
+                    className="w-full px-3 py-2 rounded-[4px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-accent/30"
                   />
                 </div>
                 <div>
@@ -438,7 +438,7 @@ export default function ServerConnectivityView() {
                     value={testPort}
                     onChange={(e) => setTestPort(e.target.value)}
                     placeholder="1433"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-accent/30"
+                    className="w-full px-3 py-2 rounded-[4px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-accent/30"
                   />
                 </div>
                 <div>
@@ -450,7 +450,7 @@ export default function ServerConnectivityView() {
                     value={testDb}
                     onChange={(e) => setTestDb(e.target.value)}
                     placeholder="cpdb"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-accent/30"
+                    className="w-full px-3 py-2 rounded-[4px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-accent/30"
                   />
                 </div>
               </div>
@@ -461,7 +461,7 @@ export default function ServerConnectivityView() {
                   onClick={handleTestConnection}
                   disabled={testingConnection}
                   style={{ backgroundColor: activeAccent.primary }}
-                  className="px-4 py-2 rounded-xl text-white text-xs font-bold shadow-md hover:opacity-90 active:scale-98 transition-all cursor-pointer flex items-center gap-2 disabled:opacity-50"
+                  className="px-4 py-2 rounded-[4px] text-white text-xs font-bold shadow-md hover:opacity-90 active:scale-98 transition-all cursor-pointer flex items-center gap-2 disabled:opacity-50"
                 >
                   <RefreshCw size={13} className={testingConnection ? "animate-spin" : ""} />
                   <span>{testingConnection ? "Testing Route..." : "Run Probe Test"}</span>
@@ -469,7 +469,7 @@ export default function ServerConnectivityView() {
 
                 {testResult && (
                   <div
-                    className={`flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl ${
+                    className={`flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-[4px] ${
                       testResult.status === "connected"
                         ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30"
                         : "bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-500/30"
@@ -501,7 +501,7 @@ export default function ServerConnectivityView() {
         <span className="text-xs font-bold text-slate-400 uppercase tracking-wider pl-1">
           Databases:
         </span>
-        <div className="flex items-center gap-2 p-1.5 rounded-2xl bg-slate-100/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 shadow-2xs">
+        <div className="flex items-center gap-2 p-1.5 rounded-[4px] bg-slate-100/90 dark:bg-slate-900/90 border border-slate-300 dark:border-slate-800">
           {["cpdb", "LOGICDBS99"].map((dbName) => {
             const isSelected = selectedDb === dbName;
             const dbData = statusData?.databases?.[dbName];
@@ -512,7 +512,7 @@ export default function ServerConnectivityView() {
                 key={dbName}
                 onClick={() => setSelectedDb(dbName)}
                 style={isSelected ? { backgroundColor: activeAccent.primary } : undefined}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                className={`flex items-center gap-2 px-4 py-2 rounded-[4px] text-xs font-bold transition-all cursor-pointer ${
                   isSelected
                     ? "text-white shadow-md ring-1 ring-white/20 scale-[1.02]"
                     : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/80 dark:hover:bg-slate-800"
@@ -534,17 +534,17 @@ export default function ServerConnectivityView() {
       {/* 3. Main Split View: Tables List (Left) & Table Inspector (Right) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 min-h-[540px]">
         {/* Left Column: Tables Directory (4 cols) */}
-        <div className="lg:col-span-4 rounded-xl bg-white dark:bg-[#0d1424] border border-slate-200/90 dark:border-slate-800 shadow-2xs p-3.5 flex flex-col space-y-2.5">
+        <div className="lg:col-span-4 rounded-[4px] bg-white dark:bg-[#0b1120] border border-slate-300 dark:border-slate-800 p-3.5 flex flex-col space-y-2.5">
           <div className="flex items-center justify-between pb-1">
             <div className="flex items-center gap-2">
-              <div className="p-1.5 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400">
+              <div className="p-1.5 rounded-[3px] bg-blue-500/10 text-blue-600 dark:text-blue-400">
                 <TableIcon size={16} />
               </div>
               <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
                 Tables in {selectedDb}
               </h3>
             </div>
-            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800/80 px-2.5 py-0.5 rounded-lg">
+            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800/80 px-2.5 py-0.5 rounded-[3px]">
               {tables.length} tables
             </span>
           </div>
@@ -560,7 +560,7 @@ export default function ServerConnectivityView() {
               placeholder="Filter tables..."
               value={tableSearch}
               onChange={(e) => setTableSearch(e.target.value)}
-              className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-750 bg-slate-50 dark:bg-slate-850 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-accent/30"
+              className="w-full pl-8 pr-3 py-2 rounded-[4px] border border-slate-200 dark:border-slate-750 bg-slate-50 dark:bg-slate-850 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-accent/30"
             />
           </div>
 
@@ -594,9 +594,9 @@ export default function ServerConnectivityView() {
                           }
                         : undefined
                     }
-                    className={`w-full text-left p-3 rounded-2xl border transition-all cursor-pointer flex items-center justify-between ${
+                    className={`w-full text-left p-3 rounded-[4px] border transition-all cursor-pointer flex items-center justify-between ${
                       isSelected
-                        ? "shadow-2xs font-semibold ring-1 ring-accent/30"
+                        ? " font-semibold ring-1 ring-accent/30"
                         : "border-transparent hover:border-slate-200 dark:hover:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-850/60 text-slate-700 dark:text-slate-300"
                     }`}
                   >
@@ -631,14 +631,14 @@ export default function ServerConnectivityView() {
         </div>
 
         {/* Right Column: Table Inspector & Data Preview (8 cols) */}
-        <div className="lg:col-span-8 rounded-xl bg-white dark:bg-[#0d1424] border border-slate-200/90 dark:border-slate-800 shadow-2xs p-3.5 flex flex-col space-y-3">
+        <div className="lg:col-span-8 rounded-[4px] bg-white dark:bg-[#0b1120] border border-slate-300 dark:border-slate-800 p-3.5 flex flex-col space-y-3">
           {selectedTable ? (
             <>
               {/* Table Header Bar */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
                 <div>
                   <div className="flex items-center gap-2">
-                    <div className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                    <div className="p-1.5 rounded-[3px] bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
                       <Layers size={16} />
                     </div>
                     <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
@@ -656,11 +656,11 @@ export default function ServerConnectivityView() {
                 </div>
 
                 {/* Sub-tab Switcher */}
-                <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100/90 dark:bg-slate-850 border border-slate-200/80 dark:border-slate-800 shadow-3xs">
+                <div className="flex items-center gap-1 p-1 rounded-[4px] bg-slate-100/90 dark:bg-slate-850 border border-slate-200/80 dark:border-slate-800 shadow-3xs">
                   <button
                     onClick={() => setActiveDetailTab("preview")}
                     style={activeDetailTab === "preview" ? { backgroundColor: activeAccent.primary } : undefined}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] text-xs font-bold transition-all cursor-pointer ${
                       activeDetailTab === "preview"
                         ? "text-white shadow-xs"
                         : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
@@ -672,7 +672,7 @@ export default function ServerConnectivityView() {
                   <button
                     onClick={() => setActiveDetailTab("columns")}
                     style={activeDetailTab === "columns" ? { backgroundColor: activeAccent.primary } : undefined}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] text-xs font-bold transition-all cursor-pointer ${
                       activeDetailTab === "columns"
                         ? "text-white shadow-xs"
                         : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
@@ -684,7 +684,7 @@ export default function ServerConnectivityView() {
                   <button
                     onClick={() => setActiveDetailTab("query")}
                     style={activeDetailTab === "query" ? { backgroundColor: activeAccent.primary } : undefined}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] text-xs font-bold transition-all cursor-pointer ${
                       activeDetailTab === "query"
                         ? "text-white shadow-xs"
                         : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
@@ -706,7 +706,7 @@ export default function ServerConnectivityView() {
                 /* Sub-tab 1: Sample Rows Preview */
                 <div className="flex-1 flex flex-col min-h-0">
                   {tableDetails?.sampleError ? (
-                    <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-xs text-rose-700 dark:text-rose-300">
+                    <div className="p-4 rounded-[4px] bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-xs text-rose-700 dark:text-rose-300">
                       <p className="font-bold">Could not fetch sample rows:</p>
                       <p className="mt-1 font-mono text-[11px]">{tableDetails.sampleError}</p>
                     </div>
@@ -716,7 +716,7 @@ export default function ServerConnectivityView() {
                       <p className="text-xs font-semibold">Table has no rows or is currently offline</p>
                     </div>
                   ) : (
-                    <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-x-auto max-h-[460px] sidebar-scrollbar">
+                    <div className="border border-slate-200 dark:border-slate-800 rounded-[4px] overflow-x-auto max-h-[460px] sidebar-scrollbar">
                       <table className="w-full text-left text-xs">
                         <thead className="bg-slate-100 dark:bg-slate-850 sticky top-0 text-slate-700 dark:text-slate-300 font-extrabold border-b border-slate-200 dark:border-slate-800">
                           <tr>
@@ -733,7 +733,7 @@ export default function ServerConnectivityView() {
                               key={idx}
                               className={
                                 idx % 2 === 0
-                                  ? "bg-white dark:bg-[#0d1424]"
+                                  ? "bg-white dark:bg-[#0b1120]"
                                   : "bg-slate-50/70 dark:bg-[#090e1a]"
                               }
                             >
@@ -756,7 +756,7 @@ export default function ServerConnectivityView() {
                 </div>
               ) : activeDetailTab === "columns" ? (
                 /* Sub-tab 2: Columns / Schema */
-                <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-x-auto max-h-[460px] sidebar-scrollbar">
+                <div className="border border-slate-200 dark:border-slate-800 rounded-[4px] overflow-x-auto max-h-[460px] sidebar-scrollbar">
                   <table className="w-full text-left text-xs">
                     <thead className="bg-slate-100 dark:bg-slate-850 sticky top-0 text-slate-700 dark:text-slate-300 font-extrabold border-b border-slate-200 dark:border-slate-800">
                       <tr>
@@ -807,7 +807,7 @@ export default function ServerConnectivityView() {
                     </span>
                     <button
                       onClick={handleCopyQuery}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all cursor-pointer shadow-3xs"
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all cursor-pointer shadow-3xs"
                     >
                       {copiedQuery ? (
                         <>
@@ -822,7 +822,7 @@ export default function ServerConnectivityView() {
                       )}
                     </button>
                   </div>
-                  <pre className="p-4 rounded-2xl bg-slate-900 text-slate-100 font-mono text-xs leading-relaxed border border-slate-800 overflow-x-auto">
+                  <pre className="p-4 rounded-[4px] bg-slate-900 text-slate-100 font-mono text-xs leading-relaxed border border-slate-800 overflow-x-auto">
                     {generatedQuery}
                   </pre>
                 </div>
