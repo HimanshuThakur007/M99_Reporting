@@ -25,6 +25,7 @@ export interface ReportFilterValues {
   priceRanges?: OptionType[];
   month?: string;
   months?: OptionType[];
+  yearsLimit?: string;
 }
 
 export const EMPTY_REPORT_FILTER_VALUES: ReportFilterValues = {
@@ -57,6 +58,7 @@ export type FilterKey =
   | "dateRange"
   | "month"
   | "months"
+  | "yearsLimit"
   | "itemCode"
   | "branches"
   | "states"
@@ -85,6 +87,10 @@ export interface ReportFilterBarProps {
   monthOptions?: OptionType[];
   selectedMonth?: string;
   onMonthChange?: (monthYear: string) => void;
+  showYearsSelect?: boolean;
+  yearsOptions?: OptionType[];
+  selectedYears?: string;
+  onYearsChange?: (years: string) => void;
   showItemCode?: boolean;
   showBranches?: boolean;
   showStates?: boolean;
@@ -117,6 +123,10 @@ export default function ReportFilterBar({
   monthOptions = [],
   selectedMonth = "",
   onMonthChange,
+  showYearsSelect = false,
+  yearsOptions = [],
+  selectedYears = "",
+  onYearsChange,
   showItemCode = false,
   showBranches = true,
   showStates = false,
@@ -199,13 +209,29 @@ export default function ReportFilterBar({
       });
     }
     if (applied.month && applied.month !== "ALL") {
+      const monthLabel =
+        monthOptions.find((m) => String(m.value) === String(applied.month))
+          ?.label || applied.month;
       activePillItems.push({
         key: "month",
-        label: `Month: ${applied.month}`,
+        label: `Month: ${monthLabel}`,
         className:
           "bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/25",
         btnHoverClass: "hover:text-emerald-950 dark:hover:text-white",
         filterKey: "month",
+      });
+    }
+    if (applied.yearsLimit && applied.yearsLimit !== "ALL") {
+      const yearsLabel =
+        yearsOptions.find((y) => String(y.value) === String(applied.yearsLimit))
+          ?.label || `${applied.yearsLimit}Y`;
+      activePillItems.push({
+        key: "yearsLimit",
+        label: `Years: ${yearsLabel}`,
+        className:
+          "bg-amber-500/10 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/25",
+        btnHoverClass: "hover:text-amber-950 dark:hover:text-white",
+        filterKey: "yearsLimit",
       });
     }
     (applied.months || []).forEach((m) =>
@@ -413,12 +439,50 @@ export default function ReportFilterBar({
                 <CompactSingleSelect
                   options={monthOptions}
                   value={
-                    monthOptions.find((m) => m.value === selectedMonth) ?? null
+                    monthOptions.find(
+                      (m) =>
+                        String(m.value) ===
+                        String(values.month ?? selectedMonth),
+                    ) ?? null
                   }
                   onChange={(opt) => {
-                    if (opt) onMonthChange?.(String(opt.value));
+                    if (opt) {
+                      if (onMonthChange) {
+                        onMonthChange(String(opt.value));
+                      } else {
+                        onChange({ ...values, month: String(opt.value) });
+                      }
+                    }
                   }}
                   placeholder="Select Month..."
+                />
+              </div>
+            )}
+
+            {showYearsSelect && yearsOptions.length > 0 && (
+              <div className="flex-1 min-w-[155px] space-y-0.5">
+                <label className="block text-[9px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Compare Years
+                </label>
+                <CompactSingleSelect
+                  options={yearsOptions}
+                  value={
+                    yearsOptions.find(
+                      (y) =>
+                        String(y.value) ===
+                        String(values.yearsLimit ?? selectedYears),
+                    ) ?? null
+                  }
+                  onChange={(opt) => {
+                    if (opt) {
+                      if (onYearsChange) {
+                        onYearsChange(String(opt.value));
+                      } else {
+                        onChange({ ...values, yearsLimit: String(opt.value) });
+                      }
+                    }
+                  }}
+                  placeholder="All Years..."
                 />
               </div>
             )}

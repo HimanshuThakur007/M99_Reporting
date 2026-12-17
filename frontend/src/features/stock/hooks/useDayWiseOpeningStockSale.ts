@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { api, API_BASE_URL } from "../../../services/api";
 import { useLocalReportFilters } from "../../../hooks/useLocalReportFilters";
 
@@ -81,6 +81,7 @@ export function useDayWiseOpeningStockSale() {
   const [isExporting, setIsExporting] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isFetching, setIsFetching] = useState(false);
+  const lastFetchedKeyRef = useRef<string>("");
 
   const buildParams = useCallback(
     (targetPage: number, targetLimit: number) => {
@@ -115,16 +116,22 @@ export function useDayWiseOpeningStockSale() {
   );
 
   const fetchData = useCallback(
-    async (targetPage: number, targetLimit: number, append: boolean) => {
+    async (targetPage: number, targetLimit: number, append: boolean, force = false) => {
+      const params = buildParams(targetPage, targetLimit);
+      const requestKey = params.toString();
+      if (!force && requestKey === lastFetchedKeyRef.current) {
+        return;
+      }
+
       if (append) {
         setIsFetching(true);
       } else {
         setIsLoading(true);
       }
       try {
-        const params = buildParams(targetPage, targetLimit);
         const res = await api.get("/reports/day-wise-opening-stock-sale", params);
         if (res.success) {
+          lastFetchedKeyRef.current = requestKey;
           setDays(res.days || []);
           const nextRows = res.rows || [];
           setRows((prev) => (append ? [...prev, ...nextRows] : nextRows));
@@ -157,7 +164,7 @@ export function useDayWiseOpeningStockSale() {
 
   const refresh = useCallback(() => {
     setPage(1);
-    fetchData(1, limit, false);
+    fetchData(1, limit, false, true);
   }, [fetchData, limit]);
 
   const exportToExcel = async (hiddenColumns?: Set<string>) => {

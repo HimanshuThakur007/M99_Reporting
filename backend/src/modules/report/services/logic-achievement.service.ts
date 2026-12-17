@@ -158,6 +158,8 @@ export async function detectLogicFinYearSuffix(
   };
 }
 
+let storeAchievementsTableEnsured = false;
+
 export function getCurrentMonthYearStr(): string {
   const d = new Date();
   const months = [
@@ -181,7 +183,7 @@ export function resolvePeriodDates(
   periodStartLabel: string;
 } {
   const now = new Date();
-  const todayStr = now.toISOString().split("T")[0]; // YYYY-MM-DD
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
   const monthNames = [
     "JAN", "FEB", "MAR", "APR", "MAY", "JUN",
@@ -410,89 +412,107 @@ export async function syncAndSaveStoreAchievementsToDb(
     };
   }
 
-  // Ensure table exists in internal DB and indexes support multiple date snapshots
-  try {
-    await prisma.$executeRawUnsafe(`
-      IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'store_achievements')
-      BEGIN
-        CREATE TABLE store_achievements (
-          id INT IDENTITY(1,1) PRIMARY KEY,
-          month_year NVARCHAR(100) NOT NULL,
-          branch_code INT NOT NULL,
-          net_amount FLOAT NOT NULL DEFAULT 0,
-          start_date NVARCHAR(50) NOT NULL DEFAULT '',
-          end_date NVARCHAR(50) NOT NULL DEFAULT '',
-          created_at DATETIME2 NOT NULL DEFAULT CURRENT_TIMESTAMP,
-          updated_at DATETIME2 NOT NULL DEFAULT CURRENT_TIMESTAMP
-        );
-        CREATE UNIQUE INDEX idx_store_ach_unique ON store_achievements (month_year, branch_code, start_date, end_date);
-        CREATE INDEX idx_store_ach_month ON store_achievements (month_year);
-        CREATE INDEX idx_store_ach_branch ON store_achievements (branch_code);
-      END
-      ELSE
-      BEGIN
-        IF COL_LENGTH('store_achievements', 'start_date') IS NULL
+  // Ensure table exists in internal DB once per process
+  if (!storeAchievementsTableEnsured) {
+    try {
+      await prisma.$executeRawUnsafe(`
+        IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'store_achievements')
         BEGIN
-          ALTER TABLE store_achievements ADD start_date NVARCHAR(50) NOT NULL DEFAULT '';
+          CREATE TABLE store_achievements (
+            id INT IDENTITY(1,1) PRIMARY KEY,
+            month_year NVARCHAR(100) NOT NULL,
+            branch_code INT NOT NULL,
+            net_amount FLOAT NOT NULL DEFAULT 0,
+            start_date NVARCHAR(50) NOT NULL DEFAULT '',
+            end_date NVARCHAR(50) NOT NULL DEFAULT '',
+            created_at DATETIME2 NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME2 NOT NULL DEFAULT CURRENT_TIMESTAMP
+          );
+          CREATE UNIQUE INDEX idx_store_ach_unique ON store_achievements (month_year, branch_code, start_date, end_date);
+          CREATE INDEX idx_store_ach_month ON store_achievements (month_year);
+          CREATE INDEX idx_store_ach_branch ON store_achievements (branch_code);
         END
-        IF COL_LENGTH('store_achievements', 'end_date') IS NULL
+        ELSE
         BEGIN
-          ALTER TABLE store_achievements ADD end_date NVARCHAR(50) NOT NULL DEFAULT '';
-        END
+          IF COL_LENGTH('store_achievements', 'start_date') IS NULL
+          BEGIN
+            ALTER TABLE store_achievements ADD start_date NVARCHAR(50) NOT NULL DEFAULT '';
+          END
+          IF COL_LENGTH('store_achievements', 'end_date') IS NULL
+          BEGIN
+            ALTER TABLE store_achievements ADD end_date NVARCHAR(50) NOT NULL DEFAULT '';
+          END
 
-        IF EXISTS (SELECT * FROM sys.indexes WHERE name = 'idx_store_ach_unique' AND object_id = OBJECT_ID('store_achievements'))
-        BEGIN
-          DROP INDEX idx_store_ach_unique ON store_achievements;
-        END
+          IF EXISTS (SELECT * FROM sys.indexes WHERE name = 'idx_store_ach_unique' AND object_id = OBJECT_ID('store_achievements'))
+          BEGIN
+            DROP INDEX idx_store_ach_unique ON store_achievements;
+          END
 
-        IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'idx_store_ach_unique_dates' AND object_id = OBJECT_ID('store_achievements'))
-        BEGIN
-          CREATE UNIQUE INDEX idx_store_ach_unique_dates ON store_achievements (month_year, branch_code, start_date, end_date);
+          IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'idx_store_ach_unique_dates' AND object_id = OBJECT_ID('store_achievements'))
+          BEGIN
+            CREATE UNIQUE INDEX idx_store_ach_unique_dates ON store_achievements (month_year, branch_code, start_date, end_date);
+          END
         END
-      END
-    `);
-  } catch (tErr: any) {
-    console.warn(
-      "[StoreAchievement Sync] Notice creating table / updating index:",
-      tErr?.message,
-    );
+      `);
+      storeAchievementsTableEnsured = true;
+    } catch (tErr: any) {
+      console.warn(
+        "[StoreAchievement Sync] Notice creating table / updating index:",
+        tErr?.message,
+      );
+    }
   }
 
   const sDate = result.startDate || "";
   const eDate = result.endDate || "";
-  let savedCount = 0;
+  const existingRows = await (prisma as any).storeAchievement.findMany({
+    where: {
+      monthYear: activeMonth,
+      startDate: sDate,
+      endDate: eDate,
+    },
+    select: { id: true, branchCode: true },
+  });
+  const existingByBranch = new Map<number, number>(
+    existingRows.map((r: { id: number; branchCode: number }) => [r.branchCode, r.id]),
+  );
+
+  const toCreate: Array<{
+    monthYear: string;
+    branchCode: number;
+    netAmount: number;
+    startDate: string;
+    endDate: string;
+  }> = [];
+  const updateOps: Array<Promise<any>> = [];
 
   for (const [branchCode, item] of result.achievements.entries()) {
-    // Preserve historical snapshots across date ranges
-    const existing = await (prisma as any).storeAchievement.findFirst({
-      where: {
+    const existingId = existingByBranch.get(branchCode);
+    if (existingId != null) {
+      updateOps.push(
+        (prisma as any).storeAchievement.update({
+          where: { id: existingId },
+          data: { netAmount: item.netAmount },
+        }),
+      );
+    } else {
+      toCreate.push({
         monthYear: activeMonth,
         branchCode,
+        netAmount: item.netAmount,
         startDate: sDate,
         endDate: eDate,
-      },
-    });
-
-    if (existing) {
-      await (prisma as any).storeAchievement.update({
-        where: { id: existing.id },
-        data: {
-          netAmount: item.netAmount,
-        },
-      });
-    } else {
-      await (prisma as any).storeAchievement.create({
-        data: {
-          monthYear: activeMonth,
-          branchCode,
-          netAmount: item.netAmount,
-          startDate: sDate,
-          endDate: eDate,
-        },
       });
     }
-    savedCount++;
   }
+
+  if (toCreate.length > 0) {
+    await (prisma as any).storeAchievement.createMany({ data: toCreate });
+  }
+  if (updateOps.length > 0) {
+    await Promise.all(updateOps);
+  }
+  const savedCount = result.achievements.size;
 
   return {
     success: true,

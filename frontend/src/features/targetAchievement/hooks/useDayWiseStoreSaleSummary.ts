@@ -64,7 +64,8 @@ export const useDayWiseStoreSaleSummary = (active: boolean) => {
     },
     enabled: active,
     placeholderData: (prev) => prev,
-    staleTime: 0,
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 
   // Sync resolved monthYear, startDate, endDate from backend on initial load

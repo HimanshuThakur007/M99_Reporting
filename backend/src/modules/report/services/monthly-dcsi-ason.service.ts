@@ -707,7 +707,7 @@ function mapSummaryRow(r: any, selectedMonths: DcsiMonth[] = []): MonthlyDcsiAso
   return row as MonthlyDcsiAsonRow;
 }
 
-export async function getMonthlyDcsiAsonData(filters: MonthlyDcsiAsonFilters = {}) {
+async function prepareSummaryQueryContext(filters: MonthlyDcsiAsonFilters = {}) {
   await ensureMonthlyDcsiAsonSummaryTable();
 
   if (filters.refresh) {
@@ -733,11 +733,6 @@ export async function getMonthlyDcsiAsonData(filters: MonthlyDcsiAsonFilters = {
       ? activeMonths.filter((m) => requestedSet.has(m.toLowerCase()))
       : [];
   const targetMonths = selectedMonths.length > 0 ? selectedMonths : activeMonths;
-
-  const isExport = Boolean(filters.isExport);
-  const page = isExport ? 1 : Math.max(1, Number(filters.page || 1));
-  const limit = isExport ? 500000 : Math.min(2000, Math.max(1, Number(filters.limit || 100)));
-  const offset = (page - 1) * limit;
   const whereSql = buildSummaryWhere(filters, selectedMonths);
 
   const totalSaleQtyExpr = Prisma.raw(
@@ -770,36 +765,18 @@ export async function getMonthlyDcsiAsonData(filters: MonthlyDcsiAsonFilters = {
       .join(",\n")
   );
 
-  const [totalsRes, pageRows] = await Promise.all([
-    prisma.$queryRaw<any[]>(Prisma.sql`
-      SELECT
-        COUNT(*) AS totalRecords,
-        ${totalSaleQtyExpr} AS total_sale_qty,
-        ${totalSaleValExpr} AS total_sale_val,
-        ${sumColsSql}
-      FROM monthly_dcsi_ason_summary WITH (NOLOCK)
-      ${whereSql};
-    `),
-    isExport
-      ? prisma.$queryRaw<any[]>(Prisma.sql`
-          SELECT *
-          FROM monthly_dcsi_ason_summary WITH (NOLOCK)
-          ${whereSql}
-          ORDER BY branch_code ASC, ${orderBySaleValExpr} DESC;
-        `)
-      : prisma.$queryRaw<any[]>(Prisma.sql`
-          SELECT *
-          FROM monthly_dcsi_ason_summary WITH (NOLOCK)
-          ${whereSql}
-          ORDER BY branch_code ASC, ${orderBySaleValExpr} DESC
-          OFFSET ${offset} ROWS FETCH NEXT ${limit} ROWS ONLY;
-        `),
-  ]);
+  const totalsRes = await prisma.$queryRaw<any[]>(Prisma.sql`
+    SELECT
+      COUNT(*) AS totalRecords,
+      ${totalSaleQtyExpr} AS total_sale_qty,
+      ${totalSaleValExpr} AS total_sale_val,
+      ${sumColsSql}
+    FROM monthly_dcsi_ason_summary WITH (NOLOCK)
+    ${whereSql};
+  `);
 
   const tot = totalsRes?.[0] || {};
   const totalRecords = Number(tot.totalRecords || 0);
-  const totalPages = Math.ceil(totalRecords / limit);
-  const rows = (pageRows || []).map((r) => mapSummaryRow(r, selectedMonths));
 
   let grandTotal: MonthlyDcsiAsonRow | null = null;
   if (totalRecords > 0) {
@@ -836,6 +813,50 @@ export async function getMonthlyDcsiAsonData(filters: MonthlyDcsiAsonFilters = {
   }
 
   return {
+    activeMonths,
+    selectedMonths,
+    targetMonths,
+    whereSql,
+    orderBySaleValExpr,
+    totalRecords,
+    grandTotal,
+  };
+}
+
+export async function getMonthlyDcsiAsonData(filters: MonthlyDcsiAsonFilters = {}) {
+  const {
+    activeMonths,
+    selectedMonths,
+    whereSql,
+    orderBySaleValExpr,
+    totalRecords,
+    grandTotal,
+  } = await prepareSummaryQueryContext(filters);
+
+  const isExport = Boolean(filters.isExport);
+  const page = isExport ? 1 : Math.max(1, Number(filters.page || 1));
+  const limit = isExport ? 500000 : Math.min(2000, Math.max(1, Number(filters.limit || 100)));
+  const offset = (page - 1) * limit;
+
+  const pageRows = isExport
+    ? await prisma.$queryRaw<any[]>(Prisma.sql`
+        SELECT *
+        FROM monthly_dcsi_ason_summary WITH (NOLOCK)
+        ${whereSql}
+        ORDER BY branch_code ASC, ${orderBySaleValExpr} DESC;
+      `)
+    : await prisma.$queryRaw<any[]>(Prisma.sql`
+        SELECT *
+        FROM monthly_dcsi_ason_summary WITH (NOLOCK)
+        ${whereSql}
+        ORDER BY branch_code ASC, ${orderBySaleValExpr} DESC
+        OFFSET ${offset} ROWS FETCH NEXT ${limit} ROWS ONLY;
+      `);
+
+  const totalPages = Math.ceil(totalRecords / limit);
+  const rows = (pageRows || []).map((r) => mapSummaryRow(r, selectedMonths));
+
+  return {
     rows,
     allRowsCount: totalRecords,
     grandTotal,
@@ -853,27 +874,30 @@ export async function getMonthlyDcsiAsonData(filters: MonthlyDcsiAsonFilters = {
   };
 }
 
+function escapeCsvField(val: any): string {
+  if (val === null || val === undefined) return "";
+  const str = String(val);
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
 export async function exportMonthlyDcsiAsonExcelStream(
   res: Response,
-  filters: MonthlyDcsiAsonFilters = {}
+  filters: MonthlyDcsiAsonFilters & { format?: string } = {}
 ) {
-  const result = await getMonthlyDcsiAsonData({ ...filters, isExport: true });
+  const {
+    activeMonths,
+    selectedMonths,
+    whereSql,
+    orderBySaleValExpr,
+    totalRecords,
+    grandTotal,
+  } = await prepareSummaryQueryContext(filters);
+
   const exportMonths: DcsiMonth[] =
-    result.summaryMetrics.selectedMonths && result.summaryMetrics.selectedMonths.length > 0
-      ? result.summaryMetrics.selectedMonths
-      : result.summaryMetrics.months;
-
-  res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-  res.setHeader("Content-Disposition", `attachment; filename="monthly_dcsi_ason.xlsx"`);
-
-  const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({
-    stream: res,
-    useStyles: true,
-    useSharedStrings: true,
-  });
-  const sheet = workbook.addWorksheet("Monthly DCSI Ason", {
-    views: [{ state: "frozen", xSplit: 2, ySplit: 2 }],
-  });
+    selectedMonths.length > 0 ? selectedMonths : activeMonths;
 
   const headers: string[] = [
     "Branch_Code",
@@ -907,15 +931,6 @@ export async function exportMonthlyDcsiAsonExcelStream(
     colWidths.push(12, 16, 16, 18, 12, 16, 14, 16, 18, 20);
   }
 
-  sheet.columns = colWidths.map((w) => ({ width: w }));
-
-  const thinBorder: Partial<ExcelJS.Borders> = {
-    top: { style: "thin", color: { argb: "FFD0D7DE" } },
-    left: { style: "thin", color: { argb: "FFD0D7DE" } },
-    bottom: { style: "thin", color: { argb: "FFD0D7DE" } },
-    right: { style: "thin", color: { argb: "FFD0D7DE" } },
-  };
-
   const toRowArray = (r: MonthlyDcsiAsonRow, isTotal = false): any[] => {
     const arr: any[] = [
       isTotal ? "" : r.branchCode,
@@ -947,10 +962,59 @@ export async function exportMonthlyDcsiAsonExcelStream(
     return arr;
   };
 
-  // Row 1: Grand Total row (grey fill on metric columns, matching the screenshot)
-  const totalArr = result.grandTotal
-    ? toRowArray(result.grandTotal, true)
-    : headers.map(() => "");
+  const totalArr = grandTotal ? toRowArray(grandTotal, true) : headers.map(() => "");
+  const CHUNK_SIZE = 2500;
+  const isCsv = String(filters.format || "").toLowerCase() === "csv";
+
+  if (isCsv) {
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="monthly_dcsi_ason.csv"`);
+    res.write("\uFEFF");
+    res.write(totalArr.map(escapeCsvField).join(",") + "\r\n");
+    res.write(headers.map(escapeCsvField).join(",") + "\r\n");
+
+    for (let offset = 0; offset < totalRecords; offset += CHUNK_SIZE) {
+      const chunkRows = await prisma.$queryRaw<any[]>(Prisma.sql`
+        SELECT *
+        FROM monthly_dcsi_ason_summary WITH (NOLOCK)
+        ${whereSql}
+        ORDER BY branch_code ASC, ${orderBySaleValExpr} DESC
+        OFFSET ${offset} ROWS FETCH NEXT ${CHUNK_SIZE} ROWS ONLY;
+      `);
+      if (!chunkRows || chunkRows.length === 0) break;
+      const lines = chunkRows.map((raw) =>
+        toRowArray(mapSummaryRow(raw, selectedMonths), false).map(escapeCsvField).join(",")
+      );
+      res.write(lines.join("\r\n") + "\r\n");
+    }
+
+    res.end();
+    return;
+  }
+
+  res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  res.setHeader("Content-Disposition", `attachment; filename="monthly_dcsi_ason.xlsx"`);
+
+  // Disable sharedStrings so WorkbookWriter streams inline strings in O(1) memory without global deduplication
+  const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({
+    stream: res,
+    useStyles: true,
+    useSharedStrings: false,
+  });
+  const sheet = workbook.addWorksheet("Monthly DCSI Ason", {
+    views: [{ state: "frozen", xSplit: 2, ySplit: 2 }],
+  });
+
+  sheet.columns = colWidths.map((w) => ({ width: w }));
+
+  const thinBorder: Partial<ExcelJS.Borders> = {
+    top: { style: "thin", color: { argb: "FFD0D7DE" } },
+    left: { style: "thin", color: { argb: "FFD0D7DE" } },
+    bottom: { style: "thin", color: { argb: "FFD0D7DE" } },
+    right: { style: "thin", color: { argb: "FFD0D7DE" } },
+  };
+
+  // Row 1: Grand Total row (grey fill on metric columns)
   const row1 = sheet.addRow(totalArr);
   row1.height = 20;
   row1.eachCell({ includeEmpty: true }, (cell, colNumber) => {
@@ -978,10 +1042,20 @@ export async function exportMonthlyDcsiAsonExcelStream(
   });
   row2.commit();
 
-  // Row 3+: All data rows
-  for (const r of result.rows) {
-    const dataRow = sheet.addRow(toRowArray(r, false));
-    dataRow.commit();
+  // Row 3+: Stream all data rows in DB chunks so memory stays flat and bytes flush immediately
+  for (let offset = 0; offset < totalRecords; offset += CHUNK_SIZE) {
+    const chunkRows = await prisma.$queryRaw<any[]>(Prisma.sql`
+      SELECT *
+      FROM monthly_dcsi_ason_summary WITH (NOLOCK)
+      ${whereSql}
+      ORDER BY branch_code ASC, ${orderBySaleValExpr} DESC
+      OFFSET ${offset} ROWS FETCH NEXT ${CHUNK_SIZE} ROWS ONLY;
+    `);
+    if (!chunkRows || chunkRows.length === 0) break;
+    for (const raw of chunkRows) {
+      const dataRow = sheet.addRow(toRowArray(mapSummaryRow(raw, selectedMonths), false));
+      dataRow.commit();
+    }
   }
 
   await workbook.commit();

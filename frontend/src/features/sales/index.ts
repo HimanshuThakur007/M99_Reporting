@@ -17,8 +17,3 @@ export { useVendorSaleComparison } from "./hooks/useVendorSaleComparison";
 export * from "./types/deptSaleComparison.types";
 export * from "./types/subcatSaleComparison.types";
 export * from "./types/vendorSaleComparison.types";
-
-// Data
-export * from "./data/deptSaleComparisonData";
-export * from "./data/subcatSaleComparisonData";
-export * from "./data/vendorSaleComparisonData";

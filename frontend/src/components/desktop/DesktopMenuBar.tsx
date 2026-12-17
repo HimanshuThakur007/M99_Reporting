@@ -10,10 +10,12 @@ import {
   ChevronDown,
   SlidersHorizontal,
   Database,
+  Users,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useTheme } from "../../context/ThemeContext";
 import { useDesktop, MOD_KEY } from "../../context/DesktopContext";
+import { useAuth } from "../../context/AuthContext";
 import M99Logo from "../../assets/images/M_LOGO.png";
 import SmallLogo from "../../assets/images/logo1.png";
 
@@ -41,6 +43,8 @@ export default function DesktopMenuBar({
   const navigate = useNavigate();
   const { isDark, setThemeMode } = useTheme();
   const { openApp, setQuickJumpOpen } = useDesktop();
+  const { user, logout, getRoleMeta } = useAuth();
+  const roleMeta = getRoleMeta(user?.role);
 
   const [profileOpen, setProfileOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
@@ -123,21 +127,40 @@ export default function DesktopMenuBar({
             >
               <User size={12} className="text-white/85" />
               <span className="hidden sm:inline truncate max-w-[140px]">
-                Portal Admin
+                {user?.name || "Portal User"}
               </span>
               <ChevronDown size={11} className="opacity-80" />
             </button>
 
             {profileOpen && (
-              <div className="absolute left-0 top-full mt-1 w-48 rounded bg-white dark:bg-[#0f172a] border border-slate-300 dark:border-slate-700 shadow-lg py-1 z-50 text-[11px] text-slate-700 dark:text-slate-200">
-                <div className="px-3 py-1.5 border-b border-slate-200 dark:border-slate-800">
-                  <div className="font-bold text-slate-900 dark:text-white">
-                    Administrator
+              <div className="absolute left-0 top-full mt-1 w-52 rounded bg-white dark:bg-[#0f172a] border border-slate-300 dark:border-slate-700 shadow-lg py-1 z-50 text-[11px] text-slate-700 dark:text-slate-200">
+                <div className="px-3 py-1.5 border-b border-slate-200 dark:border-slate-800 space-y-1">
+                  <div className="font-bold text-slate-900 dark:text-white truncate">
+                    {user?.name || "Authenticated User"}
                   </div>
-                  <div className="text-[10px] text-slate-400">
-                    Reporting Portal Session
+                  <div className="text-[10px] text-slate-400 truncate">
+                    {user?.email || "Reporting Portal Session"}
                   </div>
+                  <span
+                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[3px] border text-[9px] font-extrabold uppercase tracking-wider ${roleMeta.badgeClass}`}
+                  >
+                    <span className={`h-1.5 w-1.5 rounded-full ${roleMeta.dotClass}`} />
+                    {roleMeta.label}
+                  </span>
                 </div>
+                {user?.role === "ADMIN" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileOpen(false);
+                      openApp("/admin/users");
+                    }}
+                    className="w-full flex items-center gap-2 px-3 py-1.5 hover:bg-[#0d6b8b] hover:text-white text-left cursor-pointer"
+                  >
+                    <Users size={12} />
+                    <span>User &amp; Role Access</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -151,9 +174,10 @@ export default function DesktopMenuBar({
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
                     setProfileOpen(false);
-                    navigate("/");
+                    await logout();
+                    navigate("/", { replace: true });
                   }}
                   className="w-full flex items-center gap-2 px-3 py-1.5 hover:bg-rose-600 hover:text-white text-rose-600 dark:text-rose-400 text-left cursor-pointer"
                 >

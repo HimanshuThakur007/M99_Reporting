@@ -1,36 +1,98 @@
 import { stripHiddenColumnsFromWorkbook } from "../../../utils/excelHiddenColumns";
-import { useState, useMemo, useCallback } from "react";
+import { useMemo, useCallback } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type ExcelJS from "exceljs";
-import {
-  DEPT_SALE_COMPARISON_DATA,
-  DEPT_SALE_COMPARISON_TOTAL_ROW,
-  STORE_COUNTS_CONFIG,
-} from "../data/deptSaleComparisonData";
+import { api } from "../../../services/api";
+import { useLocalReportFilters } from "../../../hooks/useLocalReportFilters";
 import type {
+  DeptSaleAvailableMonth,
+  DeptSaleComparisonApiData,
   DeptSaleComparisonRow,
-  StoreCountHeader,
+  DeptSaleComparisonSummary,
+  DeptSalePeriod,
 } from "../types/deptSaleComparison.types";
 
+interface DeptSaleComparisonApiResponse {
+  success: boolean;
+  data: DeptSaleComparisonApiData;
+}
+
 export function useDeptSaleComparison() {
-  const [data, setData] = useState<DeptSaleComparisonRow[]>(
-    DEPT_SALE_COMPARISON_DATA
-  );
-  const [storeCounts] = useState<StoreCountHeader>(STORE_COUNTS_CONFIG);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const queryClient = useQueryClient();
+  const localFilters = useLocalReportFilters({
+    month: "ALL",
+    yearsLimit: "ALL",
+  });
+  const { applied } = localFilters;
+
+  const selectedMonthNo =
+    applied.month && applied.month !== "ALL" ? Number(applied.month) : undefined;
+  const selectedYears =
+    applied.yearsLimit && applied.yearsLimit !== "ALL"
+      ? Number(applied.yearsLimit)
+      : undefined;
+
+  const queryParams = useMemo(() => {
+    const params = new URLSearchParams();
+    if (selectedMonthNo) params.append("month", String(selectedMonthNo));
+    if (selectedYears) params.append("years", String(selectedYears));
+    applied.branches.forEach((b) => params.append("branches", String(b.value)));
+    applied.departments.forEach((d) =>
+      params.append("departments", String(d.value)),
+    );
+    (applied.sourcing || []).forEach((s) =>
+      params.append("sourcing", String(s.value)),
+    );
+    return params;
+  }, [
+    selectedMonthNo,
+    selectedYears,
+    applied.branches,
+    applied.departments,
+    applied.sourcing,
+  ]);
+
+  const { data: queryRes, isFetching: isLoading } = useQuery({
+    queryKey: [
+      "dept-sale-comparison",
+      selectedMonthNo ?? "auto",
+      selectedYears ?? "all",
+      applied.branches.map((b) => b.value),
+      applied.departments.map((d) => d.value),
+      (applied.sourcing || []).map((s) => s.value),
+    ],
+    queryFn: () =>
+      api.get<DeptSaleComparisonApiResponse>(
+        "/reports/sales/dept-comparison",
+        queryParams,
+      ),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  const apiData = queryRes?.data;
+  const data: DeptSaleComparisonRow[] = apiData?.rows || [];
+  const periods: DeptSalePeriod[] = apiData?.periods || [];
+  const availableMonths: DeptSaleAvailableMonth[] =
+    apiData?.availableMonths || [];
+  const activeMonth = apiData?.selectedMonth || {
+    monthNo: selectedMonthNo ?? 1,
+    monthName: "January",
+  };
+  const summary: DeptSaleComparisonSummary | null = apiData?.summary || null;
 
   const pinnedBottomRowData = useMemo(() => {
-    return [DEPT_SALE_COMPARISON_TOTAL_ROW];
-  }, []);
+    if (!apiData?.totalRow || data.length === 0) return [];
+    return [apiData.totalRow];
+  }, [apiData?.totalRow, data.length]);
 
   const refreshData = useCallback(() => {
-    setIsLoading(true);
-    setTimeout(() => {
-      setData([...DEPT_SALE_COMPARISON_DATA]);
-      setIsLoading(false);
-    }, 400);
-  }, []);
+    queryClient.invalidateQueries({ queryKey: ["dept-sale-comparison"] });
+  }, [queryClient]);
 
   const exportToExcel = useCallback(async () => {
+    if (periods.length === 0 || data.length === 0) return;
+
     try {
       const { default: ExcelJS } = await import("exceljs");
 
@@ -38,24 +100,20 @@ export function useDeptSaleComparison() {
       workbook.creator = "Reporting App";
       workbook.created = new Date();
 
-      const worksheet = workbook.addWorksheet(
-        "Dept Wise Sale Comparison",
-        {
-          views: [{ showGridLines: true }],
-        }
-      );
+      const worksheet = workbook.addWorksheet("Dept Wise Sale Comparison", {
+        views: [{ showGridLines: true }],
+      });
 
-      // Fills matching the exact screenshot
       const yellowHeaderFill: ExcelJS.Fill = {
         type: "pattern",
         pattern: "solid",
-        fgColor: { argb: "FFFFFF00" }, // Bright Yellow
+        fgColor: { argb: "FFFFFF00" },
       };
 
       const blueHeaderFill: ExcelJS.Fill = {
         type: "pattern",
         pattern: "solid",
-        fgColor: { argb: "FF44B3E1" }, // Cyan / Sky Blue
+        fgColor: { argb: "FF44B3E1" },
       };
 
       const thinBorder: Partial<ExcelJS.Borders> = {
@@ -65,11 +123,12 @@ export function useDeptSaleComparison() {
         right: { style: "thin", color: { argb: "FF000000" } },
       };
 
+      const totalCols = 2 + periods.length;
+
       // Row 1: Banner
-      worksheet.mergeCells("A1:E1");
-      const bannerCell = worksheet.getCell("A1");
-      bannerCell.value =
-        "Same Month Last Year vs Current Year Month Department wise Sale Comparison";
+      worksheet.mergeCells(1, 1, 1, totalCols);
+      const bannerCell = worksheet.getCell(1, 1);
+      bannerCell.value = `Same Month Last Year vs Current Year Month (${activeMonth.monthName}) Department wise Sale Comparison`;
       bannerCell.fill = {
         type: "pattern",
         pattern: "solid",
@@ -77,53 +136,42 @@ export function useDeptSaleComparison() {
       };
       bannerCell.font = { bold: true, size: 11, color: { argb: "FF000000" } };
       bannerCell.alignment = { vertical: "middle", horizontal: "center" };
-      bannerCell.border = thinBorder;
+      for (let c = 1; c <= totalCols; c++) {
+        worksheet.getCell(1, c).border = thinBorder;
+      }
       worksheet.getRow(1).height = 24;
 
-      // Row 2: Store Counts ("NO OF STORE", "", 72, 80, 95)
-      worksheet.mergeCells("A2:B2");
-      const r2NoStore = worksheet.getCell("A2");
+      // Row 2: Store Counts ("NO OF STORE", "", storeCount1, storeCount2, ...)
+      worksheet.mergeCells(2, 1, 2, 2);
+      const r2NoStore = worksheet.getCell(2, 1);
       r2NoStore.value = "NO OF STORE";
       r2NoStore.fill = yellowHeaderFill;
       r2NoStore.font = { bold: true, size: 10, color: { argb: "FFFF0000" } };
       r2NoStore.alignment = { vertical: "middle", horizontal: "center" };
       r2NoStore.border = thinBorder;
-      worksheet.getCell("B2").border = thinBorder;
+      worksheet.getCell(2, 2).border = thinBorder;
 
-      const c72 = worksheet.getCell("C2");
-      c72.value = storeCounts.jan24;
-      c72.fill = yellowHeaderFill;
-      c72.font = { bold: true, size: 10, color: { argb: "FFFF0000" } };
-      c72.alignment = { vertical: "middle", horizontal: "center" };
-      c72.border = thinBorder;
+      periods.forEach((p, idx) => {
+        const cell = worksheet.getCell(2, 3 + idx);
+        cell.value = p.storeCount;
+        cell.fill = yellowHeaderFill;
+        cell.font = { bold: true, size: 10, color: { argb: "FFFF0000" } };
+        cell.alignment = { vertical: "middle", horizontal: "center" };
+        cell.border = thinBorder;
+      });
+      worksheet.getRow(2).height = 20;
 
-      const c80 = worksheet.getCell("D2");
-      c80.value = storeCounts.jan25;
-      c80.fill = yellowHeaderFill;
-      c80.font = { bold: true, size: 10, color: { argb: "FFFF0000" } };
-      c80.alignment = { vertical: "middle", horizontal: "center" };
-      c80.border = thinBorder;
-
-      const c95 = worksheet.getCell("E2");
-      c95.value = storeCounts.jan26;
-      c95.fill = yellowHeaderFill;
-      c95.font = { bold: true, size: 10, color: { argb: "FFFF0000" } };
-      c95.alignment = { vertical: "middle", horizontal: "center" };
-      c95.border = thinBorder;
-      worksheet.getRow(2).height = 22;
-
-      // Row 3: Column Headers ("DEPARTMENT", "LOCAL/IMPORT", "Jan-24", "Jan-25", "Jan-26")
-      const r3Headers = ["DEPARTMENT", "LOCAL/IMPORT", "Jan-24", "Jan-25", "Jan-26"];
-      const headerRow3 = worksheet.addRow(r3Headers);
-      headerRow3.height = 24;
-
-      headerRow3.eachCell((cell, colNumber) => {
+      // Row 3: Column Headers
+      const headerRow = worksheet.addRow([
+        "DEPARTMENT",
+        "LOCAL/IMPORT",
+        ...periods.map((p) => p.label),
+      ]);
+      headerRow.height = 22;
+      headerRow.eachCell((cell) => {
         cell.fill = blueHeaderFill;
         cell.font = { bold: true, size: 10, color: { argb: "FF000000" } };
-        cell.alignment = {
-          vertical: "middle",
-          horizontal: colNumber === 1 ? "left" : "center",
-        };
+        cell.alignment = { vertical: "middle", horizontal: "center" };
         cell.border = thinBorder;
       });
 
@@ -132,58 +180,57 @@ export function useDeptSaleComparison() {
         const excelRow = worksheet.addRow([
           row.department,
           row.localImport,
-          row.jan24,
-          row.jan25,
-          row.jan26,
+          ...periods.map((p) => row.values[p.key] ?? 0),
         ]);
-        excelRow.height = 20;
-
+        excelRow.height = 19;
         excelRow.eachCell((cell, colNumber) => {
+          cell.font = {
+            size: 10,
+            bold: colNumber === 1,
+            color: { argb: "FF000000" },
+          };
           cell.border = thinBorder;
-          cell.font = { size: 9.5, color: { argb: "FF000000" } };
-          if (colNumber === 1) {
-            cell.alignment = { vertical: "middle", horizontal: "left" };
+          if (colNumber >= 3) {
+            cell.alignment = { vertical: "middle", horizontal: "right" };
+            cell.numFmt = "#,##0.00";
           } else if (colNumber === 2) {
             cell.alignment = { vertical: "middle", horizontal: "center" };
           } else {
-            cell.alignment = { vertical: "middle", horizontal: "right" };
-            if (typeof cell.value === "number") {
-              cell.numFmt = "#,##0";
-            }
+            cell.alignment = { vertical: "middle", horizontal: "left" };
           }
         });
       });
 
-      // Pinned Bottom Total Row
-      const totalRow = worksheet.addRow([
-        "TOTAL",
-        "",
-        DEPT_SALE_COMPARISON_TOTAL_ROW.jan24,
-        DEPT_SALE_COMPARISON_TOTAL_ROW.jan25,
-        DEPT_SALE_COMPARISON_TOTAL_ROW.jan26,
-      ]);
-      totalRow.height = 22;
-
-      totalRow.eachCell((cell, colNumber) => {
-        cell.border = thinBorder;
-        cell.font = { bold: true, size: 10, color: { argb: "FF000000" } };
-        if (colNumber <= 2) {
-          cell.alignment = { vertical: "middle", horizontal: "center" };
-        } else {
-          cell.alignment = { vertical: "middle", horizontal: "right" };
-          if (typeof cell.value === "number") {
-            cell.numFmt = "#,##0";
+      // Total Row
+      if (apiData?.totalRow) {
+        const totalRow = worksheet.addRow([
+          "TOTAL",
+          "",
+          ...periods.map((p) => apiData.totalRow.values[p.key] ?? 0),
+        ]);
+        totalRow.height = 22;
+        totalRow.eachCell((cell, colNumber) => {
+          cell.font = { bold: true, size: 10, color: { argb: "FF000000" } };
+          cell.border = {
+            top: { style: "medium", color: { argb: "FF000000" } },
+            left: { style: "thin", color: { argb: "FF000000" } },
+            bottom: { style: "double", color: { argb: "FF000000" } },
+            right: { style: "thin", color: { argb: "FF000000" } },
+          };
+          if (colNumber >= 3) {
+            cell.alignment = { vertical: "middle", horizontal: "right" };
+            cell.numFmt = "#,##0.00";
+          } else {
+            cell.alignment = { vertical: "middle", horizontal: "left" };
           }
-        }
-      });
+        });
+      }
 
-      worksheet.columns = [
-        { width: 32 }, // DEPARTMENT
-        { width: 18 }, // LOCAL/IMPORT
-        { width: 16 }, // Jan-24
-        { width: 16 }, // Jan-25
-        { width: 16 }, // Jan-26
-      ];
+      worksheet.getColumn(1).width = 28;
+      worksheet.getColumn(2).width = 16;
+      periods.forEach((_, idx) => {
+        worksheet.getColumn(3 + idx).width = 18;
+      });
 
       stripHiddenColumnsFromWorkbook(workbook);
       const buffer = await workbook.xlsx.writeBuffer();
@@ -191,26 +238,26 @@ export function useDeptSaleComparison() {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       });
       const url = window.URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `SALE COMPARISON Y TO Y (MONTH TO MONTH) (BRANCH WISE & DEPARTMENT WISE)_${new Date()
-        .toISOString()
-        .slice(0, 10)}.xlsx`;
-      document.body.appendChild(anchor);
-      anchor.click();
-      document.body.removeChild(anchor);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `Dept_Wise_Sale_Comparison_${activeMonth.monthName}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      link.click();
       window.URL.revokeObjectURL(url);
     } catch (err) {
-      console.error("Failed to export Excel:", err);
+      console.error("Failed to export Dept Sale Comparison to Excel:", err);
     }
-  }, [data, storeCounts]);
+  }, [periods, data, activeMonth.monthName, apiData?.totalRow]);
 
   return {
     data,
-    storeCounts,
+    periods,
+    availableMonths,
+    activeMonth,
+    summary,
     pinnedBottomRowData,
     isLoading,
     refreshData,
     exportToExcel,
+    localFilters,
   };
 }

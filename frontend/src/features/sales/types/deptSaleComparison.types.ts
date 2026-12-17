@@ -1,15 +1,43 @@
+export interface DeptSalePeriod {
+  key: string;
+  finYear: number;
+  finYearMonth: number;
+  label: string;
+  storeCount: number;
+}
+
 export interface DeptSaleComparisonRow {
-  id: string | number;
+  id: string;
   department: string;
   localImport: string;
-  jan24: number | null;
-  jan25: number | null;
-  jan26: number | null;
+  values: Record<string, number | null>;
   isTotalRow?: boolean;
 }
 
-export interface StoreCountHeader {
-  jan24: number;
-  jan25: number;
-  jan26: number;
+export interface DeptSaleAvailableMonth {
+  monthNo: number;
+  monthName: string;
+  yearsCount: number;
+}
+
+export interface DeptSaleComparisonSummary {
+  rowCount: number;
+  departmentCount: number;
+  latestYearLabel: string;
+  latestYearTotal: number;
+  prevYearLabel: string | null;
+  prevYearTotal: number | null;
+  yoyGrowthPct: number | null;
+}
+
+export interface DeptSaleComparisonApiData {
+  selectedMonth: {
+    monthNo: number;
+    monthName: string;
+  };
+  availableMonths: DeptSaleAvailableMonth[];
+  periods: DeptSalePeriod[];
+  rows: DeptSaleComparisonRow[];
+  totalRow: DeptSaleComparisonRow;
+  summary: DeptSaleComparisonSummary;
 }

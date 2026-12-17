@@ -21,6 +21,7 @@ import {
   SlidersHorizontal,
   RefreshCw,
   Tag,
+  Users,
 } from "lucide-react";
 
 import type { SidebarSectionType } from "../types/sidebar.types";
@@ -326,6 +327,13 @@ export const sidebarSections: SidebarSectionType[] = [
     id: 4,
     section: "Preferences",
     items: [
+      {
+        id: 43,
+        title: "User & Role Access",
+        tooltip: "Manage portal users, roles & branch assignments",
+        icon: Users,
+        path: "/admin/users",
+      },
       {
         id: 41,
         title: "Settings",

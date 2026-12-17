@@ -209,7 +209,7 @@ export default function ApiCatalogPage() {
         },
       };
 
-      if ((apiItem.method === "POST" || apiItem.method === "PUT") && apiItem.exampleRequest?.body) {
+      if ((apiItem.method === "POST" || apiItem.method === "PUT" || apiItem.method === "PATCH") && apiItem.exampleRequest?.body) {
         options.body = JSON.stringify(apiItem.exampleRequest.body);
       }
 
@@ -345,7 +345,7 @@ export default function ApiCatalogPage() {
             </div>
 
             <div className="flex items-center p-0.5 rounded-[3px] bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700">
-              {(["ALL", "GET", "POST", "DELETE"] as const).map((method) => {
+              {(["ALL", "GET", "POST", "PATCH", "DELETE"] as const).map((method) => {
                 const isActive = selectedMethod === method;
                 return (
                   <button

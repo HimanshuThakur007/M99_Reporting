@@ -90,6 +90,8 @@ export const useMonthlySaleReport = (active: boolean) => {
     },
     enabled: active,
     placeholderData: (prev) => prev,
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 
   // Handle page appends and headers

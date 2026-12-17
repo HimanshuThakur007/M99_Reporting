@@ -6,13 +6,32 @@ datasource db {
   provider = "sqlserver"
 }
 
+model Role {
+  id          Int      @id @default(autoincrement())
+  code        String   @unique
+  label       String
+  description String?  @db.Text
+  permissions String   @db.Text // JSON array of permission strings
+  badgeTone   String   @default("teal") @map("badge_tone")
+  isSystem    Boolean  @default(false) @map("is_system")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("roles")
+}
+
 model User {
-  id        Int      @id @default(autoincrement())
-  name      String
-  email     String   @unique
-  password  String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id          Int       @id @default(autoincrement())
+  name        String
+  email       String    @unique
+  password    String
+  role        String    @default("STORE_USER")
+  isActive    Boolean   @default(true) @map("is_active")
+  branchCode  Int?      @map("branch_code")
+  department  String?
+  lastLoginAt DateTime? @map("last_login_at")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   @@map("users")
 }

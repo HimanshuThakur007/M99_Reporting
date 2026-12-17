@@ -7,9 +7,11 @@ import {
   Moon,
   Database,
   Settings,
+  Users,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useTheme } from "../context/ThemeContext";
+import { useAuth } from "../context/AuthContext";
 
 interface HeaderProps {
   onOpenMobileMenu: () => void;
@@ -30,8 +32,17 @@ export default function Header({
 }: HeaderProps) {
   const navigate = useNavigate();
   const { isDark, setThemeMode } = useTheme();
+  const { user, logout, getRoleMeta } = useAuth();
   const [profileOpen, setProfileOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
+
+  const initials = (user?.name || "User")
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join("") || "U";
+  const roleMeta = getRoleMeta(user?.role);
 
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {
@@ -166,23 +177,46 @@ export default function Header({
             aria-expanded={profileOpen}
             aria-haspopup="menu"
             className="h-8 w-8 rounded-full bg-primary text-white font-black text-xs flex items-center justify-center border border-white/20 dark:border-slate-700 shadow-sm cursor-pointer"
+            title={user ? `${user.name} (${roleMeta.label})` : "Profile"}
           >
-            AD
+            {initials}
           </button>
           {profileOpen && (
             <div className="absolute right-0 top-full pt-2 z-50">
               <div
                 role="menu"
-                className="bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 p-2 rounded-xl shadow-xl w-36 text-[10px] font-bold text-slate-700 dark:text-slate-300"
+                className="bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 p-2 rounded-xl shadow-xl w-52 text-[10px] font-bold text-slate-700 dark:text-slate-300"
               >
-                <div className="px-2 py-1 border-b border-slate-100 dark:border-slate-800 mb-1">
-                  <span className="block font-black text-slate-900 dark:text-white">
-                    Admin User
+                <div className="px-2 py-1.5 border-b border-slate-100 dark:border-slate-800 mb-1 space-y-1">
+                  <span className="block font-black text-[11px] text-slate-900 dark:text-white truncate">
+                    {user?.name || "Authenticated User"}
                   </span>
-                  <span className="text-[8px] text-slate-400 uppercase tracking-wider">
-                    ERP Operations
+                  <span className="block text-[9px] text-slate-400 truncate">
+                    {user?.email || "portal@m99.com"}
                   </span>
+                  <div className="flex items-center gap-1.5 pt-0.5">
+                    <span
+                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[3px] border text-[8.5px] font-extrabold uppercase tracking-wider ${roleMeta.badgeClass}`}
+                    >
+                      <span className={`h-1.5 w-1.5 rounded-full ${roleMeta.dotClass}`} />
+                      {roleMeta.label}
+                    </span>
+                  </div>
                 </div>
+                {user?.role === "ADMIN" && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setProfileOpen(false);
+                      navigate("/admin/users");
+                    }}
+                    className="w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-left cursor-pointer transition-colors mb-0.5"
+                  >
+                    <Users size={11} />
+                    <span>User &amp; Role Management</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   role="menuitem"
@@ -198,9 +232,10 @@ export default function Header({
                 <button
                   type="button"
                   role="menuitem"
-                  onClick={() => {
+                  onClick={async () => {
                     setProfileOpen(false);
-                    navigate("/");
+                    await logout();
+                    navigate("/", { replace: true });
                   }}
                   className="w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/30 text-rose-600 text-left cursor-pointer transition-colors"
                 >

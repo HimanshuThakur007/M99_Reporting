@@ -156,6 +156,11 @@ export default function DateRangePicker({
         from: startOfMonth(subMonths(today, 2)),
         to: endToday,
       },
+      {
+        label: "12 Nov 2026 – Till Now",
+        from: new Date(2026, 10, 12),
+        to: endToday,
+      },
     ];
     return raw
       .filter((p) => (!minDateObj || p.to >= minDateObj) && (!maxDateObj || p.from <= maxDateObj))

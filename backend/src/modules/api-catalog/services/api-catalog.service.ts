@@ -369,6 +369,7 @@ export interface ApiCatalogStats {
     POST: number;
     DELETE: number;
     PUT: number;
+    PATCH: number;
   };
   modules: string[];
 }
@@ -605,6 +606,7 @@ export async function getApiCatalogFromDb(query: ApiCatalogFilterQuery = {}): Pr
     let postCount = 0;
     let delCount = 0;
     let putCount = 0;
+    let patchCount = 0;
 
     for (const a of ALL_APP_APIS) {
       allModulesSet.add(a.module);
@@ -612,6 +614,7 @@ export async function getApiCatalogFromDb(query: ApiCatalogFilterQuery = {}): Pr
       else if (a.method === "POST") postCount++;
       else if (a.method === "DELETE") delCount++;
       else if (a.method === "PUT") putCount++;
+      else if (a.method === "PATCH") patchCount++;
     }
 
     const stats: ApiCatalogStats = {
@@ -622,6 +625,7 @@ export async function getApiCatalogFromDb(query: ApiCatalogFilterQuery = {}): Pr
         POST: postCount,
         DELETE: delCount,
         PUT: putCount,
+        PATCH: patchCount,
       },
       modules: Array.from(allModulesSet).sort(),
     };
@@ -648,6 +652,7 @@ export async function getApiCatalogFromDb(query: ApiCatalogFilterQuery = {}): Pr
           POST: ALL_APP_APIS.filter((a) => a.method === "POST").length,
           DELETE: ALL_APP_APIS.filter((a) => a.method === "DELETE").length,
           PUT: ALL_APP_APIS.filter((a) => a.method === "PUT").length,
+          PATCH: ALL_APP_APIS.filter((a) => a.method === "PATCH").length,
         },
         modules: Array.from(allModulesSet).sort(),
       },

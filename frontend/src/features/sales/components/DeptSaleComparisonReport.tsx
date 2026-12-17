@@ -1,9 +1,11 @@
-import ReportFilterBar from "../../../components/filters/ReportFilterBar";
-import { useReportClientFilters } from "../../../hooks/useReportClientFilters";
-import ReportToolbar from "../../../components/reports/ReportToolbar";
 import { useMemo } from "react";
 import type { ColDef, ColGroupDef } from "ag-grid-community";
+import { BarChart3, CalendarDays, Layers, TrendingUp } from "lucide-react";
+import ReportToolbar from "../../../components/reports/ReportToolbar";
+import ReportFilterBar from "../../../components/filters/ReportFilterBar";
 import GridTable from "../../../components/GridTable/GridTable";
+import ErpLoader from "../../../components/ui/ErpLoader";
+import type { OptionType } from "../../../context/FilterContext";
 import { useDeptSaleComparison } from "../hooks/useDeptSaleComparison";
 
 interface Props {
@@ -14,12 +16,48 @@ export default function DeptSaleComparisonReport({ state }: Props) {
   const defaultState = useDeptSaleComparison();
   const {
     data,
-    storeCounts,
+    periods,
+    availableMonths,
+    activeMonth,
+    summary,
     pinnedBottomRowData,
     isLoading,
     refreshData,
     exportToExcel,
+    localFilters,
   } = state || defaultState;
+
+  const monthOptions: OptionType[] = useMemo(
+    () => [
+      { value: "ALL", label: `Auto (${activeMonth.monthName})` },
+      ...availableMonths.map((m) => ({
+        value: String(m.monthNo),
+        label: `${m.monthName} (${m.yearsCount}Y)`,
+      })),
+    ],
+    [availableMonths, activeMonth.monthName],
+  );
+
+  const yearsOptions: OptionType[] = useMemo(() => {
+    const draftMonthNo =
+      localFilters.draft.month && localFilters.draft.month !== "ALL"
+        ? Number(localFilters.draft.month)
+        : activeMonth.monthNo;
+    const maxYears =
+      availableMonths.find((m) => m.monthNo === draftMonthNo)?.yearsCount ||
+      periods.length ||
+      1;
+    const opts: OptionType[] = [
+      { value: "ALL", label: `All (${maxYears}Y)` },
+    ];
+    for (let y = maxYears - 1; y >= 1; y--) {
+      opts.push({
+        value: String(y),
+        label: y === 1 ? "Latest Year (1Y)" : `Last ${y} Years (${y}Y)`,
+      });
+    }
+    return opts;
+  }, [availableMonths, localFilters.draft.month, activeMonth.monthNo, periods.length]);
 
   const columnDefs: (ColDef | ColGroupDef)[] = useMemo(() => {
     const yellowGroupHeaderClass =
@@ -31,7 +69,6 @@ export default function DeptSaleComparisonReport({ state }: Props) {
     const pinnedTotalCellClass =
       "bg-white dark:bg-slate-900 text-slate-950 dark:text-slate-100 font-black text-xs border-r border-slate-200 dark:border-slate-800 border-t-2 border-b-2 border-slate-300 dark:border-slate-700 !flex !items-center";
 
-    // 1. Group 1: NO OF STORE spanning DEPARTMENT and LOCAL/IMPORT
     const noOfStoreGroup: ColGroupDef = {
       groupId: "deptWiseStoreGroup",
       headerName: "NO OF STORE",
@@ -43,7 +80,7 @@ export default function DeptSaleComparisonReport({ state }: Props) {
           field: "department",
           width: 260,
           minWidth: 200,
-          sortable: false,
+          sortable: true,
           suppressMovable: true,
           wrapHeaderText: false,
           headerClass:
@@ -61,7 +98,7 @@ export default function DeptSaleComparisonReport({ state }: Props) {
           field: "localImport",
           width: 140,
           minWidth: 120,
-          sortable: false,
+          sortable: true,
           suppressMovable: true,
           wrapHeaderText: false,
           headerClass:
@@ -77,103 +114,99 @@ export default function DeptSaleComparisonReport({ state }: Props) {
       ],
     };
 
-    // 2. Group 2: Jan-24 with Store Count 72
-    const jan24Group: ColGroupDef = {
-      groupId: "deptWiseJan24",
-      headerName: String(storeCounts.jan24),
-      headerClass: yellowGroupHeaderClass,
-      children: [
-        {
-          headerName: "Jan-24",
-          field: "jan24",
-          width: 140,
-          minWidth: 120,
-          sortable: false,
-          type: "numericColumn",
-          suppressMovable: true,
-          headerClass: blueChildHeaderClass,
-          cellClass: (params: any) => {
-            if (params.node.isRowPinned()) {
-              return `${pinnedTotalCellClass} !justify-end !pr-3.5`;
-            }
-            return "font-semibold text-xs text-right border-r border-slate-200 dark:border-slate-800 border-b border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 !flex !items-center !justify-end !pr-3.5";
+    const periodGroups: ColGroupDef[] = periods.map((period, idx) => {
+      const isLast = idx === periods.length - 1;
+      return {
+        groupId: `deptWise_${period.key}`,
+        headerName: String(period.storeCount),
+        headerClass: isLast
+          ? `${yellowGroupHeaderClass} border-r-0`
+          : yellowGroupHeaderClass,
+        children: [
+          {
+            headerName: period.label,
+            field: `values.${period.key}`,
+            width: 155,
+            minWidth: 130,
+            sortable: true,
+            type: "numericColumn",
+            suppressMovable: true,
+            headerClass: isLast
+              ? `${blueChildHeaderClass} border-r-0`
+              : blueChildHeaderClass,
+            cellClass: (params: any) => {
+              if (params.node.isRowPinned()) {
+                return `${pinnedTotalCellClass} ${isLast ? "border-r-0" : ""} !justify-end !pr-3.5`;
+              }
+              return `font-semibold text-xs text-right ${isLast ? "border-r-0" : "border-r"} border-slate-200 dark:border-slate-800 border-b border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 !flex !items-center !justify-end !pr-3.5`;
+            },
+            valueGetter: (params: any) => params.data?.values?.[period.key] ?? null,
+            valueFormatter: (params: any) => {
+              if (params.value == null || params.value === "") return "0.00";
+              return Number(params.value).toLocaleString("en-IN", {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              });
+            },
           },
-          valueFormatter: (params: any) => {
-            if (params.value == null || params.value === "") return "-";
-            return Number(params.value).toLocaleString("en-IN");
-          },
-        },
-      ],
-    };
+        ],
+      };
+    });
 
-    // 3. Group 3: Jan-25 with Store Count 80
-    const jan25Group: ColGroupDef = {
-      groupId: "deptWiseJan25",
-      headerName: String(storeCounts.jan25),
-      headerClass: yellowGroupHeaderClass,
-      children: [
-        {
-          headerName: "Jan-25",
-          field: "jan25",
-          width: 140,
-          minWidth: 120,
-          sortable: false,
-          type: "numericColumn",
-          suppressMovable: true,
-          headerClass: blueChildHeaderClass,
-          cellClass: (params: any) => {
-            if (params.node.isRowPinned()) {
-              return `${pinnedTotalCellClass} !justify-end !pr-3.5`;
-            }
-            return "font-semibold text-xs text-right border-r border-slate-200 dark:border-slate-800 border-b border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 !flex !items-center !justify-end !pr-3.5";
-          },
-          valueFormatter: (params: any) => {
-            if (params.value == null || params.value === "") return "-";
-            return Number(params.value).toLocaleString("en-IN");
-          },
-        },
-      ],
-    };
-
-    // 4. Group 4: Jan-26 with Store Count 95
-    const jan26Group: ColGroupDef = {
-      groupId: "deptWiseJan26",
-      headerName: String(storeCounts.jan26),
-      headerClass:
-        "bg-[#FFFF00] dark:bg-[#b8b000] text-red-600 dark:text-red-400 font-black text-xs text-center border-r-0 ag-header-cell-nowrap !whitespace-nowrap",
-      children: [
-        {
-          headerName: "Jan-26",
-          field: "jan26",
-          width: 140,
-          minWidth: 120,
-          sortable: false,
-          type: "numericColumn",
-          suppressMovable: true,
-          headerClass:
-            "bg-[#44B3E1] dark:bg-[#1a4f68] text-black dark:text-sky-100 font-black text-xs text-center border-r-0 ag-header-cell-nowrap !whitespace-nowrap",
-          cellClass: (params: any) => {
-            if (params.node.isRowPinned()) {
-              return `${pinnedTotalCellClass} border-r-0 !justify-end !pr-3.5`;
-            }
-            return "font-semibold text-xs text-right border-r-0 border-b border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 !flex !items-center !justify-end !pr-3.5";
-          },
-          valueFormatter: (params: any) => {
-            if (params.value == null || params.value === "") return "-";
-            return Number(params.value).toLocaleString("en-IN");
-          },
-        },
-      ],
-    };
-
-    return [noOfStoreGroup, jan24Group, jan25Group, jan26Group];
-  }, [storeCounts]);
-
-  const { localFilters, filteredData, capabilities } = useReportClientFilters(data);
+    return [noOfStoreGroup, ...periodGroups];
+  }, [periods]);
 
   return (
     <div className="flex flex-col h-full w-full bg-slate-50 dark:bg-[#070a13] overflow-hidden font-sans">
       <ReportToolbar
+        leftContent={
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              <Layers size={12} className="text-primary shrink-0" />
+              <span className="text-[11px] font-black text-slate-800 dark:text-slate-100">
+                {activeMonth.monthName} ({periods.length}Y)
+              </span>
+              {summary && (
+                <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                  • {summary.departmentCount} Depts
+                </span>
+              )}
+            </div>
+
+            {summary && (
+              <>
+                <div className="hidden sm:flex items-center gap-1 h-7 px-2 rounded-md bg-blue-50/70 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-800/40 text-blue-800 dark:text-blue-300">
+                  <CalendarDays size={12} className="text-blue-500 shrink-0" />
+                  <span className="text-[10px] font-medium text-blue-700/80 dark:text-blue-400">
+                    {summary.latestYearLabel}:
+                  </span>
+                  <span className="text-[11px] font-black text-blue-900 dark:text-blue-200">
+                    ₹{(summary.latestYearTotal / 10000000).toFixed(2)} Cr
+                  </span>
+                </div>
+
+                {summary.yoyGrowthPct !== null && (
+                  <div
+                    className={`hidden md:flex items-center gap-1 h-7 px-2 rounded-md border ${
+                      summary.yoyGrowthPct >= 0
+                        ? "bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-200/80 dark:border-emerald-800/40 text-emerald-800 dark:text-emerald-300"
+                        : "bg-rose-50/70 dark:bg-rose-950/20 border-rose-200/80 dark:border-rose-800/40 text-rose-800 dark:text-rose-300"
+                    }`}
+                  >
+                    <TrendingUp size={12} className="shrink-0" />
+                    <span className="text-[10px] font-medium">
+                      YoY vs {summary.prevYearLabel}:
+                    </span>
+                    <span className="text-[11px] font-black">
+                      {summary.yoyGrowthPct >= 0 ? "+" : ""}
+                      {summary.yoyGrowthPct.toFixed(2)}%
+                    </span>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        }
         showFiltersBar={localFilters.showFiltersBar}
         onToggleFilters={() => localFilters.setShowFiltersBar((prev) => !prev)}
         activeFiltersCount={localFilters.activeFiltersCount}
@@ -181,9 +214,9 @@ export default function DeptSaleComparisonReport({ state }: Props) {
         isRefreshing={isLoading}
         refreshDisabled={isLoading}
         onExport={exportToExcel}
+        exportDisabled={periods.length === 0 || data.length === 0}
       />
 
-      {/* Main Grid View on Card */}
       <ReportFilterBar
         show={localFilters.showFiltersBar}
         values={localFilters.draft}
@@ -195,27 +228,53 @@ export default function DeptSaleComparisonReport({ state }: Props) {
         onClose={() => localFilters.setShowFiltersBar(false)}
         hasPendingChanges={localFilters.hasPendingChanges}
         activeFiltersCount={localFilters.activeFiltersCount}
-        showDateRange={capabilities.showDateRange}
-        showBranches={capabilities.showBranches}
-        showDepartments={capabilities.showDepartments}
-        showCategories={capabilities.showCategories}
-        showSubcategories={capabilities.showSubcategories}
-        showSourcing={capabilities.showSourcing}
-        showItemCode={capabilities.showItemCode}
+        showDateRange={false}
+        showMonthSelect={true}
+        monthOptions={monthOptions}
+        showYearsSelect={true}
+        yearsOptions={yearsOptions}
+        showBranches={true}
+        showDepartments={true}
+        showCategories={false}
+        showSubcategories={false}
+        showSourcing={true}
+        showItemCode={false}
         showStatus={false}
       />
+
+      {/* Main Grid View */}
       <div className="flex-1 min-h-0 relative">
         <div className="h-full w-full bg-white dark:bg-[#070a13] overflow-hidden flex flex-col">
-          <GridTable
-            columnDefs={columnDefs}
-            rowData={filteredData}
-            pinnedBottomRowData={pinnedBottomRowData}
-            loading={isLoading}
-            compact={true}
-            height="100%"
-            showToolbar={false}
-            autoSizeColumns={false}
-          />
+          {isLoading && data.length === 0 ? (
+            <ErpLoader
+              variant="section"
+              message="Loading Y-to-Y Sale Comparison..."
+              subMessage="Aggregating multi-year monthly sales & active store counts"
+            />
+          ) : periods.length === 0 || data.length === 0 ? (
+            <div className="flex-1 flex flex-col items-center justify-center p-12 text-center">
+              <div className="w-12 h-12 rounded-full bg-accent/10 text-accent flex items-center justify-center mb-3">
+                <BarChart3 size={22} />
+              </div>
+              <h3 className="text-sm font-bold text-slate-800 dark:text-white">
+                No Sale Comparison Data Found
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mt-1">
+                No matching sales records for the selected month or filters.
+              </p>
+            </div>
+          ) : (
+            <GridTable
+              columnDefs={columnDefs}
+              rowData={data}
+              pinnedBottomRowData={pinnedBottomRowData}
+              loading={isLoading}
+              compact={true}
+              height="100%"
+              showToolbar={false}
+              autoSizeColumns={false}
+            />
+          )}
         </div>
       </div>
     </div>

@@ -1,9 +1,13 @@
-import ReportFilterBar from "../../../components/filters/ReportFilterBar";
-import { useReportClientFilters } from "../../../hooks/useReportClientFilters";
+import ReportFilterBar, {
+  type FilterKey,
+  type ReportFilterValues,
+} from "../../../components/filters/ReportFilterBar";
 import ReportToolbar from "../../../components/reports/ReportToolbar";
-import { useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ColDef } from "ag-grid-community";
+import { Database, Layers, TrendingUp } from "lucide-react";
 import GridTable from "../../../components/GridTable/GridTable";
+import ErpLoader from "../../../components/ui/ErpLoader";
 import { useSubcategoryPriceSummary } from "../hooks/useSubcategoryPriceSummary";
 
 interface Props {
@@ -14,11 +18,120 @@ export default function SubcategoryPriceSummaryReport({ state }: Props) {
   const defaultState = useSubcategoryPriceSummary();
   const {
     rowData,
+    totalCount,
+    limit,
+    setLimit,
+    loadMore,
+    summaryMetrics,
     pinnedBottomRowData,
+    priceRangeOptions,
+    appliedFilters,
+    applyFilters,
+    resetFilters,
+    activeFiltersCount,
     isLoading,
+    isFetching,
     refreshData,
     exportToExcel,
   } = state || defaultState;
+
+  const [showFiltersBar, setShowFiltersBar] = useState(false);
+  const [draftBarValues, setDraftBarValues] = useState<ReportFilterValues>({
+    startDate: appliedFilters.startDate,
+    endDate: appliedFilters.endDate,
+    branches: [],
+    departments: appliedFilters.departments,
+    categories: appliedFilters.categories,
+    subcategories: appliedFilters.subcategories,
+    priceRanges: appliedFilters.priceRanges,
+    sourcing: appliedFilters.sourcing,
+  });
+
+  useEffect(() => {
+    setDraftBarValues({
+      startDate: appliedFilters.startDate,
+      endDate: appliedFilters.endDate,
+      branches: [],
+      departments: appliedFilters.departments,
+      categories: appliedFilters.categories,
+      subcategories: appliedFilters.subcategories,
+      priceRanges: appliedFilters.priceRanges,
+      sourcing: appliedFilters.sourcing,
+    });
+  }, [appliedFilters]);
+
+  const appliedBarValues = useMemo<ReportFilterValues>(
+    () => ({
+      startDate: appliedFilters.startDate,
+      endDate: appliedFilters.endDate,
+      branches: [],
+      departments: appliedFilters.departments,
+      categories: appliedFilters.categories,
+      subcategories: appliedFilters.subcategories,
+      priceRanges: appliedFilters.priceRanges,
+      sourcing: appliedFilters.sourcing,
+    }),
+    [appliedFilters],
+  );
+
+  const hasPendingChanges = useMemo(() => {
+    const sameList = (a: any[] = [], b: any[] = []) =>
+      a.length === b.length && a.every((item, idx) => item.value === b[idx]?.value);
+    return (
+      draftBarValues.startDate !== appliedFilters.startDate ||
+      draftBarValues.endDate !== appliedFilters.endDate ||
+      !sameList(draftBarValues.departments, appliedFilters.departments) ||
+      !sameList(draftBarValues.categories, appliedFilters.categories) ||
+      !sameList(draftBarValues.subcategories, appliedFilters.subcategories) ||
+      !sameList(draftBarValues.priceRanges, appliedFilters.priceRanges) ||
+      !sameList(draftBarValues.sourcing, appliedFilters.sourcing)
+    );
+  }, [appliedFilters, draftBarValues]);
+
+  const handleApplyFilters = useCallback(() => {
+    applyFilters({
+      startDate: draftBarValues.startDate || "",
+      endDate: draftBarValues.endDate || "",
+      departments: draftBarValues.departments || [],
+      categories: draftBarValues.categories || [],
+      subcategories: draftBarValues.subcategories || [],
+      priceRanges: draftBarValues.priceRanges || [],
+      sourcing: draftBarValues.sourcing || [],
+    });
+  }, [applyFilters, draftBarValues]);
+
+  const handleResetFilters = useCallback(() => {
+    setDraftBarValues({
+      startDate: "",
+      endDate: "",
+      branches: [],
+      departments: [],
+      categories: [],
+      subcategories: [],
+      priceRanges: [],
+      sourcing: [],
+    });
+    resetFilters();
+  }, [resetFilters]);
+
+  const handleRemoveApplied = useCallback(
+    (key: FilterKey) => {
+      if (key === "dateRange") {
+        applyFilters({ ...appliedFilters, startDate: "", endDate: "" });
+      } else if (key === "departments") {
+        applyFilters({ ...appliedFilters, departments: [] });
+      } else if (key === "categories") {
+        applyFilters({ ...appliedFilters, categories: [] });
+      } else if (key === "subcategories") {
+        applyFilters({ ...appliedFilters, subcategories: [] });
+      } else if (key === "priceRanges") {
+        applyFilters({ ...appliedFilters, priceRanges: [] });
+      } else if (key === "sourcing") {
+        applyFilters({ ...appliedFilters, sourcing: [] });
+      }
+    },
+    [appliedFilters, applyFilters],
+  );
 
   // Teal Header Classes matching PO Tracking structure and user reference colors
   const tealHeaderClass =
@@ -250,59 +363,121 @@ export default function SubcategoryPriceSummaryReport({ state }: Props) {
     ];
   }, []);
 
-  const { localFilters, filteredData, capabilities } = useReportClientFilters(rowData);
-
   return (
     <div className="flex flex-col h-full w-full bg-slate-50 dark:bg-[#070a13] overflow-hidden font-sans">
       <ReportToolbar
         leftContent={
-          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 ml-1">
-            Showing <strong className="text-slate-800 dark:text-slate-200">{filteredData.length}</strong> subcategories
-          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              <Layers size={12} className="text-primary shrink-0" />
+              <span className="text-[11px] font-black text-slate-800 dark:text-slate-100">
+                {rowData.length.toLocaleString("en-IN")} / {totalCount.toLocaleString("en-IN")}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1 h-7 px-2 rounded-md bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-800/40 text-emerald-800 dark:text-emerald-300">
+              <TrendingUp size={12} className="text-emerald-500 shrink-0" />
+              <span className="text-[10px] font-medium text-emerald-700/80 dark:text-emerald-400">
+                Sale Qty:
+              </span>
+              <span className="text-[11px] font-black text-emerald-900 dark:text-emerald-200">
+                {Math.round(summaryMetrics.totalSaleQty).toLocaleString("en-IN")}
+              </span>
+            </div>
+
+            <div className="hidden md:flex items-center gap-1 h-7 px-2 rounded-md bg-blue-50/70 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-800/40 text-blue-800 dark:text-blue-300">
+              <Database size={12} className="text-blue-500 shrink-0" />
+              <span className="text-[10px] font-medium text-blue-700/80 dark:text-blue-400">
+                Sale Val:
+              </span>
+              <span className="text-[11px] font-black text-blue-900 dark:text-blue-200">
+                ₹{summaryMetrics.totalSaleValue.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+            </div>
+          </div>
         }
-        showFiltersBar={localFilters.showFiltersBar}
-        onToggleFilters={() => localFilters.setShowFiltersBar((prev) => !prev)}
-        activeFiltersCount={localFilters.activeFiltersCount}
+        showFiltersBar={showFiltersBar}
+        onToggleFilters={() => setShowFiltersBar((prev) => !prev)}
+        activeFiltersCount={activeFiltersCount}
+        rowLimit={{
+          id: "price-range-subcat-row-limit",
+          value: limit,
+          onChange: setLimit,
+          options: [100, 250, 500, 1000, 2000, 5000],
+        }}
         onRefresh={refreshData}
-        isRefreshing={isLoading}
-        refreshDisabled={isLoading}
+        isRefreshing={isFetching}
+        refreshDisabled={isFetching}
         onExport={exportToExcel}
+        exportDisabled={rowData.length === 0}
       />
 
-      {/* Main Grid View on Card */}
       <ReportFilterBar
-        show={localFilters.showFiltersBar}
-        values={localFilters.draft}
-        applied={localFilters.applied}
-        onChange={localFilters.setDraft}
-        onApply={localFilters.apply}
-        onReset={localFilters.reset}
-        onRemoveApplied={localFilters.removeAppliedFilter}
-        onClose={() => localFilters.setShowFiltersBar(false)}
-        hasPendingChanges={localFilters.hasPendingChanges}
-        activeFiltersCount={localFilters.activeFiltersCount}
-        showDateRange={capabilities.showDateRange}
-        showBranches={capabilities.showBranches}
-        showDepartments={capabilities.showDepartments}
-        showCategories={capabilities.showCategories}
-        showSubcategories={capabilities.showSubcategories}
-        showSourcing={capabilities.showSourcing}
-        showItemCode={capabilities.showItemCode}
-        showStatus={false}
+        show={showFiltersBar}
+        values={draftBarValues}
+        applied={appliedBarValues}
+        onChange={setDraftBarValues}
+        onApply={handleApplyFilters}
+        onReset={handleResetFilters}
+        onRemoveApplied={handleRemoveApplied}
+        onClose={() => setShowFiltersBar(false)}
+        hasPendingChanges={hasPendingChanges}
+        activeFiltersCount={activeFiltersCount}
+        showDateRange={true}
+        showBranches={false}
+        showDepartments={true}
+        showCategories={true}
+        showSubcategories={true}
+        showPriceRanges={true}
+        priceRangeOptions={priceRangeOptions}
+        showSourcing={true}
       />
-      <div className="flex-1 min-h-0 relative">
-        <div className="h-full w-full bg-white dark:bg-[#070a13] overflow-hidden flex flex-col">
-          <GridTable
-            columnDefs={columnDefs}
-            rowData={filteredData}
-            pinnedBottomRowData={pinnedBottomRowData}
-            loading={isLoading}
-            compact={true}
-            headerHeight={44}
-            height="100%"
-            showToolbar={false}
-            autoSizeColumns={false}
-          />
+
+      <div className="flex-1 min-h-0 flex flex-col pt-1 overflow-hidden animate-fadeIn">
+        <div className="flex-1 min-h-0 bg-white dark:bg-[#0d1424] rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xs flex flex-col overflow-hidden">
+          {isLoading && rowData.length === 0 ? (
+            <ErpLoader
+              variant="section"
+              message="Loading Subcategory Price Summary..."
+              subMessage="Aggregating item master, sales & closing stock by subcategory & price range"
+            />
+          ) : rowData.length === 0 ? (
+            <div className="flex-1 flex flex-col items-center justify-center p-12 text-center">
+              <div className="w-12 h-12 rounded-full bg-accent/10 text-accent flex items-center justify-center mb-3">
+                <Layers size={22} />
+              </div>
+              <h3 className="text-sm font-bold text-slate-800 dark:text-white">
+                No Subcategory Summary Found
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mt-1">
+                No matching records for the selected filters.
+              </p>
+            </div>
+          ) : (
+            <div className="flex-1 min-h-0">
+              <GridTable
+                columnDefs={columnDefs}
+                rowData={rowData}
+                pinnedBottomRowData={pinnedBottomRowData}
+                loading={isLoading}
+                isLoadingMore={isFetching && rowData.length > 0}
+                onLoadMore={loadMore}
+                compact={true}
+                headerHeight={44}
+                height="100%"
+                showToolbar={false}
+                autoSizeColumns={false}
+                reportHeader={{
+                  RptName: "Price Range - Subcategory Price Summary Report",
+                }}
+                getRowId={(params: any) =>
+                  params.node?.isRowPinned && params.node.isRowPinned()
+                    ? "pinned-bottom-subcat-price-total"
+                    : String(params.data?.id)
+                }
+              />
+            </div>
+          )}
         </div>
       </div>
     </div>

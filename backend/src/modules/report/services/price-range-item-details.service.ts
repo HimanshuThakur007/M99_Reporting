@@ -62,6 +62,82 @@ export interface PriceRangeItemDetailsResponse {
   };
 }
 
+export interface PriceRangeSubcategorySummaryRow {
+  id: string;
+  department: string;
+  category: string;
+  subcategory: string;
+  priceRange: string;
+  importLocal: string;
+  skuCount: number;
+  saleQty: number;
+  saleValue: number;
+  stockQty: number;
+  stockValueCp: number;
+  stockValueSp: number;
+}
+
+export interface PriceRangeSubcategorySummaryResponse {
+  data: PriceRangeSubcategorySummaryRow[];
+  totalCount: number;
+  page: number;
+  limit: number;
+  hasMore: boolean;
+  summary: {
+    totalSkuCount: number;
+    totalSaleQty: number;
+    totalSaleValue: number;
+    totalStockQty: number;
+    totalStockValueCp: number;
+    totalStockValueSp: number;
+    rowCount: number;
+  };
+  filters: {
+    priceRanges: string[];
+  };
+  meta: {
+    stockSource: "closing_stock" | "monthly_closing_stock" | "none";
+    stockAsOn: string | null;
+    executionTimeMs: number;
+  };
+}
+
+export interface PriceRangeDepartmentSummaryRow {
+  id: string;
+  department: string;
+  skuCount: number;
+  saleQty: number;
+  saleValue: number;
+  stockQty: number;
+  stockValueCp: number;
+  stockValueSp: number;
+}
+
+export interface PriceRangeDepartmentSummaryResponse {
+  data: PriceRangeDepartmentSummaryRow[];
+  totalCount: number;
+  page: number;
+  limit: number;
+  hasMore: boolean;
+  summary: {
+    totalSkuCount: number;
+    totalSaleQty: number;
+    totalSaleValue: number;
+    totalStockQty: number;
+    totalStockValueCp: number;
+    totalStockValueSp: number;
+    rowCount: number;
+  };
+  filters: {
+    priceRanges: string[];
+  };
+  meta: {
+    stockSource: "closing_stock" | "monthly_closing_stock" | "none";
+    stockAsOn: string | null;
+    executionTimeMs: number;
+  };
+}
+
 export const MRP_PRICE_RANGE_BUCKETS = [
   "₹0–50",
   ">₹50–100",
@@ -93,17 +169,11 @@ function parseListParam(val?: string | string[]): string[] {
 }
 
 /**
- * Fetches Price Range - Item Details Report from internal DB tables:
- * `items` + `agg_sale_month` (sales) + latest `closing_stock` (or `monthly_closing_stock` fallback).
+ * Shared internal helper that fetches & joins `items`, sales (`agg_sale_day` / `agg_sale_month`),
+ * and latest `closing_stock` (or `monthly_closing_stock` fallback).
  */
-export async function getPriceRangeItemDetails(
-  params: PriceRangeItemDetailsParams = {}
-): Promise<PriceRangeItemDetailsResponse> {
+async function fetchJoinedPriceRangeItems(params: PriceRangeItemDetailsParams = {}) {
   const startTime = Date.now();
-  const limit = Math.max(1, Math.min(Number(params.limit) || 500, 20000));
-  const page = Math.max(1, Number(params.page) || 1);
-  const offset = (page - 1) * limit;
-
   const startDate = sanitizeDateStr(params.startDate);
   const endDate = sanitizeDateStr(params.endDate);
   const hasDateFilter = Boolean(startDate || endDate);
@@ -345,6 +415,36 @@ export async function getPriceRangeItemDetails(
     });
   }
 
+  return {
+    joined,
+    summary: {
+      totalSkuCount: joined.length,
+      totalSaleQty: Math.round(totalSaleQty * 100) / 100,
+      totalSaleValue: Math.round(totalSaleValue * 100) / 100,
+      totalStockQty: Math.round(totalStockQty * 100) / 100,
+      totalStockValueCp: Math.round(totalStockValueCp * 100) / 100,
+      totalStockValueSp: Math.round(totalStockValueSp * 100) / 100,
+      rowCount: joined.length,
+    },
+    stockSource: stockResult.stockSource,
+    stockAsOn: stockResult.stockAsOn,
+    startTime,
+  };
+}
+
+/**
+ * Fetches Price Range - Item Details Report from internal DB tables.
+ */
+export async function getPriceRangeItemDetails(
+  params: PriceRangeItemDetailsParams = {}
+): Promise<PriceRangeItemDetailsResponse> {
+  const limit = Math.max(1, Math.min(Number(params.limit) || 500, 20000));
+  const page = Math.max(1, Number(params.page) || 1);
+  const offset = (page - 1) * limit;
+
+  const { joined, summary, stockSource, stockAsOn, startTime } =
+    await fetchJoinedPriceRangeItems(params);
+
   joined.sort((a, b) => {
     if (b.saleValue !== a.saleValue) return b.saleValue - a.saleValue;
     if (b.stockValueSp !== a.stockValueSp) return b.stockValueSp - a.stockValueSp;
@@ -360,21 +460,183 @@ export async function getPriceRangeItemDetails(
     page,
     limit,
     hasMore: offset + pageRows.length < totalCount,
+    summary,
+    filters: {
+      priceRanges: [...MRP_PRICE_RANGE_BUCKETS],
+    },
+    meta: {
+      stockSource,
+      stockAsOn,
+      executionTimeMs: Date.now() - startTime,
+    },
+  };
+}
+
+/**
+ * Fetches Price Range - Subcategory Price Summary grouped by
+ * (department, category, subcategory, priceRange, importLocal).
+ */
+export async function getPriceRangeSubcategorySummary(
+  params: PriceRangeItemDetailsParams = {}
+): Promise<PriceRangeSubcategorySummaryResponse> {
+  const limit = Math.max(1, Math.min(Number(params.limit) || 500, 20000));
+  const page = Math.max(1, Number(params.page) || 1);
+  const offset = (page - 1) * limit;
+
+  const { joined, summary, stockSource, stockAsOn, startTime } =
+    await fetchJoinedPriceRangeItems(params);
+
+  const groupedMap = new Map<string, PriceRangeSubcategorySummaryRow>();
+
+  for (const item of joined) {
+    const key = [
+      item.department,
+      item.category,
+      item.subcategory,
+      item.mrpPriceRange,
+      item.importLocal,
+    ].join("||");
+
+    const existing = groupedMap.get(key);
+    if (existing) {
+      existing.skuCount += 1;
+      existing.saleQty += item.saleQty;
+      existing.saleValue += item.saleValue;
+      existing.stockQty += item.stockQty;
+      existing.stockValueCp += item.stockValueCp;
+      existing.stockValueSp += item.stockValueSp;
+    } else {
+      groupedMap.set(key, {
+        id: key,
+        department: item.department,
+        category: item.category,
+        subcategory: item.subcategory,
+        priceRange: item.mrpPriceRange,
+        importLocal: item.importLocal,
+        skuCount: 1,
+        saleQty: item.saleQty,
+        saleValue: item.saleValue,
+        stockQty: item.stockQty,
+        stockValueCp: item.stockValueCp,
+        stockValueSp: item.stockValueSp,
+      });
+    }
+  }
+
+  const grouped = Array.from(groupedMap.values()).map((row) => ({
+    ...row,
+    saleQty: Math.round(row.saleQty * 100) / 100,
+    saleValue: Math.round(row.saleValue * 100) / 100,
+    stockQty: Math.round(row.stockQty * 100) / 100,
+    stockValueCp: Math.round(row.stockValueCp * 100) / 100,
+    stockValueSp: Math.round(row.stockValueSp * 100) / 100,
+  }));
+
+  grouped.sort((a, b) => {
+    if (b.saleValue !== a.saleValue) return b.saleValue - a.saleValue;
+    if (b.stockValueSp !== a.stockValueSp) return b.stockValueSp - a.stockValueSp;
+    if (a.department !== b.department) return a.department.localeCompare(b.department);
+    if (a.subcategory !== b.subcategory) return a.subcategory.localeCompare(b.subcategory);
+    return a.priceRange.localeCompare(b.priceRange);
+  });
+
+  const totalCount = grouped.length;
+  const pageRows = grouped.slice(offset, offset + limit);
+
+  return {
+    data: pageRows,
+    totalCount,
+    page,
+    limit,
+    hasMore: offset + pageRows.length < totalCount,
     summary: {
-      totalSkuCount: totalCount,
-      totalSaleQty: Math.round(totalSaleQty * 100) / 100,
-      totalSaleValue: Math.round(totalSaleValue * 100) / 100,
-      totalStockQty: Math.round(totalStockQty * 100) / 100,
-      totalStockValueCp: Math.round(totalStockValueCp * 100) / 100,
-      totalStockValueSp: Math.round(totalStockValueSp * 100) / 100,
+      ...summary,
       rowCount: totalCount,
     },
     filters: {
       priceRanges: [...MRP_PRICE_RANGE_BUCKETS],
     },
     meta: {
-      stockSource: stockResult.stockSource,
-      stockAsOn: stockResult.stockAsOn,
+      stockSource,
+      stockAsOn,
+      executionTimeMs: Date.now() - startTime,
+    },
+  };
+}
+
+/**
+ * Fetches Price Range - Department Summary grouped by `department`.
+ */
+export async function getPriceRangeDepartmentSummary(
+  params: PriceRangeItemDetailsParams = {}
+): Promise<PriceRangeDepartmentSummaryResponse> {
+  const limit = Math.max(1, Math.min(Number(params.limit) || 500, 20000));
+  const page = Math.max(1, Number(params.page) || 1);
+  const offset = (page - 1) * limit;
+
+  const { joined, summary, stockSource, stockAsOn, startTime } =
+    await fetchJoinedPriceRangeItems(params);
+
+  const groupedMap = new Map<string, PriceRangeDepartmentSummaryRow>();
+
+  for (const item of joined) {
+    const dept = item.department || "UNASSIGNED";
+    const existing = groupedMap.get(dept);
+    if (existing) {
+      existing.skuCount += 1;
+      existing.saleQty += item.saleQty;
+      existing.saleValue += item.saleValue;
+      existing.stockQty += item.stockQty;
+      existing.stockValueCp += item.stockValueCp;
+      existing.stockValueSp += item.stockValueSp;
+    } else {
+      groupedMap.set(dept, {
+        id: dept,
+        department: dept,
+        skuCount: 1,
+        saleQty: item.saleQty,
+        saleValue: item.saleValue,
+        stockQty: item.stockQty,
+        stockValueCp: item.stockValueCp,
+        stockValueSp: item.stockValueSp,
+      });
+    }
+  }
+
+  const grouped = Array.from(groupedMap.values()).map((row) => ({
+    ...row,
+    saleQty: Math.round(row.saleQty * 100) / 100,
+    saleValue: Math.round(row.saleValue * 100) / 100,
+    stockQty: Math.round(row.stockQty * 100) / 100,
+    stockValueCp: Math.round(row.stockValueCp * 100) / 100,
+    stockValueSp: Math.round(row.stockValueSp * 100) / 100,
+  }));
+
+  grouped.sort((a, b) => {
+    if (b.saleValue !== a.saleValue) return b.saleValue - a.saleValue;
+    if (b.stockValueSp !== a.stockValueSp) return b.stockValueSp - a.stockValueSp;
+    return a.department.localeCompare(b.department);
+  });
+
+  const totalCount = grouped.length;
+  const pageRows = grouped.slice(offset, offset + limit);
+
+  return {
+    data: pageRows,
+    totalCount,
+    page,
+    limit,
+    hasMore: offset + pageRows.length < totalCount,
+    summary: {
+      ...summary,
+      rowCount: totalCount,
+    },
+    filters: {
+      priceRanges: [...MRP_PRICE_RANGE_BUCKETS],
+    },
+    meta: {
+      stockSource,
+      stockAsOn,
       executionTimeMs: Date.now() - startTime,
     },
   };

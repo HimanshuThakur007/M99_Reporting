@@ -66,34 +66,40 @@ export function useItemDetails() {
   const [isLoading, setIsLoading] = useState(true);
   const [isFetching, setIsFetching] = useState(false);
   const requestIdRef = useRef(0);
+  const lastFetchedKeyRef = useRef<string>("");
 
-  const fetchItemDetails = useCallback(async () => {
+  const fetchItemDetails = useCallback(async (force = false) => {
+    const queryParams: Record<string, string> = {
+      page: String(page),
+      limit: String(limit),
+    };
+    if (appliedFilters.startDate) queryParams.startDate = appliedFilters.startDate;
+    if (appliedFilters.endDate) queryParams.endDate = appliedFilters.endDate;
+    if (appliedFilters.departments.length > 0) {
+      queryParams.departments = appliedFilters.departments.map((o) => String(o.value)).join(",");
+    }
+    if (appliedFilters.categories.length > 0) {
+      queryParams.categories = appliedFilters.categories.map((o) => String(o.value)).join(",");
+    }
+    if (appliedFilters.subcategories.length > 0) {
+      queryParams.subcategories = appliedFilters.subcategories.map((o) => String(o.value)).join(",");
+    }
+    if (appliedFilters.priceRanges.length > 0) {
+      queryParams.priceRanges = appliedFilters.priceRanges.map((o) => String(o.value)).join(",");
+    }
+    if (appliedFilters.sourcing.length > 0) {
+      queryParams.sourcing = appliedFilters.sourcing.map((o) => String(o.value)).join(",");
+    }
+
+    const requestKey = JSON.stringify(queryParams);
+    if (!force && requestKey === lastFetchedKeyRef.current) {
+      return;
+    }
+
     const reqId = ++requestIdRef.current;
     setIsFetching(true);
     if (page === 1) setIsLoading(true);
     try {
-      const queryParams: Record<string, string> = {
-        page: String(page),
-        limit: String(limit),
-      };
-      if (appliedFilters.startDate) queryParams.startDate = appliedFilters.startDate;
-      if (appliedFilters.endDate) queryParams.endDate = appliedFilters.endDate;
-      if (appliedFilters.departments.length > 0) {
-        queryParams.departments = appliedFilters.departments.map((o) => String(o.value)).join(",");
-      }
-      if (appliedFilters.categories.length > 0) {
-        queryParams.categories = appliedFilters.categories.map((o) => String(o.value)).join(",");
-      }
-      if (appliedFilters.subcategories.length > 0) {
-        queryParams.subcategories = appliedFilters.subcategories.map((o) => String(o.value)).join(",");
-      }
-      if (appliedFilters.priceRanges.length > 0) {
-        queryParams.priceRanges = appliedFilters.priceRanges.map((o) => String(o.value)).join(",");
-      }
-      if (appliedFilters.sourcing.length > 0) {
-        queryParams.sourcing = appliedFilters.sourcing.map((o) => String(o.value)).join(",");
-      }
-
       const res = await api.get<ItemDetailsApiResponse>(
         "/reports/price-range/item-details",
         queryParams
@@ -102,6 +108,7 @@ export function useItemDetails() {
       if (reqId !== requestIdRef.current) return;
 
       if (res?.success) {
+        lastFetchedKeyRef.current = requestKey;
         const incoming = Array.isArray(res.data) ? res.data : [];
         if (page === 1) {
           setData(incoming);
@@ -441,7 +448,7 @@ export function useItemDetails() {
       setPage(1);
       setData([]);
     } else {
-      fetchItemDetails();
+      fetchItemDetails(true);
     }
   }, [page, fetchItemDetails]);
 

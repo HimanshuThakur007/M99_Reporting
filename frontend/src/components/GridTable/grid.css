@@ -1458,6 +1458,46 @@
   padding-right: 8px !important;
 }
 
+/* Prevent cell & header text from overflowing into adjacent columns */
+.ag-theme-quartz .ag-cell,
+.ag-theme-quartz-dark .ag-cell,
+.ag-theme-erp-compact .ag-cell,
+.ag-theme-department-exact .ag-cell {
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+.ag-theme-quartz .ag-cell .ag-cell-wrapper,
+.ag-theme-quartz-dark .ag-cell .ag-cell-wrapper,
+.ag-theme-erp-compact .ag-cell .ag-cell-wrapper,
+.ag-theme-department-exact .ag-cell .ag-cell-wrapper {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
+}
+
+.ag-theme-quartz .ag-cell .ag-cell-value,
+.ag-theme-quartz-dark .ag-cell .ag-cell-value,
+.ag-theme-erp-compact .ag-cell .ag-cell-value,
+.ag-theme-department-exact .ag-cell .ag-cell-value {
+  min-width: 0 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+.ag-theme-quartz .ag-header-cell,
+.ag-theme-quartz-dark .ag-header-cell,
+.ag-theme-erp-compact .ag-header-cell,
+.ag-theme-department-exact .ag-header-cell,
+.ag-theme-quartz .ag-header-group-cell,
+.ag-theme-quartz-dark .ag-header-group-cell,
+.ag-theme-erp-compact .ag-header-group-cell,
+.ag-theme-department-exact .ag-header-group-cell {
+  overflow: hidden !important;
+}
+
 .ag-theme-quartz .ag-menu,
 .ag-theme-quartz-dark .ag-menu,
 .ag-theme-quartz .ag-popup-child,

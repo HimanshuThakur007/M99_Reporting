@@ -1,9 +1,13 @@
 import prisma from "../../../database/prisma";
 import ExcelJS from "exceljs";
+import { summaryCache } from "../../../utils/cache";
 import {
   fetchStoreAchievementsFromLogicDb,
   syncAndSaveStoreAchievementsToDb,
 } from "./logic-achievement.service";
+
+const STORE_TARGET_CACHE_PREFIX = "store_targets:";
+const invalidateStoreTargetCache = () => summaryCache.clear();
 
 interface TargetRowInput {
   srNo?: number;
@@ -364,6 +368,7 @@ export const parseAndSaveStoreTargetExcel = async (
   });
 
   const totalTarget = parsedRows.reduce((acc, r) => acc + r.target, 0);
+  invalidateStoreTargetCache();
 
   return {
     success: true,
@@ -462,6 +467,7 @@ export const saveIndividualStoreTarget = async (payload: {
     },
   });
 
+  invalidateStoreTargetCache();
   return { success: true, target: saved };
 };
 
@@ -480,6 +486,26 @@ export const getStoreTargets = async (query: {
   branches?: string | string[];
   regions?: string | string[];
 }) => {
+  const forceSync =
+    (query as any).sync === true ||
+    (query as any).sync === "true" ||
+    (query as any).forceSync === true;
+
+  const cacheKey = `${STORE_TARGET_CACHE_PREFIX}${JSON.stringify({
+    monthYear: query.monthYear?.trim().toUpperCase() || "",
+    search: query.search?.trim() || "",
+    startDate: query.startDate || "",
+    endDate: query.endDate || "",
+    finYear: query.finYear || "",
+    branches: parseArrayFilter(query.branches),
+    regions: parseArrayFilter(query.regions),
+  })}`;
+
+  if (!forceSync) {
+    const cached = summaryCache.get(cacheKey);
+    if (cached) return cached;
+  }
+
   // 1. Fetch available months from StoreTarget
   const distinctMonths = await prisma.storeTarget.findMany({
     select: { monthYear: true },
@@ -494,18 +520,7 @@ export const getStoreTargets = async (query: {
     activeMonth = availableMonths[0] || "OCT-2026";
   }
 
-  // Fetch distinct available regions for this month (unfiltered by region/branch so dropdown stays populated)
-  const distinctRegionsRows = await prisma.storeTarget.findMany({
-    where: { monthYear: activeMonth },
-    select: { region: true },
-    distinct: ["region"],
-    orderBy: { region: "asc" },
-  });
-  const availableRegions = distinctRegionsRows
-    .map((r) => (r.region || "").trim())
-    .filter((r) => Boolean(r) && !/^(IGST|CGST|SGST|TAX)$/i.test(r));
-
-  // 2. Fetch records for the selected month + optional filters
+  // 2. Build filter clause & fetch distinct regions + targets in parallel
   const whereClause: any = {
     monthYear: activeMonth,
   };
@@ -532,10 +547,21 @@ export const getStoreTargets = async (query: {
     ];
   }
 
-  const targets = await prisma.storeTarget.findMany({
-    where: whereClause,
-    orderBy: [{ srNo: "asc" }, { branchCode: "asc" }],
-  });
+  const [distinctRegionsRows, targets] = await Promise.all([
+    prisma.storeTarget.findMany({
+      where: { monthYear: activeMonth },
+      select: { region: true },
+      distinct: ["region"],
+      orderBy: { region: "asc" },
+    }),
+    prisma.storeTarget.findMany({
+      where: whereClause,
+      orderBy: [{ srNo: "asc" }, { branchCode: "asc" }],
+    }),
+  ]);
+  const availableRegions = distinctRegionsRows
+    .map((r) => (r.region || "").trim())
+    .filter((r) => Boolean(r) && !/^(IGST|CGST|SGST|TAX)$/i.test(r));
 
   // Automatically replace any IGST/CGST/SGST with actual State from BranchMaster
   const needsStateFix = targets.filter(
@@ -628,8 +654,6 @@ export const getStoreTargets = async (query: {
       endDate: effectiveEndDate,
     };
 
-    const forceSync = (query as any).sync === true || (query as any).sync === "true" || (query as any).forceSync === true;
-
     if (!forceSync) {
       dbAchievements = await (prisma as any).storeAchievement.findMany({
         where: achFilter,
@@ -714,7 +738,7 @@ export const getStoreTargets = async (query: {
   const totalStores = targetsWithAch.length;
   const totalBalance = totalNetAmount - totalTarget;
 
-  return {
+  const responsePayload = {
     success: true,
     monthYear: activeMonth,
     summary: {
@@ -737,12 +761,15 @@ export const getStoreTargets = async (query: {
       availableMonths.length > 0 ? availableMonths : [activeMonth],
     availableRegions,
   };
+  summaryCache.set(cacheKey, responsePayload, 60_000);
+  return responsePayload;
 };
 
 export const deleteStoreTarget = async (id: number) => {
   await prisma.storeTarget.delete({
     where: { id },
   });
+  invalidateStoreTargetCache();
   return { success: true, message: "Target deleted successfully." };
 };
 

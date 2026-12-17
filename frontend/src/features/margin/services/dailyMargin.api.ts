@@ -10,12 +10,8 @@ export interface DailyMarginFilterParams {
   departments?: string[];
   categories?: string[];
   subcategories?: string[];
-  vendors?: string[];
-  search?: string;
   startDate?: string;
   endDate?: string;
-  months?: string[];
-  finYear?: number;
 }
 
 export interface DailyMarginApiResponse {
@@ -31,7 +27,7 @@ export interface DailyMarginApiResponse {
 }
 
 export async function fetchDailyMarginReport(
-  filters: DailyMarginFilterParams = {}
+  filters: DailyMarginFilterParams = {},
 ): Promise<DailyMarginApiResponse> {
   const params = new URLSearchParams();
 
@@ -47,23 +43,11 @@ export async function fetchDailyMarginReport(
   if (filters.subcategories && filters.subcategories.length > 0) {
     filters.subcategories.forEach((s) => params.append("subcategories", s));
   }
-  if (filters.vendors && filters.vendors.length > 0) {
-    filters.vendors.forEach((v) => params.append("vendors", v));
-  }
-  if (filters.months && filters.months.length > 0) {
-    filters.months.forEach((m) => params.append("months", m));
-  }
-  if (filters.search) {
-    params.append("search", filters.search);
-  }
   if (filters.startDate) {
     params.append("startDate", filters.startDate);
   }
   if (filters.endDate) {
     params.append("endDate", filters.endDate);
-  }
-  if (filters.finYear) {
-    params.append("finYear", String(filters.finYear));
   }
 
   return api.get<DailyMarginApiResponse>("/reports/daily-margin", params);

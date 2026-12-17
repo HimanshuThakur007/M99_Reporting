@@ -12,16 +12,42 @@ interface Props {
 }
 
 export default function ImportLocalSaleStockReport({ state }: Props) {
-  const defaultState = useImportLocalSaleStock();
+  // Initialize filter state first so server-side live queries react to applied filters
+  const { localFilters } = useReportClientFilters([]);
+
+  const defaultState = useImportLocalSaleStock(
+    state
+      ? undefined
+      : {
+          startDate: localFilters.applied.startDate,
+          endDate: localFilters.applied.endDate,
+          branches: localFilters.applied.branches,
+          departments: localFilters.applied.departments,
+          categories: localFilters.applied.categories,
+          subcategories: localFilters.applied.subcategories,
+          sourcing: localFilters.applied.sourcing,
+        },
+  );
+
   const {
     rowData,
+    summaryMetrics,
     pinnedBottomRowData,
     isLoading,
+    saleRangeLabel,
+    stockDateLabel,
     refreshData,
     exportToExcel,
   } = state || defaultState;
 
-  // Build Column Definitions for AG Grid
+  const formatCompactCurrency = (val: number) => {
+    const abs = Math.abs(val);
+    if (abs >= 1e7) return `₹${(val / 1e7).toFixed(2)} Cr`;
+    if (abs >= 1e5) return `₹${(val / 1e5).toFixed(2)} L`;
+    return `₹${Math.round(val).toLocaleString("en-IN")}`;
+  };
+
+  // Build Column Definitions for AG Grid (without "All" column)
   const columnDefs: ColDef[] = useMemo(() => {
     return [
       {
@@ -29,7 +55,7 @@ export default function ImportLocalSaleStockReport({ state }: Props) {
         field: "department",
         pinned: "left",
         width: 220,
-        minWidth: 200,
+        minWidth: 180,
         sortable: true,
         wrapHeaderText: false,
         headerClass:
@@ -43,8 +69,8 @@ export default function ImportLocalSaleStockReport({ state }: Props) {
         headerName: "CATEGORY",
         field: "category",
         pinned: "left",
-        width: 240,
-        minWidth: 210,
+        width: 230,
+        minWidth: 180,
         sortable: true,
         wrapHeaderText: false,
         headerClass:
@@ -59,35 +85,21 @@ export default function ImportLocalSaleStockReport({ state }: Props) {
         field: "subCategory",
         pinned: "left",
         width: 220,
-        minWidth: 200,
+        minWidth: 180,
         sortable: true,
         wrapHeaderText: false,
         headerClass:
           "bg-primary text-white font-bold border-r-2 border-slate-400 dark:border-slate-600 ag-header-cell-nowrap",
         cellClass: (params: any) =>
           params.node.isRowPinned()
-            ? "bg-slate-100 dark:bg-slate-800 border-r-2 border-slate-400 dark:border-slate-600"
+            ? "font-bold text-xs text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 border-r-2 border-slate-400 dark:border-slate-600"
             : "font-medium text-slate-900 dark:text-slate-100 border-r-2 border-slate-300 dark:border-slate-700",
-      },
-      {
-        headerName: "All",
-        field: "allKey",
-        width: 380,
-        minWidth: 320,
-        sortable: true,
-        wrapHeaderText: false,
-        headerClass:
-          "bg-primary text-white font-bold border-r border-slate-600 ag-header-cell-nowrap",
-        cellClass: (params: any) =>
-          params.node.isRowPinned()
-            ? "font-bold text-xs text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 border-r border-slate-300 dark:border-slate-700"
-            : "font-mono text-[11px] text-slate-500 dark:text-slate-400 border-r border-slate-200 dark:border-slate-800",
       },
       {
         headerName: "IMPORT/LOCAL",
         field: "impLocal",
-        width: 160,
-        minWidth: 150,
+        width: 145,
+        minWidth: 130,
         sortable: true,
         wrapHeaderText: false,
         headerClass:
@@ -105,10 +117,10 @@ export default function ImportLocalSaleStockReport({ state }: Props) {
         },
       },
       {
-        headerName: "Sale Qty 1st - 24th, June, 2026",
+        headerName: `Sale Qty (${saleRangeLabel})`,
         field: "saleQty",
-        width: 320,
-        minWidth: 300,
+        width: 220,
+        minWidth: 190,
         sortable: true,
         type: "numericColumn",
         wrapHeaderText: false,
@@ -124,10 +136,10 @@ export default function ImportLocalSaleStockReport({ state }: Props) {
         },
       },
       {
-        headerName: "Sale Value 1st - 24th, June , 2026",
+        headerName: `Sale Value (${saleRangeLabel})`,
         field: "saleValue",
-        width: 330,
-        minWidth: 310,
+        width: 230,
+        minWidth: 200,
         sortable: true,
         type: "numericColumn",
         wrapHeaderText: false,
@@ -143,10 +155,10 @@ export default function ImportLocalSaleStockReport({ state }: Props) {
         },
       },
       {
-        headerName: "Closing STK Qty - 24-June-2026",
+        headerName: `Closing STK Qty (${stockDateLabel})`,
         field: "closingStkQty",
-        width: 310,
-        minWidth: 290,
+        width: 220,
+        minWidth: 190,
         sortable: true,
         type: "numericColumn",
         wrapHeaderText: false,
@@ -162,10 +174,10 @@ export default function ImportLocalSaleStockReport({ state }: Props) {
         },
       },
       {
-        headerName: "Closing STK Value on SP- 24-June-2026",
+        headerName: `Closing STK Value on SP (${stockDateLabel})`,
         field: "closingStkValueSp",
-        width: 350,
-        minWidth: 330,
+        width: 250,
+        minWidth: 210,
         sortable: true,
         type: "numericColumn",
         wrapHeaderText: false,
@@ -181,13 +193,38 @@ export default function ImportLocalSaleStockReport({ state }: Props) {
         },
       },
     ];
-  }, []);
-
-  const { localFilters, filteredData, capabilities } = useReportClientFilters(rowData);
+  }, [saleRangeLabel, stockDateLabel]);
 
   return (
     <div className="flex flex-col h-full w-full bg-slate-50 dark:bg-[#070a13] overflow-hidden font-sans">
       <ReportToolbar
+        leftContent={
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60">
+              <span className="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-300">
+                MTD Sale
+              </span>
+              <span className="text-[11px] font-black text-emerald-800 dark:text-emerald-200 tabular-nums">
+                {formatCompactCurrency(summaryMetrics.totalSaleValue)}
+              </span>
+              <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                ({summaryMetrics.totalSaleQty.toLocaleString("en-IN")} Qty)
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800/60">
+              <span className="text-[10px] font-bold uppercase text-sky-700 dark:text-sky-300">
+                Closing STK ({stockDateLabel})
+              </span>
+              <span className="text-[11px] font-black text-sky-800 dark:text-sky-200 tabular-nums">
+                {formatCompactCurrency(summaryMetrics.totalStkValue)}
+              </span>
+              <span className="text-[10px] font-semibold text-sky-600 dark:text-sky-400 tabular-nums">
+                ({summaryMetrics.totalStkQty.toLocaleString("en-IN")} Qty)
+              </span>
+            </div>
+          </div>
+        }
         showFiltersBar={localFilters.showFiltersBar}
         onToggleFilters={() => localFilters.setShowFiltersBar((prev) => !prev)}
         activeFiltersCount={localFilters.activeFiltersCount}
@@ -208,18 +245,18 @@ export default function ImportLocalSaleStockReport({ state }: Props) {
         onClose={() => localFilters.setShowFiltersBar(false)}
         hasPendingChanges={localFilters.hasPendingChanges}
         activeFiltersCount={localFilters.activeFiltersCount}
-        showDateRange={capabilities.showDateRange}
-        showBranches={capabilities.showBranches}
-        showDepartments={capabilities.showDepartments}
-        showCategories={capabilities.showCategories}
-        showSubcategories={capabilities.showSubcategories}
-        showSourcing={capabilities.showSourcing}
-        showItemCode={capabilities.showItemCode}
+        showDateRange={true}
+        showBranches={true}
+        showDepartments={true}
+        showCategories={true}
+        showSubcategories={true}
+        showSourcing={true}
+        showItemCode={false}
         showStatus={false}
       />
       <div className="flex-1 min-h-0 flex flex-col pt-1 overflow-hidden animate-fadeIn">
         <div className="flex-1 min-h-0 bg-white dark:bg-[#070a13] flex flex-col overflow-hidden">
-          {rowData.length === 0 ? (
+          {!isLoading && rowData.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center p-12 text-center">
               <div className="w-12 h-12 rounded-full bg-accent/10 text-accent flex items-center justify-center mb-3">
                 <Package size={22} />
@@ -234,9 +271,10 @@ export default function ImportLocalSaleStockReport({ state }: Props) {
           ) : (
             <div className="flex-1 min-h-0">
               <GridTable
-                rowData={filteredData}
+                rowData={rowData}
                 columnDefs={columnDefs}
                 pinnedBottomRowData={pinnedBottomRowData}
+                loading={isLoading}
                 compact={true}
                 height="100%"
                 showToolbar={false}

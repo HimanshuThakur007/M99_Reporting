@@ -47,6 +47,8 @@ export const useStockReports = (active: boolean) => {
     },
     enabled: active,
     placeholderData: (prev) => prev,
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 
   // Handle data updates and page appends

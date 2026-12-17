@@ -1,6 +1,13 @@
 export const API_BASE_URL =
   (import.meta.env.VITE_API_BASE_URL as string) || "http://localhost:5000/api";
 
+export const AUTH_TOKEN_STORAGE_KEY = "erp_auth_token";
+
+export function getStoredAuthToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+}
+
 let activeRequests = 0;
 
 function updateLoading(delta: number) {
@@ -27,12 +34,26 @@ export async function apiRequest<T = any>(
       headers.set("Content-Type", "application/json");
     }
 
+    // Attach Bearer token if available
+    const token = getStoredAuthToken();
+    if (token && !headers.has("Authorization")) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
+
     const res = await fetch(url, {
       ...options,
       headers,
     });
 
     if (!res.ok) {
+      if (
+        res.status === 401 &&
+        !path.startsWith("/auth/login") &&
+        !path.startsWith("/auth/register") &&
+        typeof window !== "undefined"
+      ) {
+        window.dispatchEvent(new CustomEvent("auth:unauthorized"));
+      }
       const errText = await res.text();
       let errMsg = "API request failed";
       try {
@@ -61,6 +82,10 @@ export function uploadFileWithProgress<T = any>(
     const url = `${API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
 
     xhr.open("POST", url, true);
+    const token = getStoredAuthToken();
+    if (token) {
+      xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    }
 
     if (xhr.upload && onProgress) {
       xhr.upload.onprogress = (e) => {
@@ -122,6 +147,14 @@ export const api = {
     return apiRequest<T>(path, {
       ...options,
       method: "POST",
+      body: requestBody,
+    });
+  },
+  patch: <T = any>(path: string, body?: any, options?: Omit<RequestInit, "method" | "body">) => {
+    const requestBody = body instanceof FormData ? body : body ? JSON.stringify(body) : undefined;
+    return apiRequest<T>(path, {
+      ...options,
+      method: "PATCH",
       body: requestBody,
     });
   },

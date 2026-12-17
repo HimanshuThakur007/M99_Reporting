@@ -58,6 +58,7 @@ const SupplierPerformancePage = lazy(() => import("../../features/supplierPerfor
 const SettingsPage = lazy(() => import("../../features/settings/pages/SettingsPage"));
 const DataSyncPage = lazy(() => import("../../features/settings/pages/DataSyncPage"));
 const ApiCatalogPage = lazy(() => import("../../features/apiCatalog/pages/ApiCatalogPage"));
+const UserManagementPage = lazy(() => import("../../features/auth/pages/UserManagementPage"));
 
 function PageFallback() {
   return <ErpLoader variant="page" message="Loading Workspace..." />;
@@ -143,6 +144,11 @@ export default function AppRoutes() {
             {/* System & Typography Settings Route */}
             <Route path={ROUTES.SETTINGS} element={<SettingsPage />} />
             <Route path={ROUTES.DATA_SYNC} element={<DataSyncPage />} />
+
+            {/* Admin User & Role Management Route */}
+            <Route element={<ProtectedRoute allowedRoles={["ADMIN"]} />}>
+              <Route path={ROUTES.USER_MANAGEMENT} element={<UserManagementPage />} />
+            </Route>
 
             {/* API Catalog & Developer Documentation */}
             <Route path={ROUTES.API_CATALOG} element={<ApiCatalogPage />} />

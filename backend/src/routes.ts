@@ -1,5 +1,7 @@
 import { Router } from "express";
 import authRoutes from "./modules/auth/routes/auth.route";
+import userRoutes from "./modules/user/routes/user.route";
+import roleRoutes from "./modules/role/routes/role.route";
 import reportRoutes from "./modules/report/routes/report.route";
 import syncRoutes from "./modules/sync/routes/sync.route";
 import stockRoutes from "./modules/stock/routes/stock.route";
@@ -11,6 +13,8 @@ import apiCatalogRoutes from "./modules/api-catalog/routes/api-catalog.route";
 const router = Router();
 
 router.use("/auth", authRoutes);
+router.use("/users", userRoutes);
+router.use("/roles", roleRoutes);
 router.use("/reports", reportRoutes);
 router.use("/sync", syncRoutes);
 router.use("/stock", stockRoutes);

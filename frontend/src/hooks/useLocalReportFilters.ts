@@ -29,6 +29,8 @@ export function useLocalReportFilters(
     return (
       draft.startDate !== applied.startDate ||
       draft.endDate !== applied.endDate ||
+      (draft.month || "") !== (applied.month || "") ||
+      (draft.yearsLimit || "") !== (applied.yearsLimit || "") ||
       (draft.itemCode || "").trim() !== (applied.itemCode || "").trim() ||
       !sameList(draft.branches, applied.branches) ||
       !sameList(draft.departments, applied.departments) ||
@@ -42,6 +44,8 @@ export function useLocalReportFilters(
   const activeFiltersCount = useMemo(
     () =>
       (applied.startDate || applied.endDate ? 1 : 0) +
+      (applied.month && applied.month !== "ALL" ? 1 : 0) +
+      (applied.yearsLimit && applied.yearsLimit !== "ALL" ? 1 : 0) +
       ((applied.itemCode || "").trim() ? 1 : 0) +
       (applied.branches.length > 0 ? 1 : 0) +
       (applied.departments.length > 0 ? 1 : 0) +
@@ -72,6 +76,9 @@ export function useLocalReportFilters(
         }
         if (key === "month") {
           return { ...prev, month: "ALL" };
+        }
+        if (key === "yearsLimit") {
+          return { ...prev, yearsLimit: "ALL" };
         }
         const list = prev[key] || [];
         const nextList = list.filter((item) => item.value !== value);

@@ -86,28 +86,30 @@ export const useMonthlyDcsiAson = () => {
   });
 
   useEffect(() => {
-    if (query.data?.data?.rows) {
-      if (page === 1) {
-        setAccumulatedRows(query.data.data.rows);
-      } else {
-        setAccumulatedRows((prev) => {
-          const seen = new Set(prev.map((r) => r.id));
-          const fresh = query.data!.data.rows.filter((r) => !seen.has(r.id));
-          return [...prev, ...fresh];
-        });
+    if (!query.data?.data?.rows) {
+      if (page === 1 && query.isLoading) {
+        setAccumulatedRows([]);
       }
+      return;
     }
-  }, [query.data, page]);
+    if (page === 1) {
+      setAccumulatedRows(query.data.data.rows);
+    } else {
+      setAccumulatedRows((prev) => {
+        const seen = new Set(prev.map((r) => r.id));
+        const fresh = query.data!.data.rows.filter((r) => !seen.has(r.id));
+        return [...prev, ...fresh];
+      });
+    }
+  }, [query.data, query.isLoading, page]);
 
   const applyFilters = useCallback((next: Partial<MonthlyDcsiAppliedFilters>) => {
     setPage(1);
-    setAccumulatedRows([]);
     setAppliedFilters((prev) => ({ ...prev, ...next }));
   }, []);
 
   const resetFilters = useCallback(() => {
     setPage(1);
-    setAccumulatedRows([]);
     setAppliedFilters(EMPTY_FILTERS);
   }, []);
 
@@ -119,14 +121,17 @@ export const useMonthlyDcsiAson = () => {
 
   const refreshData = useCallback(() => {
     setPage(1);
-    setAccumulatedRows([]);
     queryClient.invalidateQueries({ queryKey: ["monthly-dcsi-ason"] });
   }, [queryClient]);
 
-  const exportToExcel = useCallback(async () => {
+  const exportToExcel = useCallback(async (formatOrEvent: "xlsx" | "csv" | unknown = "xlsx") => {
+    const format: "xlsx" | "csv" = formatOrEvent === "csv" ? "csv" : "xlsx";
     try {
       setIsExporting(true);
-      const exportParams: MonthlyDcsiAsonFilterParams = { ...apiFilterParams };
+      const exportParams: MonthlyDcsiAsonFilterParams & { format?: "xlsx" | "csv" } = {
+        ...apiFilterParams,
+        format,
+      };
       delete exportParams.page;
       delete exportParams.limit;
 
@@ -142,7 +147,7 @@ export const useMonthlyDcsiAson = () => {
       const downloadUrl = window.URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = downloadUrl;
-      link.download = "monthly_dcsi_ason.xlsx";
+      link.download = format === "csv" ? "monthly_dcsi_ason.csv" : "monthly_dcsi_ason.xlsx";
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -183,7 +188,6 @@ export const useMonthlyDcsiAson = () => {
     limit,
     setLimit: (newLimit: number) => {
       setPage(1);
-      setAccumulatedRows([]);
       setLimit(newLimit);
     },
     loadMore,

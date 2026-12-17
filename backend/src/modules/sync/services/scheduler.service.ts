@@ -52,6 +52,20 @@ const MAX_DAILY_STOCK_ATTEMPTS = 3;
 const RETRY_COOLDOWN_MS = 30 * 60 * 1000; // 30 minutes cooldown between failed retries
 const STARTUP_DELAY_MS = 30 * 1000; // 30 seconds warm-up delay before first run
 const NEXT_CYCLE_DELAY_MS = 5 * 60 * 1000; // 5 minutes after previous cycle finishes
+const SCHEDULER_START_HOUR = 5; // Daily sync pipeline starts at 05:00 AM local time
+
+export function isBeforeSchedulerStartHour(now: Date = new Date()): boolean {
+  return now.getHours() < SCHEDULER_START_HOUR;
+}
+
+export function getNextCycleDelayMs(now: Date = new Date()): number {
+  if (!isBeforeSchedulerStartHour(now)) {
+    return NEXT_CYCLE_DELAY_MS;
+  }
+  const target = new Date(now);
+  target.setHours(SCHEDULER_START_HOUR, 0, 0, 0);
+  return Math.max(1000, Math.min(NEXT_CYCLE_DELAY_MS, target.getTime() - now.getTime()));
+}
 
 function formatDateLocal(date: Date): string {
   const y = date.getFullYear();
@@ -738,6 +752,14 @@ export async function checkAndRunScheduledJobs() {
     return;
   }
 
+  const now = new Date();
+  if (isBeforeSchedulerStartHour(now)) {
+    console.log(
+      `⏰ Scheduler: Current time is ${now.toLocaleTimeString()} (before ${String(SCHEDULER_START_HOUR).padStart(2, "0")}:00). Waiting until 05:00 AM to start daily syncs.`,
+    );
+    return;
+  }
+
   if (getLockedSyncCount() > 0) {
     console.log(
       `⏰ Scheduler: Manual sync in progress (${getLockedSyncKeys().join(", ")}). Waiting until it finishes.`,
@@ -748,7 +770,6 @@ export async function checkAndRunScheduledJobs() {
   isSchedulerPipelineRunning = true;
   markPipelineCycleStarted();
   const startedAt = Date.now();
-  const now = new Date();
   const todayStr = now.toDateString();
 
   const yesterday = new Date(now);
@@ -780,7 +801,15 @@ export async function checkAndRunScheduledJobs() {
   try {
     for (let i = 0; i < tasks.length; i++) {
       const task = tasks[i];
-      if (getLockedSyncCount() > 0) {
+      const now = new Date();
+  if (isBeforeSchedulerStartHour(now)) {
+    console.log(
+      `⏰ Scheduler: Current time is ${now.toLocaleTimeString()} (before ${String(SCHEDULER_START_HOUR).padStart(2, "0")}:00). Waiting until 05:00 AM to start daily syncs.`,
+    );
+    return;
+  }
+
+  if (getLockedSyncCount() > 0) {
         console.log(
           `⏰ Scheduler: Stopping pipeline before [${i + 1}/${tasks.length}] ${task.name} because an external sync started (${getLockedSyncKeys().join(", ")}).`,
         );
@@ -817,7 +846,7 @@ function scheduleNextCycle(delayMs: number) {
     } catch (err: any) {
       console.error("⏰ Scheduler: Error during scheduled cycle:", err?.message || err);
     } finally {
-      scheduleNextCycle(NEXT_CYCLE_DELAY_MS);
+      scheduleNextCycle(getNextCycleDelayMs());
     }
   }, delayMs);
 }
@@ -838,7 +867,7 @@ export function startScheduler() {
   }
   isSchedulerActive = true;
   console.log(
-    `⏰ Scheduler: Starting sequential scheduler service (first check in ${STARTUP_DELAY_MS / 1000}s, then ${NEXT_CYCLE_DELAY_MS / 60000}m after each cycle finishes)...`,
+    `⏰ Scheduler: Starting sequential scheduler service (daily start ${String(SCHEDULER_START_HOUR).padStart(2, "0")}:00 AM, first check in ${STARTUP_DELAY_MS / 1000}s, then ${NEXT_CYCLE_DELAY_MS / 60000}m after each cycle finishes)...`,
   );
   scheduleNextCycle(STARTUP_DELAY_MS);
 }

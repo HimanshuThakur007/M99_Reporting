@@ -1,46 +1,138 @@
 import { stripHiddenColumnsFromWorkbook } from "../../../utils/excelHiddenColumns";
-import { useState, useMemo, useCallback } from "react";
-import {
-  type ImportLocalSaleStockRow,
-  INITIAL_IMPORT_LOCAL_SALE_STOCK_DATA,
-} from "../data/importLocalSaleStockDummyData";
+import { useState, useMemo, useCallback, useEffect, useRef } from "react";
+import { api } from "../../../services/api";
 
-export function useImportLocalSaleStock() {
-  const [data, setData] = useState<ImportLocalSaleStockRow[]>(
-    INITIAL_IMPORT_LOCAL_SALE_STOCK_DATA
-  );
+export interface ImportLocalSaleStockRow {
+  id: string;
+  department: string;
+  category: string;
+  subCategory: string;
+  impLocal: string;
+  saleQty: number;
+  saleValue: number;
+  closingStkQty: number;
+  closingStkValueSp: number;
+}
+
+export interface ImportLocalSaleStockMeta {
+  startDate: string;
+  endDate: string;
+  stockAsOn: string | null;
+  stockSource: "closing_stock" | "monthly_closing_stock" | "none";
+  executionTimeMs?: number;
+}
+
+export interface ImportLocalFilterParams {
+  startDate?: string | null;
+  endDate?: string | null;
+  branches?: Array<{ value: string | number }>;
+  departments?: Array<{ value: string | number }>;
+  categories?: Array<{ value: string | number }>;
+  subcategories?: Array<{ value: string | number }>;
+  sourcing?: Array<{ value: string | number }>;
+  itemCode?: string;
+}
+
+function formatShortDate(iso?: string | null): string {
+  if (!iso) return "";
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  if (!match) return iso;
+  const dt = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  return dt.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+export function useImportLocalSaleStock(filters?: ImportLocalFilterParams) {
+  const [data, setData] = useState<ImportLocalSaleStockRow[]>([]);
+  const [meta, setMeta] = useState<ImportLocalSaleStockMeta | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState("ALL");
   const [impLocalFilter, setImpLocalFilter] = useState("ALL");
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const lastFetchedKeyRef = useRef<string>("");
+
+  const filterKey = useMemo(() => {
+    const toVals = (arr?: Array<{ value: string | number }>) =>
+      (arr || []).map((x) => String(x.value)).join(",");
+    return JSON.stringify({
+      startDate: filters?.startDate || "",
+      endDate: filters?.endDate || "",
+      branches: toVals(filters?.branches),
+      departments: toVals(filters?.departments),
+      categories: toVals(filters?.categories),
+      subcategories: toVals(filters?.subcategories),
+      sourcing: toVals(filters?.sourcing),
+      itemCode: filters?.itemCode?.trim() || "",
+    });
+  }, [filters]);
+
+  const fetchLiveData = useCallback(async (force = false) => {
+    if (!force && filterKey === lastFetchedKeyRef.current) {
+      return;
+    }
+    setIsLoading(true);
+    setError(null);
+    try {
+      const parsed = JSON.parse(filterKey);
+      const params = new URLSearchParams();
+      if (parsed.startDate) params.set("startDate", parsed.startDate);
+      if (parsed.endDate) params.set("endDate", parsed.endDate);
+      if (parsed.branches) params.set("branches", parsed.branches);
+      if (parsed.departments) params.set("departments", parsed.departments);
+      if (parsed.categories) params.set("categories", parsed.categories);
+      if (parsed.subcategories) params.set("subcategories", parsed.subcategories);
+      if (parsed.sourcing) params.set("sourcing", parsed.sourcing);
+      if (parsed.itemCode) params.set("itemCode", parsed.itemCode);
+
+      const res = await api.get("/reports/import-local-sale-stock", params);
+      if (res?.success) {
+        lastFetchedKeyRef.current = filterKey;
+        setData(Array.isArray(res.rows) ? res.rows : []);
+        setMeta(res.meta || null);
+      } else {
+        setData([]);
+        setError(res?.message || "Failed to load report data");
+      }
+    } catch (err: any) {
+      console.error("[useImportLocalSaleStock] Fetch failed:", err);
+      setError(err?.message || "Failed to load report data");
+      setData([]);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [filterKey]);
+
+  useEffect(() => {
+    fetchLiveData();
+  }, [fetchLiveData]);
 
   // Unique departments for filter dropdown
   const departmentOptions = useMemo(() => {
     const set = new Set<string>();
-    INITIAL_IMPORT_LOCAL_SALE_STOCK_DATA.forEach((row) => set.add(row.department));
+    data.forEach((row) => set.add(row.department));
     return Array.from(set).sort();
-  }, []);
+  }, [data]);
 
   // Filtered rows
   const filteredData = useMemo(() => {
     return data.filter((item) => {
-      // 1. Search Query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
         const matches =
           item.department.toLowerCase().includes(q) ||
           item.category.toLowerCase().includes(q) ||
-          item.subCategory.toLowerCase().includes(q) ||
-          item.allKey.toLowerCase().includes(q);
+          item.subCategory.toLowerCase().includes(q);
         if (!matches) return false;
       }
 
-      // 2. Department Filter
       if (departmentFilter !== "ALL" && item.department !== departmentFilter) {
         return false;
       }
 
-      // 3. Sourcing Filter
       if (impLocalFilter !== "ALL" && item.impLocal !== impLocalFilter) {
         return false;
       }
@@ -100,8 +192,7 @@ export function useImportLocalSaleStock() {
         _isPinnedTotal: true,
         department: "TOTAL",
         category: "",
-        subCategory: "",
-        allKey: `${filteredData.length} SUB-CATEGORIES`,
+        subCategory: `${filteredData.length} SUB-CATEGORIES`,
         impLocal: "",
         saleQty: totalSaleQty,
         saleValue: totalSaleValue,
@@ -110,6 +201,16 @@ export function useImportLocalSaleStock() {
       },
     ];
   }, [filteredData]);
+
+  const saleRangeLabel = useMemo(() => {
+    if (!meta?.startDate || !meta?.endDate) return "MTD";
+    return `${formatShortDate(meta.startDate)} - ${formatShortDate(meta.endDate)}`;
+  }, [meta]);
+
+  const stockDateLabel = useMemo(() => {
+    if (!meta?.stockAsOn) return "Latest";
+    return formatShortDate(meta.stockAsOn);
+  }, [meta]);
 
   // Excel Export
   const exportToExcel = useCallback(async () => {
@@ -124,30 +225,29 @@ export function useImportLocalSaleStock() {
         views: [{ showGridLines: true }],
       });
 
-      // Title Row
-      worksheet.mergeCells("A1:I1");
+      // Title Row (8 columns: A-H)
+      worksheet.mergeCells("A1:H1");
       const titleCell = worksheet.getCell("A1");
       titleCell.value = "IMPORT & LOCAL SUB-CATEGORY WISE MTD SALE & STOCK REPORT";
       titleCell.font = { name: "Arial", size: 13, bold: true, color: { argb: "FFFFFFFF" } };
       titleCell.fill = {
         type: "pattern",
         pattern: "solid",
-        fgColor: { argb: "FF1F4E78" }, // Deep primary navy
+        fgColor: { argb: "FF1F4E78" },
       };
       titleCell.alignment = { vertical: "middle", horizontal: "center" };
       worksheet.getRow(1).height = 32;
 
-      // Header Row
+      // Header Row (without "All" column)
       const headers = [
         "DEPARTMENT",
         "CATEGORY",
         "SUB CATEGORY",
-        "All",
         "IMPORT/LOCAL",
-        "Sale Qty 1st - 24th, June, 2026",
-        "Sale Value 1st - 24th, June , 2026",
-        "Closing STK Qty - 24-June-2026",
-        "Closing STK Value on SP- 24-June-2026",
+        `Sale Qty (${saleRangeLabel})`,
+        `Sale Value (${saleRangeLabel})`,
+        `Closing STK Qty (${stockDateLabel})`,
+        `Closing STK Value on SP (${stockDateLabel})`,
       ];
       const headerRow = worksheet.addRow(headers);
       headerRow.height = 28;
@@ -157,7 +257,7 @@ export function useImportLocalSaleStock() {
         cell.fill = {
           type: "pattern",
           pattern: "solid",
-          fgColor: { argb: "FF2F5597" }, // Primary Navy Blue
+          fgColor: { argb: "FF2F5597" },
         };
         cell.border = {
           top: { style: "thin", color: { argb: "FF000000" } },
@@ -167,7 +267,7 @@ export function useImportLocalSaleStock() {
         };
         cell.alignment = {
           vertical: "middle",
-          horizontal: colNumber === 5 ? "center" : colNumber >= 6 ? "right" : "left",
+          horizontal: colNumber === 4 ? "center" : colNumber >= 5 ? "right" : "left",
           wrapText: true,
         };
       });
@@ -178,7 +278,6 @@ export function useImportLocalSaleStock() {
           item.department,
           item.category,
           item.subCategory,
-          item.allKey,
           item.impLocal,
           item.saleQty,
           item.saleValue,
@@ -196,13 +295,13 @@ export function useImportLocalSaleStock() {
             left: { style: "thin", color: { argb: "FFE2E8F0" } },
             right: { style: "thin", color: { argb: "FFE2E8F0" } },
           };
-          if (colNumber === 5) {
+          if (colNumber === 4) {
             cell.alignment = { vertical: "middle", horizontal: "center" };
             cell.font = { name: "Arial", size: 9, bold: true };
-          } else if (colNumber >= 6) {
+          } else if (colNumber >= 5) {
             cell.alignment = { vertical: "middle", horizontal: "right" };
             cell.numFmt = "#,##0";
-            if (colNumber === 7 || colNumber === 9) {
+            if (colNumber === 6 || colNumber === 8) {
               cell.numFmt = "₹#,##0";
             }
           } else {
@@ -219,7 +318,6 @@ export function useImportLocalSaleStock() {
 
       const totalRow = worksheet.addRow([
         "TOTAL",
-        "",
         "",
         `${filteredData.length} SUB-CATEGORIES`,
         "",
@@ -243,10 +341,10 @@ export function useImportLocalSaleStock() {
           left: { style: "thin", color: { argb: "FFD9D9D9" } },
           right: { style: "thin", color: { argb: "FFD9D9D9" } },
         };
-        if (colNumber >= 6) {
+        if (colNumber >= 5) {
           cell.alignment = { vertical: "middle", horizontal: "right" };
           cell.numFmt = "#,##0";
-          if (colNumber === 7 || colNumber === 9) {
+          if (colNumber === 6 || colNumber === 8) {
             cell.numFmt = "₹#,##0";
           }
         } else {
@@ -254,17 +352,15 @@ export function useImportLocalSaleStock() {
         }
       });
 
-      // Column widths adjusted according to header length without breaking
       worksheet.columns = [
         { width: 25 },
         { width: 28 },
-        { width: 26 },
-        { width: 45 },
+        { width: 28 },
         { width: 18 },
+        { width: 32 },
         { width: 34 },
+        { width: 32 },
         { width: 36 },
-        { width: 34 },
-        { width: 38 },
       ];
 
       stripHiddenColumnsFromWorkbook(workbook);
@@ -281,15 +377,7 @@ export function useImportLocalSaleStock() {
     } catch (err) {
       console.error("Export to Excel failed:", err);
     }
-  }, [filteredData]);
-
-  const refreshData = useCallback(() => {
-    setIsLoading(true);
-    setTimeout(() => {
-      setData([...INITIAL_IMPORT_LOCAL_SALE_STOCK_DATA]);
-      setIsLoading(false);
-    }, 300);
-  }, []);
+  }, [filteredData, saleRangeLabel, stockDateLabel]);
 
   return {
     rowData: filteredData,
@@ -303,7 +391,11 @@ export function useImportLocalSaleStock() {
     impLocalFilter,
     setImpLocalFilter,
     isLoading,
-    refreshData,
+    error,
+    meta,
+    saleRangeLabel,
+    stockDateLabel,
+    refreshData: fetchLiveData,
     exportToExcel,
   };
 }

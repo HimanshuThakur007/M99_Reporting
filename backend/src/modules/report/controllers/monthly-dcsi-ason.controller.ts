@@ -39,7 +39,10 @@ export const getMonthlyDcsiAsonHandler = async (req: Request, res: Response) => 
 
 export const exportMonthlyDcsiAsonExcelHandler = async (req: Request, res: Response) => {
   try {
-    const filters = extractFilters(req.query);
+    const filters = {
+      ...extractFilters(req.query),
+      format: req.query.format as string | undefined,
+    };
     await exportMonthlyDcsiAsonExcelStream(res, filters);
   } catch (error: any) {
     console.error("[MonthlyDcsiAsonController] Export Error:", error);

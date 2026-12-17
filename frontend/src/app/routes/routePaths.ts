@@ -58,6 +58,9 @@ export const ROUTES = {
   SETTINGS: "/settings",
   DATA_SYNC: "/data-sync",
 
+  // Admin routes
+  USER_MANAGEMENT: "/admin/users",
+
   // API Catalog & Developer Documentation
   API_CATALOG: "/api-docs",
 };

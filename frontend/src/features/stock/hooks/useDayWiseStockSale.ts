@@ -141,19 +141,16 @@ export const useDayWiseStockSale = () => {
 
   const applyFilters = useCallback((next: DayWiseLocalFilters) => {
     setPage(1);
-    setAccumulatedRows([]);
     setAppliedFilters(next);
   }, []);
 
   const resetFilters = useCallback(() => {
     setPage(1);
-    setAccumulatedRows([]);
     setAppliedFilters(getDefaultDayWiseFilters());
   }, []);
 
   const handleSetLimit = useCallback((nextLimit: number) => {
     setPage(1);
-    setAccumulatedRows([]);
     setLimit(nextLimit);
   }, []);
 

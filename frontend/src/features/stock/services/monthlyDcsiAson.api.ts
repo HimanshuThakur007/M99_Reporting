@@ -59,8 +59,11 @@ export async function fetchMonthlyDcsiAson(
   return api.get<MonthlyDcsiAsonApiResponse>("/reports/monthly-dcsi-ason", params);
 }
 
-export function getMonthlyDcsiAsonExportUrl(filters: MonthlyDcsiAsonFilterParams = {}): string {
+export function getMonthlyDcsiAsonExportUrl(
+  filters: MonthlyDcsiAsonFilterParams & { format?: "xlsx" | "csv" } = {}
+): string {
   const params = buildSearchParams(filters);
+  if (filters.format) params.set("format", filters.format);
   const { fields, headers } = getRouteHiddenColumns();
   if (fields.size > 0) params.set("hiddenColumns", Array.from(fields).join(","));
   if (headers.size > 0) params.set("hiddenHeaders", Array.from(headers).join(","));

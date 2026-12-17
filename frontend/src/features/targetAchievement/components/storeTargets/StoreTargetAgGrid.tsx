@@ -397,7 +397,6 @@ export const StoreTargetAgGrid: React.FC<StoreTargetAgGridProps> = ({
               compact={true}
               height="100%"
               showToolbar={false}
-          showColumnToggler={true}
               autoSizeColumns={true}
             />
           </div>

@@ -38,7 +38,7 @@ export interface ApiCatalogItem {
   id?: number;
   module: string;
   name: string;
-  method: "GET" | "POST" | "DELETE" | "PUT";
+  method: "GET" | "POST" | "DELETE" | "PUT" | "PATCH";
   endpoint: string;
   description: string;
   queryParams?: QueryParamDef[];
@@ -61,6 +61,7 @@ export interface ApiCatalogStats {
     POST: number;
     DELETE: number;
     PUT: number;
+    PATCH: number;
   };
   modules: string[];
 }

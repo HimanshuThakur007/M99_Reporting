@@ -55,7 +55,17 @@ import {
   getMonthlyDcsiAsonHandler,
   exportMonthlyDcsiAsonExcelHandler,
 } from "../controllers/monthly-dcsi-ason.controller";
-import { getPriceRangeItemDetailsHandler } from "../controllers/price-range.controller";
+import {
+  getPriceRangeDepartmentSummaryHandler,
+  getPriceRangeItemDetailsHandler,
+  getPriceRangeSubcategorySummaryHandler,
+} from "../controllers/price-range.controller";
+import {
+  getDeptSaleComparisonHandler,
+  getSubcatSaleComparisonHandler,
+  getVendorSaleComparisonHandler,
+} from "../controllers/dept-sale-comparison.controller";
+import { getImportLocalSaleStockHandler } from "../controllers/import-local-sale-stock.controller";
 
 const router = Router();
 const upload = multer({ dest: "uploads/" });
@@ -156,5 +166,11 @@ router.get("/monthly-dcsi-ason", getMonthlyDcsiAsonHandler);
 
 // Price Range - Item Details Report (Internal DB: items, agg_sale_month, closing_stock / monthly_closing_stock)
 router.get("/price-range/item-details", getPriceRangeItemDetailsHandler);
+router.get("/price-range/subcategory-summary", getPriceRangeSubcategorySummaryHandler);
+router.get("/price-range/department-summary", getPriceRangeDepartmentSummaryHandler);
+router.get("/sales/dept-comparison", getDeptSaleComparisonHandler);
+router.get("/sales/subcat-comparison", getSubcatSaleComparisonHandler);
+router.get("/sales/vendor-comparison", getVendorSaleComparisonHandler);
+router.get("/import-local-sale-stock", getImportLocalSaleStockHandler);
 
 export default router;

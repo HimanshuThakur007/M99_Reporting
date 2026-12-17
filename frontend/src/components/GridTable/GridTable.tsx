@@ -113,6 +113,12 @@ const GridTable = forwardRef<any, AgGridTableProps>(
         resizable: true,
         editable: enableEditing,
         suppressMovable: true,
+        tooltipValueGetter: (params: any) => {
+          if (params.value === null || params.value === undefined || params.value === "") {
+            return undefined;
+          }
+          return typeof params.value === "object" ? undefined : String(params.value);
+        },
       }),
       [enableEditing],
     );
@@ -329,6 +335,7 @@ const GridTable = forwardRef<any, AgGridTableProps>(
             rowClassRules={defaultRowClassRules}
             animateRows
             enableCellTextSelection
+            enableBrowserTooltips
             rowModelType="clientSide"
             theme="legacy"
             loading={loading}

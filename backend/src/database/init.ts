@@ -12,6 +12,113 @@ export async function ensureAllTablesExist() {
   try {
     await ensureDatabaseExists();
 
+    // 0. Roles table (Dynamic RBAC)
+    await prisma.$executeRawUnsafe(`
+      IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'roles')
+      BEGIN
+        CREATE TABLE roles (
+          id INT IDENTITY(1,1) PRIMARY KEY,
+          code NVARCHAR(100) NOT NULL,
+          label NVARCHAR(255) NOT NULL,
+          description NVARCHAR(MAX) NULL,
+          permissions NVARCHAR(MAX) NOT NULL,
+          badge_tone NVARCHAR(50) NOT NULL DEFAULT 'teal',
+          is_system BIT NOT NULL DEFAULT 0,
+          created_at DATETIME2 NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME2 NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE UNIQUE INDEX idx_roles_code ON roles (code);
+      END
+    `);
+
+    const roleCount = await prisma.role.count();
+    if (roleCount === 0) {
+      await prisma.role.createMany({
+        data: [
+          {
+            code: "ADMIN",
+            label: "Administrator",
+            description: "Full system access including user management, data sync, and all reports.",
+            permissions: JSON.stringify([
+              "*",
+              "dashboard:view",
+              "reports:inventory",
+              "reports:margin",
+              "reports:sales",
+              "reports:price_range",
+              "reports:targets",
+              "operations:ingestion",
+              "operations:sync",
+              "operations:api_catalog",
+              "settings:view",
+              "users:manage",
+            ]),
+            badgeTone: "rose",
+            isSystem: true,
+          },
+          {
+            code: "MANAGER",
+            label: "Regional Manager",
+            description: "Executive & regional oversight across all inventory, margin, sales, and target reports.",
+            permissions: JSON.stringify([
+              "/dashboard",
+              "/stock/branch-master",
+              "/stock/scheme-report",
+              "/stock/monthly-dcsi-ason",
+              "/stock/day-wise-stock-sale",
+              "/stock/day-wise-opening-stock-sale",
+              "/stock/margin-comparison",
+              "/margin/daily-margin",
+              "/margin/monthly-vendor-margin",
+              "/target-achievement/store-targets",
+              "/target-achievement/department",
+              "/settings",
+            ]),
+            badgeTone: "teal",
+            isSystem: true,
+          },
+          {
+            code: "ANALYST",
+            label: "Business Analyst",
+            description: "Analytical access to all reporting modules and API documentation.",
+            permissions: JSON.stringify([
+              "/dashboard",
+              "/stock/branch-master",
+              "/stock/monthly-dcsi-ason",
+              "/stock/margin-comparison",
+              "/price-range/item-details",
+              "/price-range/subcategory-summary",
+              "/price-range/department-summary",
+              "/margin/daily-margin",
+              "/margin/monthly-vendor-margin",
+              "/margin/dept-monthly-growth",
+              "/margin/dept-yearly-growth",
+              "/api-docs",
+              "/settings",
+            ]),
+            badgeTone: "indigo",
+            isSystem: true,
+          },
+          {
+            code: "STORE_USER",
+            label: "Store Operator",
+            description: "Branch-level access to store stock, daily sales, schemes, and store targets.",
+            permissions: JSON.stringify([
+              "/dashboard",
+              "/stock/branch-closing-stock",
+              "/stock/day-wise-stock-sale",
+              "/stock/scheme-report",
+              "/target-achievement/store-targets",
+              "/settings",
+            ]),
+            badgeTone: "emerald",
+            isSystem: true,
+          },
+        ],
+      });
+      console.log("🛡️ Seeded dynamic RBAC roles into roles table");
+    }
+
     // 1. Users table
     await prisma.$executeRawUnsafe(`
       IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'users')
@@ -21,12 +128,83 @@ export async function ensureAllTablesExist() {
           name NVARCHAR(1000) NOT NULL,
           email NVARCHAR(450) NOT NULL,
           password NVARCHAR(1000) NOT NULL,
+          role NVARCHAR(100) NOT NULL DEFAULT 'STORE_USER',
+          is_active BIT NOT NULL DEFAULT 1,
+          branch_code INT NULL,
+          department NVARCHAR(255) NULL,
+          last_login_at DATETIME2 NULL,
           createdAt DATETIME2 NOT NULL DEFAULT CURRENT_TIMESTAMP,
           updatedAt DATETIME2 NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
         CREATE UNIQUE INDEX idx_users_email ON users (email);
       END
+      ELSE
+      BEGIN
+        IF COL_LENGTH('users', 'role') IS NULL
+          ALTER TABLE users ADD role NVARCHAR(100) NOT NULL DEFAULT 'STORE_USER';
+        IF COL_LENGTH('users', 'is_active') IS NULL
+          ALTER TABLE users ADD is_active BIT NOT NULL DEFAULT 1;
+        IF COL_LENGTH('users', 'branch_code') IS NULL
+          ALTER TABLE users ADD branch_code INT NULL;
+        IF COL_LENGTH('users', 'department') IS NULL
+          ALTER TABLE users ADD department NVARCHAR(255) NULL;
+        IF COL_LENGTH('users', 'last_login_at') IS NULL
+          ALTER TABLE users ADD last_login_at DATETIME2 NULL;
+      END
     `);
+
+    // Seed default role-based users if users table is empty
+    const userCount = await prisma.user.count();
+    if (userCount === 0) {
+      const defaultPass = "Admin@123";
+      await prisma.user.createMany({
+        data: [
+          {
+            name: "System Administrator",
+            email: "admin@m99.com",
+            password: defaultPass,
+            role: "ADMIN",
+            isActive: true,
+            department: "IT & Operations",
+          },
+          {
+            name: "Regional Manager",
+            email: "manager@m99.com",
+            password: defaultPass,
+            role: "MANAGER",
+            isActive: true,
+            department: "Retail Operations",
+          },
+          {
+            name: "Business Analyst",
+            email: "analyst@m99.com",
+            password: defaultPass,
+            role: "ANALYST",
+            isActive: true,
+            department: "Merchandising & BI",
+          },
+          {
+            name: "Store Operator",
+            email: "store@m99.com",
+            password: defaultPass,
+            role: "STORE_USER",
+            isActive: true,
+            branchCode: 101,
+            department: "Store Front",
+          },
+        ],
+      });
+      console.log("👤 Seeded default role-based users (admin/manager/analyst/store @m99.com)");
+    } else {
+      // Convert any legacy bcrypt-hashed seeded passwords to normal text
+      await prisma.user.updateMany({
+        where: {
+          password: { startsWith: "$2" },
+          email: { in: ["admin@m99.com", "manager@m99.com", "analyst@m99.com", "store@m99.com"] },
+        },
+        data: { password: "Admin@123" },
+      });
+    }
 
     // 2. Branch Master table
     await prisma.$executeRawUnsafe(`

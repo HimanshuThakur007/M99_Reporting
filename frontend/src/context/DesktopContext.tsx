@@ -10,6 +10,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import type { LucideIcon } from "lucide-react";
 import { LayoutDashboard } from "lucide-react";
 import { sidebarSections } from "../features/sidebarMenu/data/menuData";
+import { useAuth } from "./AuthContext";
 
 export const IS_MAC =
   typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
@@ -95,8 +96,13 @@ export const DesktopProvider: React.FC<{ children: React.ReactNode }> = ({
 }) => {
   const location = useLocation();
   const navigate = useNavigate();
+  const { user, permissions, canAccessPath } = useAuth();
 
-  const appCatalog = useMemo(() => buildAppCatalog(), []);
+  const fullCatalog = useMemo(() => buildAppCatalog(), []);
+  const appCatalog = useMemo(
+    () => (user ? fullCatalog.filter((app) => canAccessPath(app.path)) : []),
+    [fullCatalog, user, permissions, canAccessPath],
+  );
 
   const getAppByPath = useCallback(
     (path: string): DesktopAppItem | undefined => {
@@ -136,20 +142,23 @@ export const DesktopProvider: React.FC<{ children: React.ReactNode }> = ({
   const [isQuickJumpOpen, setQuickJumpOpen] = useState(false);
   const [isShortcutsHelpOpen, setShortcutsHelpOpen] = useState(false);
 
-  // Sync current route into open MDI tabs
+  // Sync current route into open MDI tabs & prune unauthorized tabs
   useEffect(() => {
-    if (!location.pathname || location.pathname === "/") return;
-    const matched = getAppByPath(currentFullPath);
-    const title = matched?.title || "Analytics Report";
-    const section = matched?.section || "Workspace";
-
+    if (!user) return;
     setTabs((prev) => {
-      if (prev.some((t) => t.path === currentFullPath)) {
-        return prev;
+      const allowedPrev = prev.filter((t) => canAccessPath(t.path.split("?")[0]));
+      if (!location.pathname || location.pathname === "/" || !canAccessPath(location.pathname)) {
+        return allowedPrev;
       }
-      return [...prev, { path: currentFullPath, title, section }];
+      if (allowedPrev.some((t) => t.path === currentFullPath)) {
+        return allowedPrev;
+      }
+      const matched = getAppByPath(currentFullPath);
+      const title = matched?.title || "Analytics Report";
+      const section = matched?.section || "Workspace";
+      return [...allowedPrev, { path: currentFullPath, title, section }];
     });
-  }, [currentFullPath, getAppByPath, location.pathname]);
+  }, [currentFullPath, getAppByPath, location.pathname, user, permissions, canAccessPath]);
 
   // Persist open MDI tabs
   useEffect(() => {

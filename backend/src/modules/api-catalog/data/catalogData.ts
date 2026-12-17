@@ -36,7 +36,7 @@ export interface ApiCatalogEntry {
   id?: number;
   module: string;
   name: string;
-  method: "GET" | "POST" | "DELETE" | "PUT";
+  method: "GET" | "POST" | "DELETE" | "PUT" | "PATCH";
   endpoint: string;
   description: string;
   queryParams?: QueryParamDef[];
@@ -2057,5 +2057,483 @@ export const ALL_APP_APIS: ApiCatalogEntry[] = [
       curl: "curl -X GET \"http://localhost:5000/api/reports/day-wise-opening-stock-sale/export-excel\""
     },
     exampleResponse: { file: "day_wise_opening_stock_sale_item_wise.xlsx" }
+  },
+
+  // ── AUTHENTICATION (SESSION, PASSWORD & ROLES) ────────────────────────────
+  {
+    module: "Authentication",
+    name: "List Active Roles (Auth)",
+    method: "GET",
+    endpoint: "/api/auth/roles",
+    description: "Returns available login roles and their display labels from the roles table for login/user forms.",
+    exampleRequest: {
+      url: "/api/auth/roles",
+      curl: "curl -X GET http://localhost:5000/api/auth/roles"
+    },
+    exampleResponse: {
+      success: true,
+      data: [
+        { code: "ADMIN", label: "Administrator", badgeTone: "rose", permissions: ["*"] }
+      ]
+    },
+    dataSource: {
+      summary: "Reads configured roles from the `roles` table in internal `reporting_db`.",
+      tables: [
+        { database: "Internal DB (reporting_db)", table: "roles", role: "Role definitions & permissions", columns: "id, code, label, description, permissions, badge_tone" }
+      ]
+    }
+  },
+  {
+    module: "Authentication",
+    name: "Get Current Authenticated User",
+    method: "GET",
+    endpoint: "/api/auth/me",
+    description: "Validates the JWT Bearer token and returns the current user's profile, role, and resolved permissions.",
+    headers: { Authorization: "Bearer <token>" },
+    exampleRequest: {
+      url: "/api/auth/me",
+      curl: "curl -X GET http://localhost:5000/api/auth/me -H \"Authorization: Bearer <token>\""
+    },
+    exampleResponse: {
+      success: true,
+      user: {
+        id: 1,
+        name: "Administrator",
+        email: "admin@99",
+        role: "ADMIN",
+        permissions: ["*"]
+      }
+    },
+    dataSource: {
+      summary: "Queries `users` joined with `roles` in internal `reporting_db` for the authenticated user ID.",
+      tables: [
+        { database: "Internal DB (reporting_db)", table: "users", role: "User account profile", columns: "id, name, email, role, is_active" },
+        { database: "Internal DB (reporting_db)", table: "roles", role: "Role permissions lookup", columns: "code, label, permissions" }
+      ]
+    }
+  },
+  {
+    module: "Authentication",
+    name: "Change Current User Password",
+    method: "POST",
+    endpoint: "/api/auth/change-password",
+    description: "Allows an authenticated user to verify their current password and update it to a new password.",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer <token>" },
+    requestPayload: [
+      { field: "currentPassword", type: "string", required: true, description: "Existing password for verification", example: "admin123" },
+      { field: "newPassword", type: "string", required: true, description: "New password (minimum 6 characters)", example: "newpass123" }
+    ],
+    exampleRequest: {
+      url: "/api/auth/change-password",
+      curl: "curl -X POST http://localhost:5000/api/auth/change-password -H \"Authorization: Bearer <token>\" -H \"Content-Type: application/json\" -d '{\"currentPassword\":\"admin123\",\"newPassword\":\"newpass123\"}'",
+      body: { currentPassword: "admin123", newPassword: "newpass123" }
+    },
+    exampleResponse: {
+      success: true,
+      message: "Password updated successfully"
+    },
+    dataSource: {
+      summary: "Verifies `currentPassword` against `users.password` and updates `users.password` in `reporting_db`.",
+      tables: [
+        { database: "Internal DB (reporting_db)", table: "users", role: "User credentials", columns: "id, password, updated_at" }
+      ]
+    }
+  },
+  {
+    module: "Authentication",
+    name: "User Logout",
+    method: "POST",
+    endpoint: "/api/auth/logout",
+    description: "Logs out the current session and returns confirmation for client-side token/session cleanup.",
+    headers: { Authorization: "Bearer <token>" },
+    exampleRequest: {
+      url: "/api/auth/logout",
+      curl: "curl -X POST http://localhost:5000/api/auth/logout -H \"Authorization: Bearer <token>\""
+    },
+    exampleResponse: {
+      success: true,
+      message: "Logged out successfully"
+    }
+  },
+
+  // ── USER MANAGEMENT MODULE ────────────────────────────────────────────────
+  {
+    module: "User Management",
+    name: "List Users",
+    method: "GET",
+    endpoint: "/api/users",
+    description: "Lists all application users with optional search and role filtering (requires Admin/User Management permission).",
+    headers: { Authorization: "Bearer <token>" },
+    queryParams: [
+      { name: "search", type: "string", required: false, description: "Filter by name or email" },
+      { name: "role", type: "string", required: false, description: "Filter by role code (e.g. ADMIN, MANAGER)" }
+    ],
+    exampleRequest: {
+      url: "/api/users?search=&role=",
+      curl: "curl -X GET http://localhost:5000/api/users -H \"Authorization: Bearer <token>\""
+    },
+    exampleResponse: {
+      success: true,
+      message: "Users fetched successfully",
+      data: [
+        { id: 1, name: "Administrator", email: "admin@99", role: "ADMIN", isActive: true }
+      ]
+    },
+    dataSource: {
+      summary: "Queries `users` table in internal `reporting_db` with optional search/role filters.",
+      tables: [
+        { database: "Internal DB (reporting_db)", table: "users", role: "Application user accounts", columns: "id, name, email, password, role, is_active, created_at, updated_at" }
+      ]
+    }
+  },
+  {
+    module: "User Management",
+    name: "Create User",
+    method: "POST",
+    endpoint: "/api/users",
+    description: "Creates a new application user with name, email, password, assigned role, and active status.",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer <token>" },
+    requestPayload: [
+      { field: "name", type: "string", required: true, description: "Full name (min 2 chars)", example: "Store Manager" },
+      { field: "email", type: "string", required: true, description: "Unique login email/username", example: "manager@99" },
+      { field: "password", type: "string", required: true, description: "Password (min 6 chars)", example: "manager123" },
+      { field: "role", type: "string", required: true, description: "Role code from Role Master", example: "MANAGER" },
+      { field: "isActive", type: "boolean", required: false, defaultValue: "true", description: "Whether account is active", example: true }
+    ],
+    exampleRequest: {
+      url: "/api/users",
+      curl: "curl -X POST http://localhost:5000/api/users -H \"Authorization: Bearer <token>\" -H \"Content-Type: application/json\" -d '{\"name\":\"Store Manager\",\"email\":\"manager@99\",\"password\":\"manager123\",\"role\":\"MANAGER\",\"isActive\":true}'",
+      body: { name: "Store Manager", email: "manager@99", password: "manager123", role: "MANAGER", isActive: true }
+    },
+    exampleResponse: {
+      success: true,
+      message: "User created successfully",
+      data: { id: 2, name: "Store Manager", email: "manager@99", role: "MANAGER", isActive: true }
+    }
+  },
+  {
+    module: "User Management",
+    name: "Update User",
+    method: "PATCH",
+    endpoint: "/api/users/:id",
+    description: "Updates an existing user's profile, role, active status, or password by user ID.",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer <token>" },
+    requestPayload: [
+      { field: "name", type: "string", required: false, description: "Updated display name", example: "Store Manager" },
+      { field: "email", type: "string", required: false, description: "Updated email/username", example: "manager@99" },
+      { field: "role", type: "string", required: false, description: "Updated role code", example: "MANAGER" },
+      { field: "isActive", type: "boolean", required: false, description: "Enable or disable account", example: true },
+      { field: "password", type: "string", required: false, description: "New password (min 6 chars)", example: "newpass123" }
+    ],
+    exampleRequest: {
+      url: "/api/users/2",
+      curl: "curl -X PATCH http://localhost:5000/api/users/2 -H \"Authorization: Bearer <token>\" -H \"Content-Type: application/json\" -d '{\"role\":\"ADMIN\",\"isActive\":true}'",
+      body: { role: "ADMIN", isActive: true }
+    },
+    exampleResponse: {
+      success: true,
+      message: "User updated successfully"
+    }
+  },
+  {
+    module: "User Management",
+    name: "Delete User",
+    method: "DELETE",
+    endpoint: "/api/users/:id",
+    description: "Deletes a user account by ID (prevents deleting the currently logged-in user).",
+    headers: { Authorization: "Bearer <token>" },
+    exampleRequest: {
+      url: "/api/users/2",
+      curl: "curl -X DELETE http://localhost:5000/api/users/2 -H \"Authorization: Bearer <token>\""
+    },
+    exampleResponse: {
+      success: true,
+      message: "User deleted successfully"
+    }
+  },
+
+  // ── ROLE MANAGEMENT MODULE ────────────────────────────────────────────────
+  {
+    module: "Role Management",
+    name: "List Roles",
+    method: "GET",
+    endpoint: "/api/roles",
+    description: "Lists all roles configured in Role Master along with their assigned permissions and user counts.",
+    headers: { Authorization: "Bearer <token>" },
+    exampleRequest: {
+      url: "/api/roles",
+      curl: "curl -X GET http://localhost:5000/api/roles -H \"Authorization: Bearer <token>\""
+    },
+    exampleResponse: {
+      success: true,
+      message: "Roles fetched successfully",
+      data: [
+        { id: 1, code: "ADMIN", label: "Administrator", permissions: ["*"], badgeTone: "rose", userCount: 1 }
+      ]
+    },
+    dataSource: {
+      summary: "Reads `roles` and aggregates user counts from `users` in internal `reporting_db`.",
+      tables: [
+        { database: "Internal DB (reporting_db)", table: "roles", role: "Role definitions & module permissions", columns: "id, code, label, description, permissions, badge_tone" },
+        { database: "Internal DB (reporting_db)", table: "users", role: "Assigned user count per role", columns: "role" }
+      ]
+    }
+  },
+  {
+    module: "Role Management",
+    name: "List Permission Catalog",
+    method: "GET",
+    endpoint: "/api/roles/permissions",
+    description: "Returns the structured catalog of all navigation/module permissions available for role assignment.",
+    headers: { Authorization: "Bearer <token>" },
+    exampleRequest: {
+      url: "/api/roles/permissions",
+      curl: "curl -X GET http://localhost:5000/api/roles/permissions -H \"Authorization: Bearer <token>\""
+    },
+    exampleResponse: {
+      success: true,
+      message: "Permissions catalog fetched successfully",
+      data: []
+    }
+  },
+  {
+    module: "Role Management",
+    name: "Create Role",
+    method: "POST",
+    endpoint: "/api/roles",
+    description: "Creates a new custom role with a unique role code, display label, badge tone, and module permissions.",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer <token>" },
+    requestPayload: [
+      { field: "code", type: "string", required: true, description: "Unique uppercase role code", example: "INVENTORY_LEAD" },
+      { field: "label", type: "string", required: true, description: "Human-readable role name", example: "Inventory Lead" },
+      { field: "description", type: "string", required: false, description: "Optional role description", example: "Access to inventory and stock reports" },
+      { field: "permissions", type: "string[]", required: true, description: "Array of granted permission keys", example: ["inventory.closing_stock", "inventory.price_range"] },
+      { field: "badgeTone", type: "string", required: false, defaultValue: "teal", description: "Badge color: teal | rose | indigo | emerald | amber", example: "teal" }
+    ],
+    exampleRequest: {
+      url: "/api/roles",
+      curl: "curl -X POST http://localhost:5000/api/roles -H \"Authorization: Bearer <token>\" -H \"Content-Type: application/json\" -d '{\"code\":\"INVENTORY_LEAD\",\"label\":\"Inventory Lead\",\"permissions\":[\"inventory.closing_stock\"],\"badgeTone\":\"teal\"}'",
+      body: { code: "INVENTORY_LEAD", label: "Inventory Lead", permissions: ["inventory.closing_stock"], badgeTone: "teal" }
+    },
+    exampleResponse: {
+      success: true,
+      message: "Role created successfully"
+    }
+  },
+  {
+    module: "Role Management",
+    name: "Update Role",
+    method: "PATCH",
+    endpoint: "/api/roles/:id",
+    description: "Updates an existing role's label, description, module permissions, or badge tone.",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer <token>" },
+    requestPayload: [
+      { field: "label", type: "string", required: false, description: "Updated role display name", example: "Inventory Lead" },
+      { field: "description", type: "string", required: false, description: "Updated description", example: "Updated scope" },
+      { field: "permissions", type: "string[]", required: false, description: "Updated array of permission keys", example: ["inventory.closing_stock"] },
+      { field: "badgeTone", type: "string", required: false, description: "Badge color: teal | rose | indigo | emerald | amber", example: "indigo" }
+    ],
+    exampleRequest: {
+      url: "/api/roles/2",
+      curl: "curl -X PATCH http://localhost:5000/api/roles/2 -H \"Authorization: Bearer <token>\" -H \"Content-Type: application/json\" -d '{\"label\":\"Senior Inventory Lead\"}'",
+      body: { label: "Senior Inventory Lead" }
+    },
+    exampleResponse: {
+      success: true,
+      message: "Role updated successfully"
+    }
+  },
+  {
+    module: "Role Management",
+    name: "Delete Role",
+    method: "DELETE",
+    endpoint: "/api/roles/:id",
+    description: "Deletes a custom role by ID when no users are assigned to it.",
+    headers: { Authorization: "Bearer <token>" },
+    exampleRequest: {
+      url: "/api/roles/2",
+      curl: "curl -X DELETE http://localhost:5000/api/roles/2 -H \"Authorization: Bearer <token>\""
+    },
+    exampleResponse: {
+      success: true,
+      message: "Role deleted successfully"
+    }
+  },
+
+  // ── PRICE RANGE SUMMARY & SALES COMPARISON REPORTS ────────────────────────
+  {
+    module: "Reports",
+    name: "Price Range - Subcategory Price Summary",
+    method: "GET",
+    endpoint: "/api/reports/price-range/subcategory-summary",
+    description: "Aggregates SKU count, sales qty/value, and closing stock qty/value (CP & SP) grouped by Department, Category, Subcategory, and MRP Price Range.",
+    queryParams: [
+      { name: "startDate", type: "string", required: false, description: "Start date (YYYY-MM-DD) for agg_sale_day" },
+      { name: "endDate", type: "string", required: false, description: "End date (YYYY-MM-DD) for agg_sale_day & stock snapshot" },
+      { name: "departments", type: "string", required: false, description: "Comma-separated departments" },
+      { name: "categories", type: "string", required: false, description: "Comma-separated categories" },
+      { name: "subcategories", type: "string", required: false, description: "Comma-separated subcategories" },
+      { name: "priceRanges", type: "string", required: false, description: "Comma-separated MRP price range buckets" },
+      { name: "sourcing", type: "string", required: false, description: "IMPORT or LOCAL" },
+      { name: "page", type: "number", required: false, description: "Page number" },
+      { name: "limit", type: "number", required: false, description: "Rows per page" }
+    ],
+    exampleRequest: {
+      url: "/api/reports/price-range/subcategory-summary?page=1&limit=100",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/price-range/subcategory-summary?page=1&limit=100\""
+    },
+    exampleResponse: { success: true, rows: [], totalCount: 0, summary: {} },
+    dataSource: {
+      summary: "Queries `items`, `agg_sale_month`/`agg_sale_day`, and `closing_stock`/`monthly_closing_stock` in internal `reporting_db`, aggregating by (Department, Category, Subcategory, Price Range).",
+      tables: [
+        { database: "Internal DB (reporting_db)", table: "items", role: "Master item hierarchy & MRP", columns: "item_code, department, category, sub_category, exp_imp_sur, mrp" },
+        { database: "Internal DB (reporting_db)", table: "agg_sale_month / agg_sale_day", role: "Sales qty & value", columns: "item_code, sale_qty, net_sale_incl_coupon" },
+        { database: "Internal DB (reporting_db)", table: "closing_stock / monthly_closing_stock", role: "Stock qty & CP/SP values", columns: "user_code, cs_qty, cs_val_bcp, cs_val_sp" }
+      ]
+    }
+  },
+  {
+    module: "Reports",
+    name: "Price Range - Department Price Summary",
+    method: "GET",
+    endpoint: "/api/reports/price-range/department-summary",
+    description: "Aggregates SKU count, sales qty/value, and closing stock qty/value (CP & SP) grouped by Department and MRP Price Range.",
+    queryParams: [
+      { name: "startDate", type: "string", required: false, description: "Start date (YYYY-MM-DD)" },
+      { name: "endDate", type: "string", required: false, description: "End date (YYYY-MM-DD)" },
+      { name: "departments", type: "string", required: false, description: "Comma-separated departments" },
+      { name: "categories", type: "string", required: false, description: "Comma-separated categories" },
+      { name: "subcategories", type: "string", required: false, description: "Comma-separated subcategories" },
+      { name: "priceRanges", type: "string", required: false, description: "Comma-separated MRP price range buckets" },
+      { name: "sourcing", type: "string", required: false, description: "IMPORT or LOCAL" },
+      { name: "page", type: "number", required: false, description: "Page number" },
+      { name: "limit", type: "number", required: false, description: "Rows per page" }
+    ],
+    exampleRequest: {
+      url: "/api/reports/price-range/department-summary?page=1&limit=100",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/price-range/department-summary?page=1&limit=100\""
+    },
+    exampleResponse: { success: true, rows: [], totalCount: 0, summary: {} },
+    dataSource: {
+      summary: "Queries `items`, `agg_sale_month`/`agg_sale_day`, and `closing_stock`/`monthly_closing_stock` in internal `reporting_db`, aggregating by (Department, Price Range).",
+      tables: [
+        { database: "Internal DB (reporting_db)", table: "items", role: "Department & MRP bucket source", columns: "item_code, department, exp_imp_sur, mrp" },
+        { database: "Internal DB (reporting_db)", table: "agg_sale_month / agg_sale_day", role: "Sales qty & value", columns: "item_code, sale_qty, net_sale_incl_coupon" },
+        { database: "Internal DB (reporting_db)", table: "closing_stock / monthly_closing_stock", role: "Stock qty & CP/SP values", columns: "user_code, cs_qty, cs_val_bcp, cs_val_sp" }
+      ]
+    }
+  },
+  {
+    module: "Reports",
+    name: "Sale Comparison Y-to-Y (Branch & Department Wise)",
+    method: "GET",
+    endpoint: "/api/reports/sales/dept-comparison",
+    description: "Returns dynamic multi-year month-to-month sales, margin, and YoY growth comparison grouped by Branch and Department.",
+    queryParams: [
+      { name: "month", type: "number", required: false, description: "Calendar month (1-12), defaults to latest/current" },
+      { name: "years", type: "number", required: false, description: "Number of years to compare (e.g. 2, 3, 4)" },
+      { name: "branches", type: "string", required: false, description: "Comma-separated branch codes" },
+      { name: "departments", type: "string", required: false, description: "Comma-separated departments" },
+      { name: "sourcing", type: "string", required: false, description: "IMPORT or LOCAL" }
+    ],
+    exampleRequest: {
+      url: "/api/reports/sales/dept-comparison?month=11&years=3",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/sales/dept-comparison?month=11&years=3\""
+    },
+    exampleResponse: { success: true, data: { rows: [], years: [], month: 11 } },
+    dataSource: {
+      summary: "Combines historical month totals from `agg_sale_month` with current-month MTD totals from `agg_sale_day`, joined with `items` and `branch_master`.",
+      tables: [
+        { database: "Internal DB (reporting_db)", table: "agg_sale_month", role: "Historical monthly sales & margin", columns: "fin_year_month, store_code, item_code, net_sale_incl_coupon, margin_value_incl_coupon" },
+        { database: "Internal DB (reporting_db)", table: "agg_sale_day", role: "Current month MTD sales & margin", columns: "sale_date, store_code, item_code, net_sale_incl_coupon, margin_value_incl_coupon" },
+        { database: "Internal DB (reporting_db)", table: "items & branch_master", role: "Department, sourcing & branch attributes", columns: "item_code, department, exp_imp_sur, branch_code, branch_name" }
+      ]
+    }
+  },
+  {
+    module: "Reports",
+    name: "Same Month Last Year vs Current Year Sale Comparison (Subcategory)",
+    method: "GET",
+    endpoint: "/api/reports/sales/subcat-comparison",
+    description: "Returns dynamic multi-year same-month sales comparison grouped by Branch, Department, Category, and Subcategory.",
+    queryParams: [
+      { name: "month", type: "number", required: false, description: "Calendar month (1-12)" },
+      { name: "years", type: "number", required: false, description: "Number of years to compare (e.g. 2, 3, 4)" },
+      { name: "branches", type: "string", required: false, description: "Comma-separated branch codes" },
+      { name: "departments", type: "string", required: false, description: "Comma-separated departments" },
+      { name: "categories", type: "string", required: false, description: "Comma-separated categories" },
+      { name: "subcategories", type: "string", required: false, description: "Comma-separated subcategories" },
+      { name: "sourcing", type: "string", required: false, description: "IMPORT or LOCAL" }
+    ],
+    exampleRequest: {
+      url: "/api/reports/sales/subcat-comparison?month=11&years=3",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/sales/subcat-comparison?month=11&years=3\""
+    },
+    exampleResponse: { success: true, data: { rows: [], years: [], month: 11 } },
+    dataSource: {
+      summary: "Combines historical month totals from `agg_sale_month` with current-month MTD totals from `agg_sale_day`, grouped by Branch/Department/Category/Subcategory.",
+      tables: [
+        { database: "Internal DB (reporting_db)", table: "agg_sale_month", role: "Historical monthly sales", columns: "fin_year_month, store_code, item_code, net_sale_incl_coupon, margin_value_incl_coupon" },
+        { database: "Internal DB (reporting_db)", table: "agg_sale_day", role: "Current month MTD sales", columns: "sale_date, store_code, item_code, net_sale_incl_coupon, margin_value_incl_coupon" },
+        { database: "Internal DB (reporting_db)", table: "items & branch_master", role: "Hierarchy & branch attributes", columns: "item_code, department, category, sub_category, branch_code, branch_name" }
+      ]
+    }
+  },
+  {
+    module: "Reports",
+    name: "Vendor Wise Same Month Last Year vs Current Year Sale Comparison",
+    method: "GET",
+    endpoint: "/api/reports/sales/vendor-comparison",
+    description: "Returns dynamic multi-year same-month sales and margin comparison grouped by Vendor/Supplier and Branch.",
+    queryParams: [
+      { name: "month", type: "number", required: false, description: "Calendar month (1-12)" },
+      { name: "years", type: "number", required: false, description: "Number of years to compare (e.g. 2, 3, 4)" },
+      { name: "branches", type: "string", required: false, description: "Comma-separated branch codes" },
+      { name: "departments", type: "string", required: false, description: "Comma-separated departments" },
+      { name: "sourcing", type: "string", required: false, description: "IMPORT or LOCAL" }
+    ],
+    exampleRequest: {
+      url: "/api/reports/sales/vendor-comparison?month=11&years=3",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/sales/vendor-comparison?month=11&years=3\""
+    },
+    exampleResponse: { success: true, data: { rows: [], years: [], month: 11 } },
+    dataSource: {
+      summary: "Combines historical month totals from `agg_sale_month` with current-month MTD totals from `agg_sale_day`, joined with `items` (vendor/supplier) and `branch_master`.",
+      tables: [
+        { database: "Internal DB (reporting_db)", table: "agg_sale_month", role: "Historical monthly sales & margin", columns: "fin_year_month, store_code, item_code, net_sale_incl_coupon, margin_value_incl_coupon" },
+        { database: "Internal DB (reporting_db)", table: "agg_sale_day", role: "Current month MTD sales & margin", columns: "sale_date, store_code, item_code, net_sale_incl_coupon, margin_value_incl_coupon" },
+        { database: "Internal DB (reporting_db)", table: "items & branch_master", role: "Vendor/supplier & branch attributes", columns: "item_code, supplier_name, department, branch_code, branch_name" }
+      ]
+    }
+  },
+  {
+    module: "Reports",
+    name: "Local Import - MTD Sale & Closing Stock",
+    method: "GET",
+    endpoint: "/api/reports/import-local-sale-stock",
+    description: "Returns live sub-category wise MTD sales qty & value and latest closing stock qty & SP value grouped by Department, Category, Subcategory, and Import/Local.",
+    queryParams: [
+      { name: "startDate", type: "string", required: false, description: "Start date (YYYY-MM-DD), defaults to 1st of latest sale month" },
+      { name: "endDate", type: "string", required: false, description: "End date (YYYY-MM-DD), defaults to latest sale_date" },
+      { name: "branches", type: "string", required: false, description: "Comma-separated branch codes" },
+      { name: "departments", type: "string", required: false, description: "Comma-separated departments" },
+      { name: "categories", type: "string", required: false, description: "Comma-separated categories" },
+      { name: "subcategories", type: "string", required: false, description: "Comma-separated subcategories" },
+      { name: "sourcing", type: "string", required: false, description: "IMPORT or LOCAL" },
+      { name: "itemCode", type: "string", required: false, description: "Item code or name filter" }
+    ],
+    exampleRequest: {
+      url: "/api/reports/import-local-sale-stock",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/import-local-sale-stock\""
+    },
+    exampleResponse: { success: true, rows: [], summary: {}, meta: {} },
+    dataSource: {
+      summary: "Joins `items`, `agg_sale_day` (MTD), and `closing_stock` (latest snapshot <= endDate, fallback `monthly_closing_stock`) in internal `reporting_db`, grouped by (Department, Category, Subcategory, Import/Local).",
+      tables: [
+        { database: "Internal DB (reporting_db)", table: "items", role: "Department/Category/Subcategory & Import/Local flag", columns: "item_code, department, category, sub_category, exp_imp_sur" },
+        { database: "Internal DB (reporting_db)", table: "agg_sale_day", role: "MTD sales qty & net sale value", columns: "sale_date, store_code, item_code, sale_qty, net_sale_incl_coupon" },
+        { database: "Internal DB (reporting_db)", table: "closing_stock", role: "Latest closing stock qty & SP value", columns: "report_date, branch_code, user_code, cs_qty, cs_val_sp" }
+      ]
+    }
   }
 ];

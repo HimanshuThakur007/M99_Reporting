@@ -1,6 +1,8 @@
 import express from "express";
 import cors from "cors";
 import authRoutes from "./modules/auth/routes/auth.route";
+import userRoutes from "./modules/user/routes/user.route";
+import roleRoutes from "./modules/role/routes/role.route";
 import reportRoutes from "./modules/report/routes/report.route";
 import syncRoutes from "./modules/sync/routes/sync.route";
 import stockRoutes from "./modules/stock/routes/stock.route";
@@ -27,6 +29,8 @@ const authLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 60 });
 const apiLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 600 });
 
 app.use("/api/auth", authLimiter, authRoutes);
+app.use("/api/users", apiLimiter, userRoutes);
+app.use("/api/roles", apiLimiter, roleRoutes);
 app.use("/api/reports", apiLimiter, reportRoutes);
 app.use("/api/sync", syncRoutes);
 app.use("/api/stock", stockRoutes);

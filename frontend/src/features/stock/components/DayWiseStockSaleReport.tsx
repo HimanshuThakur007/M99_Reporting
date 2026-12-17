@@ -18,7 +18,10 @@ import {
 import type { ColDef, ColGroupDef } from "ag-grid-community";
 import GridTable from "../../../components/GridTable/GridTable";
 import ReportFilterBar from "../../../components/filters/ReportFilterBar";
-import { useDayWiseStockSale } from "../hooks/useDayWiseStockSale";
+import {
+  getDefaultDayWiseFilters,
+  useDayWiseStockSale,
+} from "../hooks/useDayWiseStockSale";
 import type { OptionType } from "../../../context/FilterContext";
 import {
   fetchDayWiseStockSaleStoresSummary,
@@ -122,8 +125,9 @@ export default function DayWiseStockSaleReport({ state }: Props) {
   ]);
 
   const handleResetAllFilters = useCallback(() => {
-    setDraftStartDate("");
-    setDraftEndDate("");
+    const defaults = getDefaultDayWiseFilters();
+    setDraftStartDate(defaults.startDate);
+    setDraftEndDate(defaults.endDate);
     setDraftBranches([]);
     setDraftDepartments([]);
     setDraftCategories([]);

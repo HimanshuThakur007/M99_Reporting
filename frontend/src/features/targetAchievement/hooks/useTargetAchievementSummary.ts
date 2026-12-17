@@ -37,6 +37,8 @@ export const useTargetAchievementSummary = (active: boolean) => {
     },
     enabled: active,
     placeholderData: (prev) => prev,
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 
   // Mutation to save/update target configuration

@@ -1,42 +1,209 @@
 import { stripHiddenColumnsFromWorkbook } from "../../../utils/excelHiddenColumns";
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback, useEffect, useRef } from "react";
+import { api } from "../../../services/api";
+import type { OptionType } from "../../../context/FilterContext";
 import {
   type DepartmentSummaryRow,
   type PriceRangeSummaryMetrics,
 } from "../types/priceRange.types";
-import { INITIAL_DEPARTMENT_SUMMARY_DATA } from "../data/priceRangeData";
+
+const DEFAULT_PRICE_RANGE_OPTIONS: OptionType[] = [
+  { value: "₹0–50", label: "₹0–50" },
+  { value: ">₹50–100", label: ">₹50–100" },
+  { value: ">₹100–200", label: ">₹100–200" },
+  { value: ">₹200–300", label: ">₹200–300" },
+  { value: ">₹300–500", label: ">₹300–500" },
+  { value: ">₹500–1000", label: ">₹500–1000" },
+  { value: ">₹1000", label: ">₹1000" },
+];
+
+export interface DepartmentSummaryFiltersState {
+  startDate: string;
+  endDate: string;
+  departments: OptionType[];
+  categories: OptionType[];
+  subcategories: OptionType[];
+  priceRanges: OptionType[];
+  sourcing: OptionType[];
+}
+
+const EMPTY_DEPARTMENT_FILTERS: DepartmentSummaryFiltersState = {
+  startDate: "",
+  endDate: "",
+  departments: [],
+  categories: [],
+  subcategories: [],
+  priceRanges: [],
+  sourcing: [],
+};
+
+interface DepartmentSummaryApiResponse {
+  success: boolean;
+  data: DepartmentSummaryRow[];
+  totalCount: number;
+  page?: number;
+  limit?: number;
+  hasMore?: boolean;
+  summary: PriceRangeSummaryMetrics;
+  filters?: {
+    priceRanges: string[];
+  };
+}
 
 export function useDepartmentSummary() {
-  const [data, setData] = useState<DepartmentSummaryRow[]>(
-    INITIAL_DEPARTMENT_SUMMARY_DATA
+  const [data, setData] = useState<DepartmentSummaryRow[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [limit, setLimitState] = useState<number>(500);
+  const [priceRangeOptions, setPriceRangeOptions] = useState<OptionType[]>(
+    DEFAULT_PRICE_RANGE_OPTIONS,
   );
-  const [searchQuery, setSearchQuery] = useState("");
-  const [departmentFilter, setDepartmentFilter] = useState("ALL");
-  const [isLoading, setIsLoading] = useState(false);
+  const [apiSummary, setApiSummary] = useState<PriceRangeSummaryMetrics | null>(
+    null,
+  );
+  const [appliedFilters, setAppliedFilters] =
+    useState<DepartmentSummaryFiltersState>(EMPTY_DEPARTMENT_FILTERS);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isFetching, setIsFetching] = useState(false);
+  const requestIdRef = useRef(0);
+  const lastFetchedKeyRef = useRef<string>("");
 
-  // Department dropdown options
-  const departmentOptions = useMemo(() => {
-    return INITIAL_DEPARTMENT_SUMMARY_DATA.map((r) => r.department).sort();
+  const fetchDepartmentSummary = useCallback(async (force = false) => {
+    const queryParams: Record<string, string> = {
+      page: String(page),
+      limit: String(limit),
+    };
+    if (appliedFilters.startDate) queryParams.startDate = appliedFilters.startDate;
+    if (appliedFilters.endDate) queryParams.endDate = appliedFilters.endDate;
+    if (appliedFilters.departments.length > 0) {
+      queryParams.departments = appliedFilters.departments
+        .map((o) => String(o.value))
+        .join(",");
+    }
+    if (appliedFilters.categories.length > 0) {
+      queryParams.categories = appliedFilters.categories
+        .map((o) => String(o.value))
+        .join(",");
+    }
+    if (appliedFilters.subcategories.length > 0) {
+      queryParams.subcategories = appliedFilters.subcategories
+        .map((o) => String(o.value))
+        .join(",");
+    }
+    if (appliedFilters.priceRanges.length > 0) {
+      queryParams.priceRanges = appliedFilters.priceRanges
+        .map((o) => String(o.value))
+        .join(",");
+    }
+    if (appliedFilters.sourcing.length > 0) {
+      queryParams.sourcing = appliedFilters.sourcing
+        .map((o) => String(o.value))
+        .join(",");
+    }
+
+    const requestKey = JSON.stringify(queryParams);
+    if (!force && requestKey === lastFetchedKeyRef.current) {
+      return;
+    }
+
+    const reqId = ++requestIdRef.current;
+    setIsFetching(true);
+    if (page === 1) setIsLoading(true);
+
+    try {
+      const res = await api.get<DepartmentSummaryApiResponse>(
+        "/reports/price-range/department-summary",
+        queryParams,
+      );
+
+      if (reqId !== requestIdRef.current) return;
+
+      if (res?.success) {
+        lastFetchedKeyRef.current = requestKey;
+        const incoming = Array.isArray(res.data) ? res.data : [];
+        if (page === 1) {
+          setData(incoming);
+        } else {
+          setData((prev) => {
+            const seen = new Set(prev.map((r) => r.id));
+            const merged = [...prev];
+            for (const row of incoming) {
+              if (!seen.has(row.id)) {
+                seen.add(row.id);
+                merged.push(row);
+              }
+            }
+            return merged;
+          });
+        }
+        setTotalCount(Number(res.totalCount ?? res.summary?.rowCount ?? 0));
+        setHasMore(Boolean(res.hasMore));
+        setApiSummary(res.summary || null);
+        if (res.filters?.priceRanges && res.filters.priceRanges.length > 0) {
+          setPriceRangeOptions(
+            res.filters.priceRanges.map((pr) => ({ value: pr, label: pr })),
+          );
+        }
+      }
+    } catch (err) {
+      if (reqId === requestIdRef.current) {
+        console.error(
+          "[useDepartmentSummary] Failed to fetch live department summary:",
+          err,
+        );
+      }
+    } finally {
+      if (reqId === requestIdRef.current) {
+        setIsLoading(false);
+        setIsFetching(false);
+      }
+    }
+  }, [page, limit, appliedFilters]);
+
+  useEffect(() => {
+    fetchDepartmentSummary();
+  }, [fetchDepartmentSummary]);
+
+  const setLimit = useCallback((newLimit: number) => {
+    setPage(1);
+    setData([]);
+    setLimitState(newLimit);
   }, []);
 
-  // Filtered rows
-  const filteredData = useMemo(() => {
-    return data.filter((item) => {
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase().trim();
-        if (!item.department.toLowerCase().includes(q)) return false;
-      }
+  const loadMore = useCallback(() => {
+    if (hasMore && !isFetching) {
+      setPage((p) => p + 1);
+    }
+  }, [hasMore, isFetching]);
 
-      if (departmentFilter !== "ALL" && item.department !== departmentFilter) {
-        return false;
-      }
+  const applyFilters = useCallback((next: DepartmentSummaryFiltersState) => {
+    setPage(1);
+    setData([]);
+    setAppliedFilters(next);
+  }, []);
 
-      return true;
-    });
-  }, [data, searchQuery, departmentFilter]);
+  const resetFilters = useCallback(() => {
+    setPage(1);
+    setData([]);
+    setAppliedFilters(EMPTY_DEPARTMENT_FILTERS);
+  }, []);
+
+  const activeFiltersCount = useMemo(() => {
+    return (
+      (appliedFilters.startDate || appliedFilters.endDate ? 1 : 0) +
+      appliedFilters.departments.length +
+      appliedFilters.categories.length +
+      appliedFilters.subcategories.length +
+      appliedFilters.priceRanges.length +
+      appliedFilters.sourcing.length
+    );
+  }, [appliedFilters]);
 
   // Aggregate KPI summary metrics
   const summaryMetrics: PriceRangeSummaryMetrics = useMemo(() => {
+    if (apiSummary) return apiSummary;
+
     let totalSkuCount = 0;
     let totalSaleQty = 0;
     let totalSaleValue = 0;
@@ -44,7 +211,7 @@ export function useDepartmentSummary() {
     let totalStockValueCp = 0;
     let totalStockValueSp = 0;
 
-    filteredData.forEach((row) => {
+    data.forEach((row) => {
       totalSkuCount += row.skuCount;
       totalSaleQty += row.saleQty;
       totalSaleValue += row.saleValue;
@@ -60,52 +227,28 @@ export function useDepartmentSummary() {
       totalStockQty,
       totalStockValueCp,
       totalStockValueSp,
-      rowCount: filteredData.length,
+      rowCount: data.length,
     };
-  }, [filteredData]);
+  }, [apiSummary, data]);
 
   // Pinned Bottom Totals Row for AG Grid
   const pinnedBottomRowData = useMemo(() => {
-    if (filteredData.length === 0) return [];
-
-    let totalSkuCount = 0;
-    let totalSaleQty = 0;
-    let totalSaleValue = 0;
-    let totalStockQty = 0;
-    let totalStockValueCp = 0;
-    let totalStockValueSp = 0;
-
-    filteredData.forEach((row) => {
-      totalSkuCount += row.skuCount;
-      totalSaleQty += row.saleQty;
-      totalSaleValue += row.saleValue;
-      totalStockQty += row.stockQty;
-      totalStockValueCp += row.stockValueCp;
-      totalStockValueSp += row.stockValueSp;
-    });
-
-    // If all rows match, use the exact provided totals from screenshot
-    const isFullDataset = filteredData.length === INITIAL_DEPARTMENT_SUMMARY_DATA.length;
-    const finalSaleQty = isFullDataset ? 636494.30 : totalSaleQty;
-    const finalSaleValue = isFullDataset ? 79292513.53 : totalSaleValue;
-    const finalStockQty = isFullDataset ? 1839037.00 : totalStockQty;
-    const finalStockValueCp = isFullDataset ? 132928727.53 : totalStockValueCp;
-    const finalStockValueSp = isFullDataset ? 297923372.02 : totalStockValueSp;
+    if (data.length === 0) return [];
 
     return [
       {
         id: "TOTAL_ROW",
         _isPinnedTotal: true,
         department: "TOTAL",
-        skuCount: totalSkuCount,
-        saleQty: finalSaleQty,
-        saleValue: finalSaleValue,
-        stockQty: finalStockQty,
-        stockValueCp: finalStockValueCp,
-        stockValueSp: finalStockValueSp,
+        skuCount: summaryMetrics.totalSkuCount,
+        saleQty: summaryMetrics.totalSaleQty,
+        saleValue: summaryMetrics.totalSaleValue,
+        stockQty: summaryMetrics.totalStockQty,
+        stockValueCp: summaryMetrics.totalStockValueCp,
+        stockValueSp: summaryMetrics.totalStockValueSp,
       },
     ];
-  }, [filteredData]);
+  }, [data.length, summaryMetrics]);
 
   // Excel Export
   const exportToExcel = useCallback(async () => {
@@ -123,8 +266,13 @@ export function useDepartmentSummary() {
       // Title Row
       worksheet.mergeCells("A1:G1");
       const titleCell = worksheet.getCell("A1");
-      titleCell.value = "PRICE RANGE - DEPARTMENT SUMMARY REPORT";
-      titleCell.font = { name: "Arial", size: 14, bold: true, color: { argb: "FFFFFFFF" } };
+      titleCell.value = "DEPARTMENT SUMMARY REPORT";
+      titleCell.font = {
+        name: "Arial",
+        size: 14,
+        bold: true,
+        color: { argb: "FFFFFFFF" },
+      };
       titleCell.fill = {
         type: "pattern",
         pattern: "solid",
@@ -147,7 +295,12 @@ export function useDepartmentSummary() {
       headerRow.height = 28;
 
       headerRow.eachCell((cell) => {
-        cell.font = { name: "Arial", size: 10, bold: true, color: { argb: "FFFFFFFF" } };
+        cell.font = {
+          name: "Arial",
+          size: 10,
+          bold: true,
+          color: { argb: "FFFFFFFF" },
+        };
         cell.fill = {
           type: "pattern",
           pattern: "solid",
@@ -163,7 +316,7 @@ export function useDepartmentSummary() {
       });
 
       // Data Rows
-      filteredData.forEach((row) => {
+      data.forEach((row) => {
         const dataRow = worksheet.addRow([
           row.department,
           row.skuCount,
@@ -184,40 +337,38 @@ export function useDepartmentSummary() {
             right: { style: "thin", color: { argb: "FFE2E8F0" } },
           };
 
-          if (colNumber === 1) {
-            cell.alignment = { vertical: "middle", horizontal: "left" };
-          } else {
+          if (colNumber >= 2) {
             cell.alignment = { vertical: "middle", horizontal: "right" };
             if (colNumber === 4 || colNumber === 6 || colNumber === 7) {
               cell.numFmt = "₹#,##0.00";
             } else {
               cell.numFmt = "#,##0";
             }
+          } else {
+            cell.alignment = { vertical: "middle", horizontal: "left" };
           }
         });
       });
 
       // Totals Row
-      const isFull = filteredData.length === INITIAL_DEPARTMENT_SUMMARY_DATA.length;
-      const finalSaleQty = isFull ? 636494.30 : summaryMetrics.totalSaleQty;
-      const finalSaleValue = isFull ? 79292513.53 : summaryMetrics.totalSaleValue;
-      const finalStockQty = isFull ? 1839037.00 : summaryMetrics.totalStockQty;
-      const finalStockValueCp = isFull ? 132928727.53 : summaryMetrics.totalStockValueCp;
-      const finalStockValueSp = isFull ? 297923372.02 : summaryMetrics.totalStockValueSp;
-
       const totalRow = worksheet.addRow([
         "TOTAL",
         summaryMetrics.totalSkuCount,
-        finalSaleQty,
-        finalSaleValue,
-        finalStockQty,
-        finalStockValueCp,
-        finalStockValueSp,
+        summaryMetrics.totalSaleQty,
+        summaryMetrics.totalSaleValue,
+        summaryMetrics.totalStockQty,
+        summaryMetrics.totalStockValueCp,
+        summaryMetrics.totalStockValueSp,
       ]);
       totalRow.height = 24;
 
       totalRow.eachCell((cell, colNumber) => {
-        cell.font = { name: "Arial", size: 10, bold: true, color: { argb: "FF000000" } };
+        cell.font = {
+          name: "Arial",
+          size: 10,
+          bold: true,
+          color: { argb: "FF000000" },
+        };
         cell.fill = {
           type: "pattern",
           pattern: "solid",
@@ -229,26 +380,25 @@ export function useDepartmentSummary() {
           left: { style: "thin", color: { argb: "FFD9D9D9" } },
           right: { style: "thin", color: { argb: "FFD9D9D9" } },
         };
-        if (colNumber === 1) {
-          cell.alignment = { vertical: "middle", horizontal: "left" };
-        } else {
+        if (colNumber >= 2) {
           cell.alignment = { vertical: "middle", horizontal: "right" };
           if (colNumber === 4 || colNumber === 6 || colNumber === 7) {
             cell.numFmt = "₹#,##0.00";
           } else {
             cell.numFmt = "#,##0";
           }
+        } else {
+          cell.alignment = { vertical: "middle", horizontal: "left" };
         }
       });
 
-      // Column widths
-      worksheet.getColumn(1).width = 28; // Department
-      worksheet.getColumn(2).width = 16; // SKU Count
-      worksheet.getColumn(3).width = 18; // Sale Qty
-      worksheet.getColumn(4).width = 22; // Sale Value
-      worksheet.getColumn(5).width = 18; // Stock Qty
-      worksheet.getColumn(6).width = 22; // Stock Value (CP)
-      worksheet.getColumn(7).width = 24; // Stock Value (SP)
+      worksheet.getColumn(1).width = 28;
+      worksheet.getColumn(2).width = 16;
+      worksheet.getColumn(3).width = 16;
+      worksheet.getColumn(4).width = 18;
+      worksheet.getColumn(5).width = 16;
+      worksheet.getColumn(6).width = 20;
+      worksheet.getColumn(7).width = 20;
 
       stripHiddenColumnsFromWorkbook(workbook);
       const buffer = await workbook.xlsx.writeBuffer();
@@ -258,32 +408,36 @@ export function useDepartmentSummary() {
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `PRICE_RANGE_DEPT_SUMMARY_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      link.download = `PRICE_RANGE_DEPARTMENT_SUMMARY_${new Date().toISOString().slice(0, 10)}.xlsx`;
       link.click();
       window.URL.revokeObjectURL(url);
     } catch (err) {
       console.error("Export to Excel failed:", err);
     }
-  }, [filteredData, summaryMetrics]);
+  }, [data, summaryMetrics]);
 
   const refreshData = useCallback(() => {
-    setIsLoading(true);
-    setTimeout(() => {
-      setData([...INITIAL_DEPARTMENT_SUMMARY_DATA]);
-      setIsLoading(false);
-    }, 300);
-  }, []);
+    setPage(1);
+    setData([]);
+    fetchDepartmentSummary(true);
+  }, [fetchDepartmentSummary]);
 
   return {
-    rowData: filteredData,
+    rowData: data,
+    totalCount,
+    hasMore,
+    limit,
+    setLimit,
+    loadMore,
     summaryMetrics,
     pinnedBottomRowData,
-    departmentOptions,
-    searchQuery,
-    setSearchQuery,
-    departmentFilter,
-    setDepartmentFilter,
+    priceRangeOptions,
+    appliedFilters,
+    applyFilters,
+    resetFilters,
+    activeFiltersCount,
     isLoading,
+    isFetching,
     refreshData,
     exportToExcel,
   };

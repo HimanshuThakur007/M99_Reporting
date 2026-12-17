@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import type { StoreTargetSummary } from "../../types/targetAchievement.types";
 import { formatINR } from "../../utils/formatters";
+import ReportColumnsButton from "../../../../components/GridTable/ReportColumnsButton";
 
 interface StoreTargetToolbarProps {
   summary: StoreTargetSummary;
@@ -69,8 +70,11 @@ export const StoreTargetToolbar: React.FC<StoreTargetToolbarProps> = React.memo(
             </div>
           </div>
 
-          {/* Right Side: Filters + Action Buttons */}
+          {/* Right Side: Columns + Filters + Action Buttons */}
           <div className="flex flex-wrap items-center gap-2">
+            {/* Columns Visibility Toggle Button */}
+            <ReportColumnsButton />
+
             {/* Filters Toggle Button */}
             {onToggleFilters && (
               <button

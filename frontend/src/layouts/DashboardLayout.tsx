@@ -155,6 +155,7 @@ const DashboardLayoutContent = () => {
     if (path === "/price-range/department-summary")
       return "Price Range - Department Summary";
     if (path === "/price-range") return "Price Range Analysis";
+    if (path === "/admin/users") return "User & Role Access Control";
     if (path === "/sales/local-imp-dept-wise")
       return "SALE COMPARISON Y TO Y (MONTH TO MONTH) (BRANCH WISE & DEPARTMENT WISE)";
     if (path === "/sales/local-imp-subcat-wise")
