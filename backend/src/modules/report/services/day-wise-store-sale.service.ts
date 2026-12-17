@@ -618,6 +618,23 @@ export const getDayWiseStoreSaleReport = async (query: {
     return true;
   });
 
+  // Fallback: if any row in day_wise_store_sales has target = 0 (e.g. synced before targets were uploaded),
+  // overlay the current target from store_targets by storeName.
+  const targetByStoreName = new Map<string, number>();
+  const hasZeroTarget = filteredStores.some((s: any) => Number(s.target || 0) <= 0);
+  if (hasZeroTarget) {
+    const liveTargets = await prisma.storeTarget.findMany({
+      where: { monthYear: { in: [norm.textFormat, norm.dashFormat] } },
+      select: { storeName: true, target: true },
+    });
+    for (const lt of liveTargets) {
+      const key = String(lt.storeName || "").trim().toUpperCase();
+      if (key && Number(lt.target || 0) > 0) {
+        targetByStoreName.set(key, Number(lt.target));
+      }
+    }
+  }
+
   const rowData = filteredStores.map((s: any) => {
     const salesMap: Record<string, number> = {};
     let filteredTotalSale = 0;
@@ -645,7 +662,9 @@ export const getDayWiseStoreSaleReport = async (query: {
     }
 
     const totalSale = isCustomDateRange ? filteredTotalSale : s.totalSale;
-    const achievePercent = s.target > 0 ? totalSale / s.target : 0;
+    const storeKey = String(s.storeName || "").trim().toUpperCase();
+    const resolvedTarget = Number(s.target || 0) > 0 ? Number(s.target) : (targetByStoreName.get(storeKey) ?? 0);
+    const achievePercent = resolvedTarget > 0 ? totalSale / resolvedTarget : 0;
 
     return {
       id: s.id,
@@ -653,7 +672,7 @@ export const getDayWiseStoreSaleReport = async (query: {
       storeName: s.storeName,
       region: s.region,
       prevYearSale: s.prevYearSale,
-      target: s.target,
+      target: resolvedTarget,
       totalSale,
       achievePercent,
       sales: salesMap,
