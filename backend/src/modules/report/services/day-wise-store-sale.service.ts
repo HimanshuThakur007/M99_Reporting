@@ -618,19 +618,34 @@ export const getDayWiseStoreSaleReport = async (query: {
     return true;
   });
 
-  // Fallback: if any row in day_wise_store_sales has target = 0 (e.g. synced before targets were uploaded),
-  // overlay the current target from store_targets by storeName.
+  // Fallback: if any row in day_wise_store_sales has target = 0 (e.g. synced before targets were uploaded
+  // or synced with Logic ERP Branch_Mst short names vs Excel store_targets names),
+  // overlay the current target from store_targets by storeName OR via branch_master.branchCode.
   const targetByStoreName = new Map<string, number>();
+  const targetByBranchCode = new Map<number, number>();
+  const branchCodeByName = new Map<string, number>();
   const hasZeroTarget = filteredStores.some((s: any) => Number(s.target || 0) <= 0);
   if (hasZeroTarget) {
-    const liveTargets = await prisma.storeTarget.findMany({
-      where: { monthYear: { in: [norm.textFormat, norm.dashFormat] } },
-      select: { storeName: true, target: true },
-    });
+    const [liveTargets, branchMasters] = await Promise.all([
+      prisma.storeTarget.findMany({
+        where: { monthYear: { in: [norm.textFormat, norm.dashFormat] } },
+        select: { branchCode: true, storeName: true, target: true },
+      }),
+      prisma.branchMaster.findMany({
+        select: { branchCode: true, branchName: true },
+      }),
+    ]);
     for (const lt of liveTargets) {
+      const tVal = Number(lt.target || 0);
+      if (tVal <= 0) continue;
+      if (lt.branchCode) targetByBranchCode.set(lt.branchCode, tVal);
       const key = String(lt.storeName || "").trim().toUpperCase();
-      if (key && Number(lt.target || 0) > 0) {
-        targetByStoreName.set(key, Number(lt.target));
+      if (key) targetByStoreName.set(key, tVal);
+    }
+    for (const bm of branchMasters) {
+      const key = String(bm.branchName || "").trim().toUpperCase();
+      if (key && bm.branchCode) {
+        branchCodeByName.set(key, bm.branchCode);
       }
     }
   }
@@ -663,7 +678,26 @@ export const getDayWiseStoreSaleReport = async (query: {
 
     const totalSale = isCustomDateRange ? filteredTotalSale : s.totalSale;
     const storeKey = String(s.storeName || "").trim().toUpperCase();
-    const resolvedTarget = Number(s.target || 0) > 0 ? Number(s.target) : (targetByStoreName.get(storeKey) ?? 0);
+    let resolvedTarget = Number(s.target || 0);
+    if (resolvedTarget <= 0) {
+      const directByName = targetByStoreName.get(storeKey);
+      if (directByName != null) {
+        resolvedTarget = directByName;
+      } else {
+        const mappedBranchCode = branchCodeByName.get(storeKey);
+        if (mappedBranchCode != null && targetByBranchCode.has(mappedBranchCode)) {
+          resolvedTarget = targetByBranchCode.get(mappedBranchCode)!;
+        } else {
+          const branchNumMatch = /^BRANCH\s+(\d+)$/.exec(storeKey);
+          if (branchNumMatch) {
+            const parsedCode = Number(branchNumMatch[1]);
+            if (targetByBranchCode.has(parsedCode)) {
+              resolvedTarget = targetByBranchCode.get(parsedCode)!;
+            }
+          }
+        }
+      }
+    }
     const achievePercent = resolvedTarget > 0 ? totalSale / resolvedTarget : 0;
 
     return {
