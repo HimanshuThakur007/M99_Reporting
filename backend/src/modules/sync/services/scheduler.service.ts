@@ -52,34 +52,55 @@ const MAX_DAILY_STOCK_ATTEMPTS = 3;
 const RETRY_COOLDOWN_MS = 30 * 60 * 1000; // 30 minutes cooldown between failed retries
 const STARTUP_DELAY_MS = 30 * 1000; // 30 seconds warm-up delay before first run
 const NEXT_CYCLE_DELAY_MS = 5 * 60 * 1000; // 5 minutes after previous cycle finishes
-const SCHEDULER_START_HOUR = 5; // Daily sync pipeline starts at 05:00 AM local time
+const SCHEDULER_START_HOUR = 4; // Daily sync pipeline starts at 04:00 AM IST
+const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000; // Asia/Kolkata (UTC+05:30, no DST)
+
+function getIstParts(date: Date = new Date()) {
+  const d = new Date(date.getTime() + IST_OFFSET_MS);
+  return {
+    year: d.getUTCFullYear(),
+    month: d.getUTCMonth(),
+    day: d.getUTCDate(),
+    hours: d.getUTCHours(),
+    minutes: d.getUTCMinutes(),
+    seconds: d.getUTCSeconds(),
+  };
+}
+
+function formatDateIst(date: Date = new Date()): string {
+  const { year, month, day } = getIstParts(date);
+  return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+function formatTimeIst(date: Date = new Date()): string {
+  const { hours, minutes, seconds } = getIstParts(date);
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")} IST`;
+}
+
+function addDays(date: Date, days: number): Date {
+  return new Date(date.getTime() + days * 24 * 60 * 60 * 1000);
+}
 
 export function isBeforeSchedulerStartHour(now: Date = new Date()): boolean {
-  return now.getHours() < SCHEDULER_START_HOUR;
+  return getIstParts(now).hours < SCHEDULER_START_HOUR;
 }
 
 export function getNextCycleDelayMs(now: Date = new Date()): number {
   if (!isBeforeSchedulerStartHour(now)) {
     return NEXT_CYCLE_DELAY_MS;
   }
-  const target = new Date(now);
-  target.setHours(SCHEDULER_START_HOUR, 0, 0, 0);
-  return Math.max(1000, Math.min(NEXT_CYCLE_DELAY_MS, target.getTime() - now.getTime()));
-}
-
-function formatDateLocal(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
+  const { year, month, day } = getIstParts(now);
+  const targetUtcMs =
+    Date.UTC(year, month, day, SCHEDULER_START_HOUR, 0, 0, 0) - IST_OFFSET_MS;
+  return Math.max(1000, Math.min(NEXT_CYCLE_DELAY_MS, targetUtcMs - now.getTime()));
 }
 
 async function hasSucceededToday(syncType: string): Promise<boolean> {
   try {
     const lastLog = await getLastSyncLog(syncType);
     if (lastLog && lastLog.createdAt) {
-      const lastSyncDate = new Date(lastLog.createdAt).toDateString();
-      const today = new Date().toDateString();
+      const lastSyncDate = formatDateIst(new Date(lastLog.createdAt));
+      const today = formatDateIst(new Date());
       return lastSyncDate === today;
     }
   } catch (error: any) {
@@ -96,7 +117,7 @@ async function hasStockSucceededToday(): Promise<boolean> {
     const syncLogDone = await hasSucceededToday("SUCCESS_FTP_STOCK");
     if (syncLogDone) return true;
 
-    const todayKey = formatDateLocal(new Date());
+    const todayKey = formatDateIst(new Date());
     const checkpointDone = await isScopeCompleted("stock", todayKey);
     if (checkpointDone) return true;
   } catch (error: any) {
@@ -170,17 +191,17 @@ async function getMissingRollingDates(
     const existingSet = new Set(existingDays.map((row: any) => String(row.dt)));
     const useCheckpoints = completedDays.size > 0;
 
-    const checkD = new Date(yesterdayStr);
-    const limitD = new Date(cutoffStr);
+    const checkD = new Date(`${yesterdayStr}T00:00:00Z`);
+    const limitD = new Date(`${cutoffStr}T00:00:00Z`);
     while (checkD >= limitD) {
-      const checkStr = formatDateLocal(checkD);
+      const checkStr = checkD.toISOString().slice(0, 10);
       const isDone = useCheckpoints
         ? completedDays.has(checkStr)
         : existingSet.has(checkStr);
       if (!isDone) {
         missing.push(checkStr);
       }
-      checkD.setDate(checkD.getDate() - 1);
+      checkD.setUTCDate(checkD.getUTCDate() - 1);
     }
   } catch (err: any) {
     console.warn(
@@ -191,10 +212,9 @@ async function getMissingRollingDates(
   return missing;
 }
 
-/** Stage 1: Daily Branch, Item & Scheme Master Sync (9:00 AM+) */
+/** Stage 1: Daily Branch, Item & Scheme Master Sync (9:00 AM IST+) */
 async function runMasterDataStage(now: Date, todayStr: string): Promise<boolean> {
-  const currentHour = now.getHours();
-  const currentMinute = now.getMinutes();
+  const { hours: currentHour, minutes: currentMinute } = getIstParts(now);
   const isBranchTimePassed =
     currentHour > 9 || (currentHour === 9 && currentMinute >= 0);
   if (!isBranchTimePassed) return true;
@@ -252,10 +272,9 @@ async function runMasterDataStage(now: Date, todayStr: string): Promise<boolean>
   return true;
 }
 
-/** Stage 2: Daily FTP Stock Sync (9:30 AM+, with daily retry limit & cooldown) */
+/** Stage 2: Daily FTP Stock Sync (9:30 AM IST+, with daily retry limit & cooldown) */
 async function runFtpStockStage(now: Date, todayStr: string): Promise<boolean> {
-  const currentHour = now.getHours();
-  const currentMinute = now.getMinutes();
+  const { hours: currentHour, minutes: currentMinute } = getIstParts(now);
   const isStockTimePassed =
     currentHour > 9 || (currentHour === 9 && currentMinute >= 30);
   if (!isStockTimePassed) return true;
@@ -383,23 +402,24 @@ async function runDayWiseStoreSalesStage(now: Date): Promise<boolean> {
   const missingDayWiseMonths: string[] = [];
 
   try {
-    const dwCutoff = new Date(now);
-    dwCutoff.setDate(dwCutoff.getDate() - 90);
-    const dwCutoffStr = formatDateLocal(dwCutoff);
+    const dwCutoff = addDays(now, -90);
+    const dwCutoffStr = formatDateIst(dwCutoff);
     const existingDwMonths = await prisma.$queryRawUnsafe<any[]>(
       `SELECT DISTINCT CONVERT(varchar(7), [date], 120) AS ym FROM day_wise_store_sale_days WHERE [date] >= '${dwCutoffStr}'`,
     );
     const existingDwSet = new Set(
       existingDwMonths.map((r: any) => String(r.ym)),
     );
-    const cur = new Date(dwCutoff.getFullYear(), dwCutoff.getMonth(), 1);
-    const curMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const cutoffParts = getIstParts(dwCutoff);
+    const nowParts = getIstParts(now);
+    const cur = new Date(Date.UTC(cutoffParts.year, cutoffParts.month, 1));
+    const curMonthStart = new Date(Date.UTC(nowParts.year, nowParts.month, 1));
     while (cur < curMonthStart) {
-      const ym = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, "0")}`;
+      const ym = `${cur.getUTCFullYear()}-${String(cur.getUTCMonth() + 1).padStart(2, "0")}`;
       if (!existingDwSet.has(ym)) {
         missingDayWiseMonths.push(ym);
       }
-      cur.setMonth(cur.getMonth() + 1);
+      cur.setUTCMonth(cur.getUTCMonth() + 1);
     }
   } catch (err: any) {
     console.warn(
@@ -755,7 +775,7 @@ export async function checkAndRunScheduledJobs() {
   const now = new Date();
   if (isBeforeSchedulerStartHour(now)) {
     console.log(
-      `⏰ Scheduler: Current time is ${now.toLocaleTimeString()} (before ${String(SCHEDULER_START_HOUR).padStart(2, "0")}:00). Waiting until 05:00 AM to start daily syncs.`,
+      `⏰ Scheduler: Current time is ${formatTimeIst(now)} (before ${String(SCHEDULER_START_HOUR).padStart(2, "0")}:00 IST). Waiting until 04:00 AM IST to start daily syncs.`,
     );
     return;
   }
@@ -770,18 +790,12 @@ export async function checkAndRunScheduledJobs() {
   isSchedulerPipelineRunning = true;
   markPipelineCycleStarted();
   const startedAt = Date.now();
-  const todayStr = now.toDateString();
-
-  const yesterday = new Date(now);
-  yesterday.setDate(yesterday.getDate() - 1);
-  const yesterdayStr = formatDateLocal(yesterday);
-
-  const ninetyDaysAgo = new Date(now);
-  ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
-  const cutoffStr = formatDateLocal(ninetyDaysAgo);
+  const todayStr = formatDateIst(now);
+  const yesterdayStr = formatDateIst(addDays(now, -1));
+  const cutoffStr = formatDateIst(addDays(now, -90));
 
   console.log(
-    `⏰ Scheduler: Starting sequential sync pipeline check at ${now.toLocaleTimeString()}...`,
+    `⏰ Scheduler: Starting sequential sync pipeline check at ${formatTimeIst(now)}...`,
   );
 
   const tasks: Array<{ name: string; run: () => Promise<boolean> }> = [
@@ -801,15 +815,15 @@ export async function checkAndRunScheduledJobs() {
   try {
     for (let i = 0; i < tasks.length; i++) {
       const task = tasks[i];
-      const now = new Date();
-  if (isBeforeSchedulerStartHour(now)) {
-    console.log(
-      `⏰ Scheduler: Current time is ${now.toLocaleTimeString()} (before ${String(SCHEDULER_START_HOUR).padStart(2, "0")}:00). Waiting until 05:00 AM to start daily syncs.`,
-    );
-    return;
-  }
+      const stageNow = new Date();
+      if (isBeforeSchedulerStartHour(stageNow)) {
+        console.log(
+          `⏰ Scheduler: Current time is ${formatTimeIst(stageNow)} (before ${String(SCHEDULER_START_HOUR).padStart(2, "0")}:00 IST). Waiting until 04:00 AM IST to start daily syncs.`,
+        );
+        break;
+      }
 
-  if (getLockedSyncCount() > 0) {
+      if (getLockedSyncCount() > 0) {
         console.log(
           `⏰ Scheduler: Stopping pipeline before [${i + 1}/${tasks.length}] ${task.name} because an external sync started (${getLockedSyncKeys().join(", ")}).`,
         );
@@ -867,7 +881,7 @@ export function startScheduler() {
   }
   isSchedulerActive = true;
   console.log(
-    `⏰ Scheduler: Starting sequential scheduler service (daily start ${String(SCHEDULER_START_HOUR).padStart(2, "0")}:00 AM, first check in ${STARTUP_DELAY_MS / 1000}s, then ${NEXT_CYCLE_DELAY_MS / 60000}m after each cycle finishes)...`,
+    `⏰ Scheduler: Starting sequential scheduler service (daily start ${String(SCHEDULER_START_HOUR).padStart(2, "0")}:00 AM IST, first check in ${STARTUP_DELAY_MS / 1000}s, then ${NEXT_CYCLE_DELAY_MS / 60000}m after each cycle finishes)...`,
   );
   scheduleNextCycle(STARTUP_DELAY_MS);
 }

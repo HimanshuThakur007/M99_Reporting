@@ -5,17 +5,22 @@ import {
   getNextCycleDelayMs,
 } from "../scheduler.service";
 
-test("isBeforeSchedulerStartHour gates syncs before 05:00 AM local time", () => {
-  assert.equal(isBeforeSchedulerStartHour(new Date(2026, 11, 17, 0, 0, 0)), true);
-  assert.equal(isBeforeSchedulerStartHour(new Date(2026, 11, 17, 4, 59, 59)), true);
-  assert.equal(isBeforeSchedulerStartHour(new Date(2026, 11, 17, 5, 0, 0)), false);
-  assert.equal(isBeforeSchedulerStartHour(new Date(2026, 11, 17, 14, 20, 0)), false);
+test("isBeforeSchedulerStartHour gates syncs before 04:00 AM IST regardless of server timezone", () => {
+  assert.equal(isBeforeSchedulerStartHour(new Date("2026-12-18T00:00:00+05:30")), true);
+  assert.equal(isBeforeSchedulerStartHour(new Date("2026-12-18T03:59:59+05:30")), true);
+  assert.equal(isBeforeSchedulerStartHour(new Date("2026-12-18T04:00:00+05:30")), false);
+  // 22:30 UTC is 04:00 AM IST the next day
+  assert.equal(isBeforeSchedulerStartHour(new Date("2026-12-17T22:30:00Z")), false);
+  assert.equal(isBeforeSchedulerStartHour(new Date("2026-12-18T10:24:00+05:30")), false);
 });
 
-test("getNextCycleDelayMs caps delay until 05:00 AM when close to start hour", () => {
-  const twoMinsBefore = new Date(2026, 11, 17, 4, 58, 0);
+test("getNextCycleDelayMs caps delay until 04:00 AM IST and retries every 5 min after", () => {
+  const twoMinsBefore = new Date("2026-12-18T03:58:00+05:30");
   assert.equal(getNextCycleDelayMs(twoMinsBefore), 2 * 60 * 1000);
 
-  const afterFiveAm = new Date(2026, 11, 17, 6, 0, 0);
-  assert.equal(getNextCycleDelayMs(afterFiveAm), 5 * 60 * 1000);
+  const thirtyMinsBefore = new Date("2026-12-18T03:30:00+05:30");
+  assert.equal(getNextCycleDelayMs(thirtyMinsBefore), 5 * 60 * 1000);
+
+  const afterFourAm = new Date("2026-12-18T04:05:00+05:30");
+  assert.equal(getNextCycleDelayMs(afterFourAm), 5 * 60 * 1000);
 });
