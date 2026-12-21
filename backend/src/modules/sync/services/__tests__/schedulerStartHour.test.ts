@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   isBeforeSchedulerStartHour,
   getNextCycleDelayMs,
+  isIstTimeReached,
 } from "../scheduler.service";
 
 test("isBeforeSchedulerStartHour gates syncs before 04:00 AM IST regardless of server timezone", () => {
@@ -23,4 +24,11 @@ test("getNextCycleDelayMs caps delay until 04:00 AM IST and retries every 5 min 
 
   const afterFourAm = new Date("2026-12-18T04:05:00+05:30");
   assert.equal(getNextCycleDelayMs(afterFourAm), 5 * 60 * 1000);
+});
+
+test("isIstTimeReached gates 04:00 AM IST daily sync and 09:00 AM IST master sync", () => {
+  assert.equal(isIstTimeReached(new Date("2026-12-18T03:59:00+05:30"), 4, 0), false);
+  assert.equal(isIstTimeReached(new Date("2026-12-18T04:00:00+05:30"), 4, 0), true);
+  assert.equal(isIstTimeReached(new Date("2026-12-18T08:59:00+05:30"), 9, 0), false);
+  assert.equal(isIstTimeReached(new Date("2026-12-18T09:00:00+05:30"), 9, 0), true);
 });

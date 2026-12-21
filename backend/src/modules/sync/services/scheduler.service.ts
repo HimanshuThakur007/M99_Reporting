@@ -212,12 +212,18 @@ async function getMissingRollingDates(
   return missing;
 }
 
+export function isIstTimeReached(
+  now: Date,
+  targetHour: number,
+  targetMinute: number = 0,
+): boolean {
+  const { hours, minutes } = getIstParts(now);
+  return hours > targetHour || (hours === targetHour && minutes >= targetMinute);
+}
+
 /** Stage 1: Daily Branch, Item & Scheme Master Sync (9:00 AM IST+) */
 async function runMasterDataStage(now: Date, todayStr: string): Promise<boolean> {
-  const { hours: currentHour, minutes: currentMinute } = getIstParts(now);
-  const isBranchTimePassed =
-    currentHour > 9 || (currentHour === 9 && currentMinute >= 0);
-  if (!isBranchTimePassed) return true;
+  if (!isIstTimeReached(now, 9, 0)) return true;
 
   const [branchesDone, itemsDone, schemesDone] = await Promise.all([
     hasSucceededToday("SUCCESS_BRANCHES"),
@@ -358,34 +364,53 @@ async function runStoreAchievementsStage(): Promise<boolean> {
 
       let totalSynced = 0;
       let lastSyncSummary = "";
+      let failedTargets = 0;
 
       for (const t of activeTargets) {
-        const result = await syncAndSaveStoreAchievementsToDb({
-          monthYear: t.monthYear,
-          periodName: t.periodName || undefined,
-        });
-        if (result && result.success) {
-          totalSynced += result.count;
-          lastSyncSummary = `${result.monthYear} (${result.startDate} to ${result.endDate})`;
-          console.log(
-            `⏰ Scheduler: Synced ${result.count} store achievements for ${t.monthYear} (${result.startDate} to ${result.endDate}).`,
-          );
-        } else {
+        try {
+          const result = await syncAndSaveStoreAchievementsToDb({
+            monthYear: t.monthYear,
+            periodName: t.periodName || undefined,
+          });
+          if (result && result.success) {
+            totalSynced += result.count;
+            lastSyncSummary = `${result.monthYear} (${result.startDate} to ${result.endDate})`;
+            console.log(
+              `⏰ Scheduler: Synced ${result.count} store achievements for ${t.monthYear} (${result.startDate} to ${result.endDate}).`,
+            );
+          } else {
+            failedTargets++;
+            console.warn(
+              `⏰ Scheduler: Store Achievements daily sync for ${t.monthYear} returned:`,
+              result?.message,
+            );
+          }
+        } catch (err: any) {
+          failedTargets++;
           console.warn(
-            `⏰ Scheduler: Store Achievements daily sync for ${t.monthYear} returned:`,
-            result?.message,
+            `⏰ Scheduler: Store Achievements daily sync for ${t.monthYear} threw:`,
+            err?.message || err,
           );
-          return false;
         }
       }
 
-      if (totalSynced > 0) {
+      if (totalSynced > 0 && failedTargets === 0) {
         await insertSyncLog(
           "SUCCESS_STORE_ACHIEVEMENTS",
           `Synced ${totalSynced} store achievements for ${lastSyncSummary}`,
         );
         console.log(
           `⏰ Scheduler: Store Achievements daily sync completed successfully. Synced ${totalSynced} records.`,
+        );
+        return true;
+      }
+      if (totalSynced > 0) {
+        await insertSyncLog(
+          "SUCCESS_STORE_ACHIEVEMENTS",
+          `Synced ${totalSynced} store achievements for ${lastSyncSummary} (${failedTargets} target month(s) had no data)`,
+        );
+        console.warn(
+          `⏰ Scheduler: Store Achievements daily sync partially completed (${totalSynced} records, ${failedTargets} target month(s) failed/empty).`,
         );
         return true;
       }
@@ -760,9 +785,10 @@ async function runMonthlyDcsiSummaryStage(): Promise<boolean> {
 }
 
 /**
- * Sequential sync pipeline: runs one stage at a time in priority order
- * (Master Data -> FTP Stock -> Achievements -> Sales -> Aggregations -> Inventory -> DCSI Summary)
- * and stops if any stage fails or remains incomplete so later stages wait.
+ * Sequential sync pipeline: runs one stage at a time starting at 04:00 AM IST
+ * (Master Data at 09:00 AM IST+ -> Achievements -> Sales -> Aggregations -> Inventory -> DCSI Summary).
+ * If a stage fails or returns incomplete, logs a warning and continues to the remaining stages
+ * unless an external/manual sync acquired a lock.
  */
 export async function checkAndRunScheduledJobs() {
   if (isSchedulerPipelineRunning) {
@@ -831,10 +857,15 @@ export async function checkAndRunScheduledJobs() {
       }
       const completed = await task.run();
       if (!completed) {
+        if (getLockedSyncCount() > 0) {
+          console.log(
+            `⏰ Scheduler: Stopping pipeline after [${i + 1}/${tasks.length}] ${task.name} because an external sync is active (${getLockedSyncKeys().join(", ")}).`,
+          );
+          break;
+        }
         console.warn(
-          `⏰ Scheduler: Stopping pipeline after [${i + 1}/${tasks.length}] ${task.name} because it did not complete. Remaining stages will wait.`,
+          `⏰ Scheduler: [${i + 1}/${tasks.length}] ${task.name} did not complete. Continuing to remaining stages...`,
         );
-        break;
       }
     }
     console.log(
