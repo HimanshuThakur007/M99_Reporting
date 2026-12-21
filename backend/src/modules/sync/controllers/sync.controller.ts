@@ -213,6 +213,7 @@ const VALID_SYNC_KEYS: SyncDatasetKey[] = [
   "closing_stock",
   "monthly_closing_stock",
   "warehouse_inventory",
+  "monthly_dcsi_summary",
 ];
 
 export const triggerSyncByKey = async (req: Request, res: Response) => {

@@ -3,13 +3,16 @@ import { apiRequest } from "../../../services/api";
 export type SyncDatasetKey =
   | "branches"
   | "items"
+  | "schemes"
   | "stock"
   | "store_achievements"
   | "day_wise_store_sales"
   | "agg_sale_month"
   | "agg_sale_day"
   | "closing_stock"
-  | "warehouse_inventory";
+  | "monthly_closing_stock"
+  | "warehouse_inventory"
+  | "monthly_dcsi_summary";
 
 export interface SyncDatasetSummary {
   key: SyncDatasetKey;

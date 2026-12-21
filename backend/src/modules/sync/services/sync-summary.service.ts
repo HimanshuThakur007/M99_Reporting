@@ -19,6 +19,7 @@ import {
   syncMonthlyClosingStockToReportingDb,
 } from "../../stock/services/stock-closing-sync.service";
 import { syncWarehouseInventoryToReportingDb } from "../../stock/services/warehouse-inventory-sync.service";
+import { refreshMonthlyDcsiAsonSummary } from "../../report/services/monthly-dcsi-ason.service";
 import {
   tryAcquireSyncLock,
   releaseSyncLock,
@@ -41,7 +42,8 @@ export type SyncDatasetKey =
   | "agg_sale_day"
   | "closing_stock"
   | "monthly_closing_stock"
-  | "warehouse_inventory";
+  | "warehouse_inventory"
+  | "monthly_dcsi_summary";
 
 export interface SyncDatasetSummary {
   key: SyncDatasetKey;
@@ -158,6 +160,7 @@ export async function getAllSyncSummaries(): Promise<{
     "SUCCESS_CLOSING_STOCK", "ERROR_CLOSING_STOCK",
     "SUCCESS_MONTHLY_CLOSING_STOCK", "ERROR_MONTHLY_CLOSING_STOCK",
     "SUCCESS_WAREHOUSE_INVENTORY", "ERROR_WAREHOUSE_INVENTORY",
+    "SUCCESS_MONTHLY_DCSI_SUMMARY", "ERROR_MONTHLY_DCSI_SUMMARY",
   ];
 
   const [
@@ -172,6 +175,7 @@ export async function getAllSyncSummaries(): Promise<{
     closingStockStats,
     monthlyClosingStockStats,
     whInvStats,
+    dcsiSummaryStats,
     logsMap,
     recentLogsRaw,
     activeCheckpointRows,
@@ -268,6 +272,13 @@ export async function getAllSyncSummaries(): Promise<{
         MAX(updated_at) AS lastUpdated
       FROM daily_warehouse_inventory WITH (NOLOCK)
     `),
+    safeQuery<any>("monthly_dcsi_ason_summary", `
+      SELECT
+        COUNT(*) AS [rowCount],
+        COUNT(DISTINCT branch_code) AS distinctStores,
+        MAX(updated_at) AS lastUpdated
+      FROM monthly_dcsi_ason_summary WITH (NOLOCK)
+    `),
     getLatestLogsMap(logTypes),
     prisma.syncLog.findMany({
       take: 25,
@@ -311,6 +322,7 @@ export async function getAllSyncSummaries(): Promise<{
   const csRow = closingStockStats[0] || {};
   const mcsRow = monthlyClosingStockStats[0] || {};
   const whRow = whInvStats[0] || {};
+  const dcsiRow = dcsiSummaryStats[0] || {};
 
   const minFym = amRow.minFym ? Number(amRow.minFym) : null;
   const maxFym = amRow.maxFym ? Number(amRow.maxFym) : null;
@@ -552,6 +564,27 @@ export async function getAllSyncSummaries(): Promise<{
       retentionDays: 90,
       supportsDateRange: false,
       supportsSingleDate: true,
+      supportsMonthYear: false,
+    },
+    {
+      key: "monthly_dcsi_summary",
+      name: "Monthly DCSI Ason Summary",
+      tableName: "monthly_dcsi_ason_summary",
+      category: "Sales & Margin",
+      source: "Internal Summary (Aggregations + Stock)",
+      description: "Pre-aggregated Monthly DCSI As-On summary across branches, departments, categories & months.",
+      rowCount: Number(dcsiRow.rowCount || 0),
+      distinctDays: null,
+      distinctStores: dcsiRow.distinctStores != null ? Number(dcsiRow.distinctStores) : null,
+      fromDate: null,
+      toDate: null,
+      dateLabel: "Apr–Mar FY Summary",
+      lastUpdatedAt: dcsiRow.lastUpdated ? new Date(dcsiRow.lastUpdated).toISOString() : null,
+      ...buildLogFields("SUCCESS_MONTHLY_DCSI_SUMMARY", "ERROR_MONTHLY_DCSI_SUMMARY"),
+      isSyncing: isSyncLocked("monthly_dcsi_summary"),
+      retentionDays: null,
+      supportsDateRange: false,
+      supportsSingleDate: false,
       supportsMonthYear: false,
     },
   ];
@@ -826,6 +859,18 @@ export async function triggerDatasetSync(
         return { success: false, key, message: errMsg, details: result };
       }
 
+      case "monthly_dcsi_summary": {
+        const rowCount = await refreshMonthlyDcsiAsonSummary();
+        const msg = `Refreshed monthly_dcsi_ason_summary with ${rowCount} rows.`;
+        await insertSyncLog("SUCCESS_MONTHLY_DCSI_SUMMARY", msg);
+        return {
+          success: true,
+          key,
+          message: msg,
+          details: { rowsSaved: rowCount },
+        };
+      }
+
       default:
         return { success: false, key, message: `Unknown sync dataset key: ${key}` };
       }
@@ -855,6 +900,7 @@ export async function triggerDatasetSync(
       closing_stock: "ERROR_CLOSING_STOCK",
       monthly_closing_stock: "ERROR_MONTHLY_CLOSING_STOCK",
       warehouse_inventory: "ERROR_WAREHOUSE_INVENTORY",
+      monthly_dcsi_summary: "ERROR_MONTHLY_DCSI_SUMMARY",
     };
     await insertSyncLog(errorLogMap[key], errMsg).catch(() => {});
     return { success: false, key, message: errMsg };
