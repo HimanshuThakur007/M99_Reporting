@@ -131,7 +131,7 @@ export function useDeptSaleComparison() {
       const bannerCell = worksheet.getCell(1, 1);
       const filterSummary = formatActiveFiltersSummary([
         { label: "Month", value: activeMonth.monthName },
-        { label: "Years", value: yearsLimitParam },
+        { label: "Years", value: applied.yearsLimit },
         { label: "Branches", value: applied.branches },
         { label: "Departments", value: applied.departments },
         { label: "Sourcing", value: applied.sourcing },

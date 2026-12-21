@@ -46,8 +46,8 @@ export async function downloadPriceRangeExcel(
 ): Promise<void> {
   const params = new URLSearchParams(buildPriceRangeFilterParams(filters));
   const { headers: hiddenHeaders } = getRouteHiddenColumns();
-  if (hiddenHeaders.length > 0) {
-    params.set("hiddenColumns", hiddenHeaders.join(","));
+  if (hiddenHeaders.size > 0) {
+    params.set("hiddenColumns", Array.from(hiddenHeaders).join(","));
   }
 
   const token = getStoredAuthToken();
