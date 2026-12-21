@@ -1,6 +1,9 @@
-import { stripHiddenColumnsFromWorkbook } from "../../../utils/excelHiddenColumns";
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { api } from "../../../services/api";
+import {
+  buildPriceRangeFilterParams,
+  downloadPriceRangeExcel,
+} from "../utils/exportPriceRangeExcel";
 import type { OptionType } from "../../../context/FilterContext";
 import {
   type SubcategoryPriceSummaryRow,
@@ -73,34 +76,8 @@ export function useSubcategoryPriceSummary() {
     const queryParams: Record<string, string> = {
       page: String(page),
       limit: String(limit),
+      ...buildPriceRangeFilterParams(appliedFilters),
     };
-    if (appliedFilters.startDate) queryParams.startDate = appliedFilters.startDate;
-    if (appliedFilters.endDate) queryParams.endDate = appliedFilters.endDate;
-    if (appliedFilters.departments.length > 0) {
-      queryParams.departments = appliedFilters.departments
-        .map((o) => String(o.value))
-        .join(",");
-    }
-    if (appliedFilters.categories.length > 0) {
-      queryParams.categories = appliedFilters.categories
-        .map((o) => String(o.value))
-        .join(",");
-    }
-    if (appliedFilters.subcategories.length > 0) {
-      queryParams.subcategories = appliedFilters.subcategories
-        .map((o) => String(o.value))
-        .join(",");
-    }
-    if (appliedFilters.priceRanges.length > 0) {
-      queryParams.priceRanges = appliedFilters.priceRanges
-        .map((o) => String(o.value))
-        .join(",");
-    }
-    if (appliedFilters.sourcing.length > 0) {
-      queryParams.sourcing = appliedFilters.sourcing
-        .map((o) => String(o.value))
-        .join(",");
-    }
 
     const requestKey = JSON.stringify(queryParams);
     if (!force && requestKey === lastFetchedKeyRef.current) {
@@ -254,189 +231,18 @@ export function useSubcategoryPriceSummary() {
     ];
   }, [data.length, summaryMetrics]);
 
-  // Excel Export
+  // Excel Export (streams ALL filtered rows from backend, not just the loaded page)
   const exportToExcel = useCallback(async () => {
     try {
-      const { default: ExcelJS } = await import("exceljs");
-
-      const workbook = new ExcelJS.Workbook();
-      workbook.creator = "Antigravity ERP";
-      workbook.created = new Date();
-
-      const worksheet = workbook.addWorksheet("Subcategory Summary", {
-        views: [{ showGridLines: true }],
-      });
-
-      // Title Row
-      worksheet.mergeCells("A1:K1");
-      const titleCell = worksheet.getCell("A1");
-      titleCell.value = "SUBCATEGORY PRICE RANGE SUMMARY REPORT";
-      titleCell.font = {
-        name: "Arial",
-        size: 14,
-        bold: true,
-        color: { argb: "FFFFFFFF" },
-      };
-      titleCell.fill = {
-        type: "pattern",
-        pattern: "solid",
-        fgColor: { argb: "FF3BA4BA" },
-      };
-      titleCell.alignment = { vertical: "middle", horizontal: "center" };
-      worksheet.getRow(1).height = 34;
-
-      // Header Row
-      const headers = [
-        "Department",
-        "Category",
-        "Subcategory",
-        "Price Range",
-        "Import/Local",
-        "SKU Count",
-        "Sale Qty",
-        "Sale Value",
-        "Stock Qty",
-        "Stock Value (CP)",
-        "Stock Value (SP)",
-      ];
-      const headerRow = worksheet.addRow(headers);
-      headerRow.height = 28;
-
-      headerRow.eachCell((cell) => {
-        cell.font = {
-          name: "Arial",
-          size: 10,
-          bold: true,
-          color: { argb: "FFFFFFFF" },
-        };
-        cell.fill = {
-          type: "pattern",
-          pattern: "solid",
-          fgColor: { argb: "FF42A5B5" },
-        };
-        cell.alignment = { vertical: "middle", horizontal: "center" };
-        cell.border = {
-          top: { style: "thin", color: { argb: "FF2A7C8D" } },
-          bottom: { style: "medium", color: { argb: "FF2A7C8D" } },
-          left: { style: "thin", color: { argb: "FF2A7C8D" } },
-          right: { style: "thin", color: { argb: "FF2A7C8D" } },
-        };
-      });
-
-      // Data Rows
-      data.forEach((row) => {
-        const dataRow = worksheet.addRow([
-          row.department,
-          row.category,
-          row.subcategory,
-          row.priceRange,
-          row.importLocal,
-          row.skuCount,
-          row.saleQty,
-          row.saleValue,
-          row.stockQty,
-          row.stockValueCp,
-          row.stockValueSp,
-        ]);
-        dataRow.height = 22;
-
-        dataRow.eachCell((cell, colNumber) => {
-          cell.font = { name: "Arial", size: 9 };
-          cell.border = {
-            top: { style: "thin", color: { argb: "FFE2E8F0" } },
-            bottom: { style: "thin", color: { argb: "FFE2E8F0" } },
-            left: { style: "thin", color: { argb: "FFE2E8F0" } },
-            right: { style: "thin", color: { argb: "FFE2E8F0" } },
-          };
-
-          if (colNumber === 4 || colNumber === 5) {
-            cell.alignment = { vertical: "middle", horizontal: "center" };
-          } else if (colNumber >= 6) {
-            cell.alignment = { vertical: "middle", horizontal: "right" };
-            if (colNumber === 8 || colNumber === 10 || colNumber === 11) {
-              cell.numFmt = "₹#,##0.00";
-            } else {
-              cell.numFmt = "#,##0";
-            }
-          } else {
-            cell.alignment = { vertical: "middle", horizontal: "left" };
-          }
-        });
-      });
-
-      // Totals Row
-      const totalRow = worksheet.addRow([
-        "TOTAL",
-        "",
-        `${summaryMetrics.rowCount.toLocaleString("en-IN")} SUBCATEGORIES`,
-        "",
-        "",
-        summaryMetrics.totalSkuCount,
-        summaryMetrics.totalSaleQty,
-        summaryMetrics.totalSaleValue,
-        summaryMetrics.totalStockQty,
-        summaryMetrics.totalStockValueCp,
-        summaryMetrics.totalStockValueSp,
-      ]);
-      totalRow.height = 24;
-
-      totalRow.eachCell((cell, colNumber) => {
-        cell.font = {
-          name: "Arial",
-          size: 10,
-          bold: true,
-          color: { argb: "FF000000" },
-        };
-        cell.fill = {
-          type: "pattern",
-          pattern: "solid",
-          fgColor: { argb: "FFE6F4F7" },
-        };
-        cell.border = {
-          top: { style: "medium", color: { argb: "FF2A7C8D" } },
-          bottom: { style: "double", color: { argb: "FF2A7C8D" } },
-          left: { style: "thin", color: { argb: "FFD9D9D9" } },
-          right: { style: "thin", color: { argb: "FFD9D9D9" } },
-        };
-        if (colNumber >= 6) {
-          cell.alignment = { vertical: "middle", horizontal: "right" };
-          if (colNumber === 8 || colNumber === 10 || colNumber === 11) {
-            cell.numFmt = "₹#,##0.00";
-          } else {
-            cell.numFmt = "#,##0";
-          }
-        } else {
-          cell.alignment = { vertical: "middle", horizontal: "left" };
-        }
-      });
-
-      worksheet.getColumn(1).width = 22;
-      worksheet.getColumn(2).width = 22;
-      worksheet.getColumn(3).width = 24;
-      worksheet.getColumn(4).width = 16;
-      worksheet.getColumn(5).width = 15;
-      worksheet.getColumn(6).width = 14;
-      worksheet.getColumn(7).width = 16;
-      worksheet.getColumn(8).width = 18;
-      worksheet.getColumn(9).width = 16;
-      worksheet.getColumn(10).width = 18;
-      worksheet.getColumn(11).width = 18;
-
-      stripHiddenColumnsFromWorkbook(workbook);
-      const buffer = await workbook.xlsx.writeBuffer();
-      const blob = new Blob([buffer], {
-        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `PRICE_RANGE_SUBCAT_SUMMARY_${new Date().toISOString().slice(0, 10)}.xlsx`;
-      link.click();
-      window.URL.revokeObjectURL(url);
+      await downloadPriceRangeExcel(
+        "/reports/price-range/subcategory-summary/export-excel",
+        "PRICE_RANGE_SUBCAT_SUMMARY",
+        appliedFilters,
+      );
     } catch (err) {
       console.error("Export to Excel failed:", err);
     }
-  }, [data, summaryMetrics]);
+  }, [appliedFilters]);
 
   const refreshData = useCallback(() => {
     setPage(1);

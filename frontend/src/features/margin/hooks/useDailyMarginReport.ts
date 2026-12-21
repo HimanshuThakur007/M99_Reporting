@@ -1,4 +1,8 @@
 import { stripHiddenColumnsFromWorkbook } from "../../../utils/excelHiddenColumns";
+import {
+  addActiveFiltersRow,
+  formatActiveFiltersSummary,
+} from "../../../utils/excelActiveFilters";
 import { useMemo, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type ExcelJS from "exceljs";
@@ -73,6 +77,21 @@ export function useDailyMarginReport() {
       });
 
       const monthsToExport = monthsList;
+      const totalCols = 1 + monthsToExport.length * 3;
+      const filterSummary = formatActiveFiltersSummary([
+        {
+          label: "Date Range",
+          value:
+            applied.startDate || applied.endDate
+              ? `${applied.startDate || "Start"} to ${applied.endDate || "End"}`
+              : "",
+        },
+        { label: "Branches", value: applied.branches },
+        { label: "Departments", value: applied.departments },
+        { label: "Categories", value: applied.categories },
+        { label: "Subcategories", value: applied.subcategories },
+      ]);
+      addActiveFiltersRow(worksheet, filterSummary, totalCols);
 
       // Define Styles matching the screenshot
       const monthHeaderFill: ExcelJS.Fill = {
@@ -121,7 +140,7 @@ export function useDailyMarginReport() {
 
       let colIdx = 2;
       monthsToExport.forEach(() => {
-        worksheet.mergeCells(1, colIdx, 1, colIdx + 2);
+        worksheet.mergeCells(headerRow1.number, colIdx, headerRow1.number, colIdx + 2);
         for (let c = colIdx; c <= colIdx + 2; c++) {
           const cell = headerRow1.getCell(c);
           cell.fill = monthHeaderFill;

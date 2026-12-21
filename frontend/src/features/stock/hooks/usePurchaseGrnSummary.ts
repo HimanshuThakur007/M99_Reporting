@@ -1,4 +1,8 @@
 import { stripHiddenColumnsFromWorkbook } from "../../../utils/excelHiddenColumns";
+import {
+  formatActiveFiltersSummary,
+  prependActiveFiltersRow,
+} from "../../../utils/excelActiveFilters";
 import { useState, useMemo, useCallback } from "react";
 import type ExcelJS from "exceljs";
 import { saveAs } from "file-saver";
@@ -339,6 +343,13 @@ export function usePurchaseGrnSummary() {
       });
 
       // Save file
+      const filterSummary = formatActiveFiltersSummary([
+        { label: "Branch", value: branchFilter !== "ALL" ? branchFilter : "" },
+        { label: "Account", value: accountFilter !== "ALL" ? accountFilter : "" },
+        { label: "Search", value: searchQuery },
+      ]);
+      prependActiveFiltersRow(worksheet, filterSummary, worksheet.columnCount || 12);
+
       stripHiddenColumnsFromWorkbook(workbook);
       const buffer = await workbook.xlsx.writeBuffer();
       const blob = new Blob([buffer], {

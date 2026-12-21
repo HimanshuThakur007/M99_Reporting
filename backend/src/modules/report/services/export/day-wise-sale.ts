@@ -1,5 +1,6 @@
 import { Response } from "express";
 import ExcelJS from "exceljs";
+import { formatActiveFiltersSummary } from "../../../../utils/excelActiveFilters";
 import { getDayWiseStoreSaleReport } from "../day-wise-store-sale.service";
 
 // Helper for title parsing inside backend exports
@@ -157,7 +158,13 @@ export const exportDayWiseStoreSaleExcel = async (
   const titleRow = worksheet.getRow(1);
   titleRow.height = 42;
   const titleCell = titleRow.getCell(1);
-  titleCell.value = `TARGET VS ACHIEVEMENT (${monthYearName})`;
+  const activeFiltersText = formatActiveFiltersSummary([
+    { label: "Month", value: selectedMonth },
+    { label: "Region", value: query?.region },
+    { label: "Store", value: query?.storeName || query?.branchCode },
+    { label: "Search", value: query?.search },
+  ]);
+  titleCell.value = `TARGET VS ACHIEVEMENT (${monthYearName})  —  ${activeFiltersText}`;
   titleCell.font = { name: "Calibri", size: 16, bold: true, color: { argb: "FFFFFF00" } }; // Yellow text
   titleCell.fill = navyBlueFill;
   titleCell.alignment = { vertical: "middle", horizontal: "center" };

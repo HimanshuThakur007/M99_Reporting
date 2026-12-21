@@ -1,4 +1,8 @@
 import { stripHiddenColumnsFromWorkbook } from "../../../utils/excelHiddenColumns";
+import {
+  addActiveFiltersRow,
+  formatActiveFiltersSummary,
+} from "../../../utils/excelActiveFilters";
 import { useMemo, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type ExcelJS from "exceljs";
@@ -276,6 +280,17 @@ export function useSubcatSaleComparison() {
       periods.forEach((_, idx) => {
         worksheet.getColumn(5 + idx).width = 18;
       });
+
+      const filterSummary = formatActiveFiltersSummary([
+        { label: "Month", value: activeMonth.monthName },
+        { label: "Years", value: yearsLimitParam },
+        { label: "Branches", value: applied.branches },
+        { label: "Departments", value: applied.departments },
+        { label: "Categories", value: applied.categories },
+        { label: "Subcategories", value: applied.subcategories },
+        { label: "Sourcing", value: applied.sourcing },
+      ]);
+      addActiveFiltersRow(worksheet, filterSummary, 2 + periods.length);
 
       stripHiddenColumnsFromWorkbook(workbook);
       const buffer = await workbook.xlsx.writeBuffer();

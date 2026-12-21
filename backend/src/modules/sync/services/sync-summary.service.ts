@@ -20,6 +20,7 @@ import {
 } from "../../stock/services/stock-closing-sync.service";
 import { syncWarehouseInventoryToReportingDb } from "../../stock/services/warehouse-inventory-sync.service";
 import { refreshMonthlyDcsiAsonSummary } from "../../report/services/monthly-dcsi-ason.service";
+import { syncOracleItemMasterToDb } from "../../oracle-item-master/services/oracle-item-master-sync.service";
 import {
   tryAcquireSyncLock,
   releaseSyncLock,
@@ -43,7 +44,8 @@ export type SyncDatasetKey =
   | "closing_stock"
   | "monthly_closing_stock"
   | "warehouse_inventory"
-  | "monthly_dcsi_summary";
+  | "monthly_dcsi_summary"
+  | "oracle_item_master";
 
 export interface SyncDatasetSummary {
   key: SyncDatasetKey;
@@ -161,12 +163,14 @@ export async function getAllSyncSummaries(): Promise<{
     "SUCCESS_MONTHLY_CLOSING_STOCK", "ERROR_MONTHLY_CLOSING_STOCK",
     "SUCCESS_WAREHOUSE_INVENTORY", "ERROR_WAREHOUSE_INVENTORY",
     "SUCCESS_MONTHLY_DCSI_SUMMARY", "ERROR_MONTHLY_DCSI_SUMMARY",
+    "ORACLE_ITEM_MASTER", "ERROR_ORACLE_ITEM_MASTER",
   ];
 
   const [
     branchStats,
     itemStats,
     schemeStats,
+    oracleItemMasterStats,
     stockStats,
     achStats,
     dayWiseStats,
@@ -191,6 +195,10 @@ export async function getAllSyncSummaries(): Promise<{
     safeQuery<any>("scheme_master", `
       SELECT COUNT(*) AS [rowCount], MAX(updated_at) AS lastUpdated
       FROM scheme_master
+    `),
+    safeQuery<any>("oracle_item_master", `
+      SELECT COUNT(*) AS [rowCount], MAX(synced_at) AS lastUpdated
+      FROM oracle_item_master
     `),
     safeQuery<any>("stock_reports", `
       SELECT
@@ -314,6 +322,7 @@ export async function getAllSyncSummaries(): Promise<{
   const bRow = branchStats[0] || {};
   const iRow = itemStats[0] || {};
   const scRow = schemeStats[0] || {};
+  const oimRow = oracleItemMasterStats[0] || {};
   const stRow = stockStats[0] || {};
   const achRow = achStats[0] || {};
   const dwRow = dayWiseStats[0] || {};
@@ -388,6 +397,27 @@ export async function getAllSyncSummaries(): Promise<{
       lastUpdatedAt: scRow.lastUpdated ? new Date(scRow.lastUpdated).toISOString() : null,
       ...buildLogFields("SUCCESS_SCHEMES", "ERROR_SCHEMES"),
       isSyncing: isSyncLocked("schemes"),
+      retentionDays: null,
+      supportsDateRange: false,
+      supportsSingleDate: false,
+      supportsMonthYear: false,
+    },
+    {
+      key: "oracle_item_master",
+      name: "Oracle Item Master",
+      tableName: "oracle_item_master",
+      category: "Master Data",
+      source: "Market99 API (item-master-format)",
+      description: "Daily Oracle Item Master catalog synced from Market99 API (replaces old snapshot on each sync).",
+      rowCount: Number(oimRow.rowCount || 0),
+      distinctDays: null,
+      distinctStores: null,
+      fromDate: null,
+      toDate: null,
+      dateLabel: "Daily Snapshot",
+      lastUpdatedAt: oimRow.lastUpdated ? new Date(oimRow.lastUpdated).toISOString() : null,
+      ...buildLogFields("ORACLE_ITEM_MASTER", "ERROR_ORACLE_ITEM_MASTER"),
+      isSyncing: isSyncLocked("oracle_item_master"),
       retentionDays: null,
       supportsDateRange: false,
       supportsSingleDate: false,
@@ -651,6 +681,11 @@ export async function triggerDatasetSync(
         return { success: res.success, key, message: res.message, details: res };
       }
 
+      case "oracle_item_master": {
+        const res = await syncOracleItemMasterToDb();
+        return { success: res.success, key, message: res.message, details: res };
+      }
+
       case "stock": {
         const force = options.force !== false;
         const res = await syncStockFromFtp(true, force);
@@ -901,6 +936,7 @@ export async function triggerDatasetSync(
       monthly_closing_stock: "ERROR_MONTHLY_CLOSING_STOCK",
       warehouse_inventory: "ERROR_WAREHOUSE_INVENTORY",
       monthly_dcsi_summary: "ERROR_MONTHLY_DCSI_SUMMARY",
+      oracle_item_master: "ERROR_ORACLE_ITEM_MASTER",
     };
     await insertSyncLog(errorLogMap[key], errMsg).catch(() => {});
     return { success: false, key, message: errMsg };

@@ -1,4 +1,8 @@
 import { stripHiddenColumnsFromWorkbook } from "../../../utils/excelHiddenColumns";
+import {
+  addActiveFiltersRow,
+  formatActiveFiltersSummary,
+} from "../../../utils/excelActiveFilters";
 import { useState, useMemo, useCallback } from "react";
 import {
   type DeptMarginMonthlyRow,
@@ -170,6 +174,14 @@ export function useDeptMarginMonthlyGrowth() {
       };
       titleCell.alignment = { vertical: "middle", horizontal: "center" };
       worksheet.getRow(1).height = 32;
+
+      const filterSummary = formatActiveFiltersSummary([
+        { label: "Department", value: departmentFilter !== "ALL" ? departmentFilter : "" },
+        { label: "Category", value: categoryFilter !== "ALL" ? categoryFilter : "" },
+        { label: "Imp/Local", value: impLocalFilter !== "ALL" ? impLocalFilter : "" },
+        { label: "Search", value: searchQuery },
+      ]);
+      addActiveFiltersRow(worksheet, filterSummary, 14);
 
       // Table Header Row
       const headers = [

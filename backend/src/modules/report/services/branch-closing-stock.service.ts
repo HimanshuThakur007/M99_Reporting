@@ -2,6 +2,10 @@ import type { Response } from "express";
 import ExcelJS from "exceljs";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../database/prisma";
+import {
+  formatActiveFiltersSummary,
+  prependActiveFiltersRow,
+} from "../../../utils/excelActiveFilters";
 
 export interface BranchClosingStockFilters {
   monthYear?: string;
@@ -495,6 +499,21 @@ export async function exportBranchClosingStockExcelStream(
   const workbook = new ExcelJS.Workbook();
   const isItemLevel = filters.branchCode != null && !Number.isNaN(Number(filters.branchCode));
 
+  const filterSummary = formatActiveFiltersSummary([
+    { label: "Month", value: filters.monthYear },
+    { label: "Branch Code", value: filters.branchCode },
+    { label: "Branches", value: filters.branches },
+    { label: "States", value: filters.states },
+    { label: "Cities", value: filters.cities },
+    { label: "Departments", value: filters.departments },
+    { label: "Categories", value: filters.categories },
+    { label: "Subcategories", value: filters.subcategories },
+    { label: "Status", value: filters.status },
+    { label: "Sourcing", value: filters.sourcing },
+    { label: "Item Code", value: filters.itemCode },
+    { label: "Search", value: filters.search },
+  ]);
+
   if (isItemLevel) {
     const result = await getBranchItemWiseClosingStockData(Number(filters.branchCode), {
       ...filters,
@@ -529,6 +548,7 @@ export async function exportBranchClosingStockExcelStream(
       const totalRow = sheet.addRow(result.pinnedBottomRow);
       totalRow.font = { bold: true };
     }
+    prependActiveFiltersRow(sheet, filterSummary, sheet.columns.length);
 
     const fileName = `branch_${result.branch.branchCode}_closing_stock_${result.monthYear || "report"}.xlsx`;
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
@@ -560,6 +580,7 @@ export async function exportBranchClosingStockExcelStream(
     const totalRow = sheet.addRow(result.pinnedBottomRow);
     totalRow.font = { bold: true };
   }
+  prependActiveFiltersRow(sheet, filterSummary, sheet.columns.length);
 
   const fileName = `branch_wise_closing_stock_${result.monthYear || "report"}.xlsx`;
   res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
@@ -927,6 +948,21 @@ export async function exportClosingStockDimensionExcelStream(
   filters: BranchClosingStockFilters & { groupKey?: string } = {}
 ) {
   const workbook = new ExcelJS.Workbook();
+  const filterSummary = formatActiveFiltersSummary([
+    { label: "Dimension", value: dimension.toUpperCase() },
+    { label: "Group", value: filters.groupKey },
+    { label: "Month", value: filters.monthYear },
+    { label: "Branches", value: filters.branches },
+    { label: "States", value: filters.states },
+    { label: "Cities", value: filters.cities },
+    { label: "Departments", value: filters.departments },
+    { label: "Categories", value: filters.categories },
+    { label: "Subcategories", value: filters.subcategories },
+    { label: "Status", value: filters.status },
+    { label: "Sourcing", value: filters.sourcing },
+    { label: "Item Code", value: filters.itemCode },
+    { label: "Search", value: filters.search },
+  ]);
   if (filters.groupKey) {
     const result = await getClosingStockDimensionItems(dimension, filters.groupKey, {
       ...filters,
@@ -959,6 +995,7 @@ export async function exportClosingStockDimensionExcelStream(
       const totalRow = sheet.addRow(result.pinnedBottomRow);
       totalRow.font = { bold: true };
     }
+    prependActiveFiltersRow(sheet, filterSummary, sheet.columns.length);
     const fileName = `${dimension}_closing_stock_items_${result.monthYear || "report"}.xlsx`;
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
@@ -996,6 +1033,7 @@ export async function exportClosingStockDimensionExcelStream(
     const totalRow = sheet.addRow(result.pinnedBottomRow);
     totalRow.font = { bold: true };
   }
+  prependActiveFiltersRow(sheet, filterSummary, sheet.columns.length);
   const fileName = `${dimension}_wise_closing_stock_${result.monthYear || "report"}.xlsx`;
   res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
   res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);

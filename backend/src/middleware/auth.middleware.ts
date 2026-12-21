@@ -98,6 +98,36 @@ export const authenticate = async (
   }
 };
 
+export const optionalAuthenticate = async (
+  req: AuthenticatedRequest,
+  _res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const token = extractBearerToken(req);
+    if (!token || isTokenRevoked(token)) {
+      next();
+      return;
+    }
+
+    const decoded = jwt.verify(token, env.JWT_SECRET) as JwtUserPayload;
+    const user = await authRepository.findUserById(decoded.id);
+    if (user && user.isActive) {
+      req.user = {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: String(user.role || "STORE_USER").toUpperCase(),
+        branchCode: user.branchCode ?? null,
+        department: user.department ?? null,
+      };
+    }
+  } catch {
+    // Ignore invalid/expired token on optional auth
+  }
+  next();
+};
+
 export const authorizeRoles = (...allowedRoles: UserRole[]) => {
   return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     if (!req.user) {

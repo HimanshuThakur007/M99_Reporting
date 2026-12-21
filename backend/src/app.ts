@@ -10,6 +10,7 @@ import serverStatusRoutes from "./modules/server-status/routes/server-status.rou
 import aggSaleMonthRoutes from "./modules/agg-sale-month/routes/agg-sale-month.route";
 import aggSaleDayRoutes from "./modules/agg-sale-day/routes/agg-sale-day.route";
 import apiCatalogRoutes from "./modules/api-catalog/routes/api-catalog.route";
+import oracleItemMasterRoutes from "./modules/oracle-item-master/routes/oracle-item-master.route";
 import { errorMiddleware } from "./middleware/error.middleware";
 import {
   securityHeadersMiddleware,
@@ -37,12 +38,14 @@ app.use("/api/stock", stockRoutes);
 app.use("/api/external-server", serverStatusRoutes);
 app.use("/api/agg-sale-month", aggSaleMonthRoutes);
 app.use("/api/agg-sale-day", aggSaleDayRoutes);
+app.use("/api/oracle-item-master", oracleItemMasterRoutes);
 app.use("/api/api-catalog", apiCatalogRoutes);
 app.use("/api-catalog", apiCatalogRoutes);
 
 // Direct mounts for backward compatibility
 app.use("/agg-sale-month", aggSaleMonthRoutes);
 app.use("/agg-sale-day", aggSaleDayRoutes);
+app.use("/oracle-item-master", oracleItemMasterRoutes);
 app.use("/stock", stockRoutes);
 app.use("/reports", reportRoutes);
 app.use("/api", reportRoutes);

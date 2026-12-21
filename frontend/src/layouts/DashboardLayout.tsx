@@ -184,6 +184,8 @@ const DashboardLayoutContent = () => {
       (path === "/target-achievement" && currentTab === "day-wise-store-sale")
     )
       return "Day-Wise Store Sale Performance";
+    if (path === "/stock/oracle-item-master")
+      return "Oracle Item Master";
     if (path === "/settings") return "System & Typography Settings";
     if (path === "/data-sync") return "Backend Data Sync & Summary";
     if (path === "/api-docs") return "API Catalog & Developer Hub";

@@ -1,6 +1,12 @@
 import { Prisma } from "@prisma/client";
+import type { Response } from "express";
+import ExcelJS from "exceljs";
 import prisma from "../../../database/prisma";
 import { sanitizeDateStr } from "../../../utils/sqlHelpers";
+import {
+  addActiveFiltersRow,
+  formatActiveFiltersSummary,
+} from "../../../utils/excelActiveFilters";
 
 export interface PriceRangeItemDetailsParams {
   startDate?: string;
@@ -471,6 +477,196 @@ export async function getPriceRangeItemDetails(
     },
   };
 }
+interface ExcelColumnDef<T> {
+  header: string;
+  width: number;
+  align: "left" | "center" | "right";
+  numFmt?: string;
+  getValue: (r: T) => string | number;
+  getTotalValue?: () => string | number;
+}
+
+async function streamPriceRangeExcel<T>(options: {
+  res: Response;
+  filePrefix: string;
+  sheetName: string;
+  title: string;
+  filterSummary?: string;
+  rows: T[];
+  allColumns: ExcelColumnDef<T>[];
+  hiddenColumns?: string | string[];
+}): Promise<void> {
+  const { res, filePrefix, sheetName, title, filterSummary, rows, allColumns, hiddenColumns } = options;
+  const hiddenSet = new Set(
+    parseListParam(hiddenColumns).map((h) => h.trim().toLowerCase()),
+  );
+  const columns = allColumns.filter((c) => !hiddenSet.has(c.header.toLowerCase()));
+  const activeCols = columns.length > 0 ? columns : allColumns;
+
+  const dateTag = new Date().toISOString().slice(0, 10);
+  res.setHeader(
+    "Content-Type",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  );
+  res.setHeader(
+    "Content-Disposition",
+    `attachment; filename="${filePrefix}_${dateTag}.xlsx"`,
+  );
+
+  const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({
+    stream: res,
+    useStyles: true,
+    useSharedStrings: false,
+  });
+  workbook.creator = "Antigravity ERP";
+  workbook.created = new Date();
+
+  const worksheet = workbook.addWorksheet(sheetName, {
+    views: [{ showGridLines: true }],
+  });
+  worksheet.columns = activeCols.map((c) => ({ width: c.width }));
+
+  const titleRow = worksheet.addRow([title]);
+  titleRow.height = 34;
+  if (activeCols.length > 1) {
+    worksheet.mergeCells(1, 1, 1, activeCols.length);
+  }
+  const titleCell = titleRow.getCell(1);
+  titleCell.font = { name: "Arial", size: 14, bold: true, color: { argb: "FFFFFFFF" } };
+  titleCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF3BA4BA" } };
+  titleCell.alignment = { vertical: "middle", horizontal: "center" };
+  titleRow.commit();
+
+  if (filterSummary) {
+    addActiveFiltersRow(worksheet, filterSummary, activeCols.length, { streaming: true });
+  }
+
+  const headerRow = worksheet.addRow(activeCols.map((c) => c.header));
+  headerRow.height = 28;
+  headerRow.eachCell((cell) => {
+    cell.font = { name: "Arial", size: 10, bold: true, color: { argb: "FFFFFFFF" } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF42A5B5" } };
+    cell.alignment = { vertical: "middle", horizontal: "center" };
+    cell.border = {
+      top: { style: "thin", color: { argb: "FF2A7C8D" } },
+      bottom: { style: "medium", color: { argb: "FF2A7C8D" } },
+      left: { style: "thin", color: { argb: "FF2A7C8D" } },
+      right: { style: "thin", color: { argb: "FF2A7C8D" } },
+    };
+  });
+  headerRow.commit();
+
+  const dataBorder: Partial<ExcelJS.Borders> = {
+    top: { style: "thin", color: { argb: "FFE2E8F0" } },
+    bottom: { style: "thin", color: { argb: "FFE2E8F0" } },
+    left: { style: "thin", color: { argb: "FFE2E8F0" } },
+    right: { style: "thin", color: { argb: "FFE2E8F0" } },
+  };
+
+  for (const row of rows) {
+    const dataRow = worksheet.addRow(activeCols.map((c) => c.getValue(row)));
+    dataRow.height = 22;
+    dataRow.eachCell((cell, colNumber) => {
+      const colMeta = activeCols[colNumber - 1];
+      cell.font = { name: "Arial", size: 9 };
+      cell.border = dataBorder;
+      cell.alignment = { vertical: "middle", horizontal: colMeta.align };
+      if (colMeta.numFmt) {
+        cell.numFmt = colMeta.numFmt;
+      }
+    });
+    dataRow.commit();
+  }
+
+  const totalRow = worksheet.addRow(
+    activeCols.map((c) => (c.getTotalValue ? c.getTotalValue() : "")),
+  );
+  totalRow.height = 24;
+  totalRow.eachCell((cell, colNumber) => {
+    const colMeta = activeCols[colNumber - 1];
+    cell.font = { name: "Arial", size: 10, bold: true, color: { argb: "FF000000" } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE6F4F7" } };
+    cell.border = {
+      top: { style: "medium", color: { argb: "FF2A7C8D" } },
+      bottom: { style: "double", color: { argb: "FF2A7C8D" } },
+      left: { style: "thin", color: { argb: "FFD9D9D9" } },
+      right: { style: "thin", color: { argb: "FFD9D9D9" } },
+    };
+    cell.alignment = {
+      vertical: "middle",
+      horizontal: colMeta.align === "right" ? "right" : "left",
+    };
+    if (colMeta.numFmt && colMeta.align === "right" && cell.value !== "") {
+      cell.numFmt = colMeta.numFmt;
+    }
+  });
+  totalRow.commit();
+
+  await workbook.commit();
+}
+
+/**
+ * Streams ALL filtered Price Range - Item Details rows as an Excel (.xlsx) file.
+ */
+export async function exportPriceRangeItemDetailsExcel(
+  params: PriceRangeItemDetailsParams & { hiddenColumns?: string | string[] },
+  res: Response,
+): Promise<void> {
+  const { joined, summary } = await fetchJoinedPriceRangeItems(params);
+
+  joined.sort((a, b) => {
+    if (b.saleValue !== a.saleValue) return b.saleValue - a.saleValue;
+    if (b.stockValueSp !== a.stockValueSp) return b.stockValueSp - a.stockValueSp;
+    return a.itemName.localeCompare(b.itemName);
+  });
+
+  const buildFilterSummary = () =>
+    formatActiveFiltersSummary([
+      {
+        label: "Date Range",
+        value:
+          params.startDate || params.endDate
+            ? `${params.startDate || "Start"} to ${params.endDate || "End"}`
+            : "",
+      },
+      { label: "Departments", value: parseListParam(params.departments) },
+      { label: "Categories", value: parseListParam(params.categories) },
+      { label: "Subcategories", value: parseListParam(params.subcategories) },
+      { label: "Price Ranges", value: parseListParam(params.priceRanges) },
+      { label: "Sourcing", value: parseListParam(params.sourcing) },
+    ]);
+
+  await streamPriceRangeExcel<PriceRangeItemDetailsRow>({
+    res,
+    filePrefix: "PRICE_RANGE_ITEM_DETAILS",
+    sheetName: "Item Details",
+    title: "PRICE RANGE - ITEM DETAILS REPORT",
+    filterSummary: buildFilterSummary(),
+    rows: joined,
+    hiddenColumns: params.hiddenColumns,
+    allColumns: [
+      { header: "Department", width: 20, align: "left", getValue: (r) => r.department, getTotalValue: () => "TOTAL" },
+      { header: "Category", width: 20, align: "left", getValue: (r) => r.category, getTotalValue: () => "" },
+      { header: "Subcategory", width: 20, align: "left", getValue: (r) => r.subcategory, getTotalValue: () => "" },
+      { header: "Material", width: 18, align: "left", getValue: (r) => r.material, getTotalValue: () => "" },
+      { header: "Import/Local", width: 18, align: "center", getValue: (r) => r.importLocal, getTotalValue: () => "" },
+      { header: "Item Name", width: 35, align: "left", getValue: (r) => r.itemName, getTotalValue: () => `${joined.length.toLocaleString("en-IN")} ITEMS` },
+      { header: "Item Code", width: 18, align: "left", getValue: (r) => r.itemCode, getTotalValue: () => "" },
+      { header: "Item Description", width: 35, align: "left", getValue: (r) => r.itemDescription, getTotalValue: () => "" },
+      { header: "Sale Qty", width: 18, align: "right", numFmt: "#,##0", getValue: (r) => r.saleQty, getTotalValue: () => summary.totalSaleQty },
+      { header: "Sale Value", width: 18, align: "right", numFmt: "₹#,##0.00", getValue: (r) => r.saleValue, getTotalValue: () => summary.totalSaleValue },
+      { header: "Stock Qty", width: 18, align: "right", numFmt: "#,##0", getValue: (r) => r.stockQty, getTotalValue: () => summary.totalStockQty },
+      { header: "Stock Value (CP)", width: 18, align: "right", numFmt: "₹#,##0.00", getValue: (r) => r.stockValueCp, getTotalValue: () => summary.totalStockValueCp },
+      { header: "Stock Value (SP)", width: 18, align: "right", numFmt: "₹#,##0.00", getValue: (r) => r.stockValueSp, getTotalValue: () => summary.totalStockValueSp },
+      { header: "Sale Rate", width: 18, align: "right", numFmt: "₹#,##0.00", getValue: (r) => r.saleRate, getTotalValue: () => "" },
+      { header: "Purchase Rate", width: 18, align: "right", numFmt: "₹#,##0.00", getValue: (r) => r.purchaseRate, getTotalValue: () => "" },
+      { header: "Basic Rate", width: 18, align: "right", numFmt: "₹#,##0.00", getValue: (r) => r.basicRate, getTotalValue: () => "" },
+      { header: "MRP", width: 18, align: "right", numFmt: "₹#,##0.00", getValue: (r) => r.mrp, getTotalValue: () => "" },
+      { header: "MRP Price Range", width: 18, align: "center", getValue: (r) => r.mrpPriceRange, getTotalValue: () => "" },
+      { header: "SKU Count", width: 18, align: "right", numFmt: "#,##0", getValue: (r) => r.skuCount, getTotalValue: () => summary.totalSkuCount },
+    ],
+  });
+}
 
 /**
  * Fetches Price Range - Subcategory Price Summary grouped by
@@ -563,7 +759,6 @@ export async function getPriceRangeSubcategorySummary(
     },
   };
 }
-
 /**
  * Fetches Price Range - Department Summary grouped by `department`.
  */
@@ -640,4 +835,108 @@ export async function getPriceRangeDepartmentSummary(
       executionTimeMs: Date.now() - startTime,
     },
   };
+}
+
+/**
+ * Streams ALL filtered Price Range - Subcategory Summary rows as an Excel (.xlsx) file.
+ */
+export async function exportPriceRangeSubcategorySummaryExcel(
+  params: PriceRangeItemDetailsParams & { hiddenColumns?: string | string[] },
+  res: Response,
+): Promise<void> {
+  const result = await getPriceRangeSubcategorySummary({
+    ...params,
+    page: 1,
+    limit: 1000000,
+  });
+  const rows = result.data;
+  const { summary } = result;
+
+  const filterSummary = formatActiveFiltersSummary([
+    {
+      label: "Date Range",
+      value:
+        params.startDate || params.endDate
+          ? `${params.startDate || "Start"} to ${params.endDate || "End"}`
+          : "",
+    },
+    { label: "Departments", value: parseListParam(params.departments) },
+    { label: "Categories", value: parseListParam(params.categories) },
+    { label: "Subcategories", value: parseListParam(params.subcategories) },
+    { label: "Price Ranges", value: parseListParam(params.priceRanges) },
+    { label: "Sourcing", value: parseListParam(params.sourcing) },
+  ]);
+
+  await streamPriceRangeExcel<PriceRangeSubcategorySummaryRow>({
+    res,
+    filePrefix: "SUBCATEGORY_PRICE_SUMMARY",
+    sheetName: "Subcategory Summary",
+    title: "SUBCATEGORY PRICE RANGE SUMMARY REPORT",
+    filterSummary,
+    rows,
+    hiddenColumns: params.hiddenColumns,
+    allColumns: [
+      { header: "Department", width: 22, align: "left", getValue: (r) => r.department, getTotalValue: () => "TOTAL" },
+      { header: "Category", width: 22, align: "left", getValue: (r) => r.category, getTotalValue: () => "" },
+      { header: "Subcategory", width: 26, align: "left", getValue: (r) => r.subcategory, getTotalValue: () => `${rows.length.toLocaleString("en-IN")} GROUPS` },
+      { header: "Price Range", width: 18, align: "center", getValue: (r) => r.priceRange, getTotalValue: () => "" },
+      { header: "Import/Local", width: 16, align: "center", getValue: (r) => r.importLocal, getTotalValue: () => "" },
+      { header: "SKU Count", width: 16, align: "right", numFmt: "#,##0", getValue: (r) => r.skuCount, getTotalValue: () => summary.totalSkuCount },
+      { header: "Sale Qty", width: 16, align: "right", numFmt: "#,##0", getValue: (r) => r.saleQty, getTotalValue: () => summary.totalSaleQty },
+      { header: "Sale Value", width: 20, align: "right", numFmt: "₹#,##0.00", getValue: (r) => r.saleValue, getTotalValue: () => summary.totalSaleValue },
+      { header: "Stock Qty", width: 16, align: "right", numFmt: "#,##0", getValue: (r) => r.stockQty, getTotalValue: () => summary.totalStockQty },
+      { header: "Stock Value (CP)", width: 20, align: "right", numFmt: "₹#,##0.00", getValue: (r) => r.stockValueCp, getTotalValue: () => summary.totalStockValueCp },
+      { header: "Stock Value (SP)", width: 20, align: "right", numFmt: "₹#,##0.00", getValue: (r) => r.stockValueSp, getTotalValue: () => summary.totalStockValueSp },
+    ],
+  });
+}
+
+/**
+ * Streams ALL filtered Price Range - Department Summary rows as an Excel (.xlsx) file.
+ */
+export async function exportPriceRangeDepartmentSummaryExcel(
+  params: PriceRangeItemDetailsParams & { hiddenColumns?: string | string[] },
+  res: Response,
+): Promise<void> {
+  const result = await getPriceRangeDepartmentSummary({
+    ...params,
+    page: 1,
+    limit: 1000000,
+  });
+  const rows = result.data;
+  const { summary } = result;
+
+  const filterSummary = formatActiveFiltersSummary([
+    {
+      label: "Date Range",
+      value:
+        params.startDate || params.endDate
+          ? `${params.startDate || "Start"} to ${params.endDate || "End"}`
+          : "",
+    },
+    { label: "Departments", value: parseListParam(params.departments) },
+    { label: "Categories", value: parseListParam(params.categories) },
+    { label: "Subcategories", value: parseListParam(params.subcategories) },
+    { label: "Price Ranges", value: parseListParam(params.priceRanges) },
+    { label: "Sourcing", value: parseListParam(params.sourcing) },
+  ]);
+
+  await streamPriceRangeExcel<PriceRangeDepartmentSummaryRow>({
+    res,
+    filePrefix: "DEPARTMENT_SUMMARY",
+    sheetName: "Department Summary",
+    title: "DEPARTMENT SUMMARY REPORT",
+    filterSummary,
+    rows,
+    hiddenColumns: params.hiddenColumns,
+    allColumns: [
+      { header: "Department", width: 28, align: "left", getValue: (r) => r.department, getTotalValue: () => `TOTAL (${rows.length.toLocaleString("en-IN")} DEPTS)` },
+      { header: "SKU Count", width: 18, align: "right", numFmt: "#,##0", getValue: (r) => r.skuCount, getTotalValue: () => summary.totalSkuCount },
+      { header: "Sale Qty", width: 18, align: "right", numFmt: "#,##0", getValue: (r) => r.saleQty, getTotalValue: () => summary.totalSaleQty },
+      { header: "Sale Value", width: 22, align: "right", numFmt: "₹#,##0.00", getValue: (r) => r.saleValue, getTotalValue: () => summary.totalSaleValue },
+      { header: "Stock Qty", width: 18, align: "right", numFmt: "#,##0", getValue: (r) => r.stockQty, getTotalValue: () => summary.totalStockQty },
+      { header: "Stock Value (CP)", width: 22, align: "right", numFmt: "₹#,##0.00", getValue: (r) => r.stockValueCp, getTotalValue: () => summary.totalStockValueCp },
+      { header: "Stock Value (SP)", width: 22, align: "right", numFmt: "₹#,##0.00", getValue: (r) => r.stockValueSp, getTotalValue: () => summary.totalStockValueSp },
+    ],
+  });
 }

@@ -1,4 +1,8 @@
 import { stripHiddenColumnsFromWorkbook } from "../../../utils/excelHiddenColumns";
+import {
+  addActiveFiltersRow,
+  formatActiveFiltersSummary,
+} from "../../../utils/excelActiveFilters";
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { api } from "../../../services/api";
 
@@ -237,6 +241,23 @@ export function useImportLocalSaleStock(filters?: ImportLocalFilterParams) {
       };
       titleCell.alignment = { vertical: "middle", horizontal: "center" };
       worksheet.getRow(1).height = 32;
+
+      const filterSummary = formatActiveFiltersSummary([
+        {
+          label: "Date Range",
+          value:
+            filters?.startDate || filters?.endDate
+              ? `${filters?.startDate || "Start"} to ${filters?.endDate || "End"}`
+              : "",
+        },
+        { label: "Branches", value: filters?.branches },
+        { label: "Departments", value: filters?.departments },
+        { label: "Categories", value: filters?.categories },
+        { label: "Subcategories", value: filters?.subcategories },
+        { label: "Sourcing", value: filters?.sourcing },
+        { label: "Item Code", value: filters?.itemCode },
+      ]);
+      addActiveFiltersRow(worksheet, filterSummary, 8);
 
       // Header Row (without "All" column)
       const headers = [

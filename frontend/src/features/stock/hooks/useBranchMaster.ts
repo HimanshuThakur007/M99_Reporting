@@ -1,4 +1,8 @@
 import { stripHiddenColumnsFromWorkbook } from "../../../utils/excelHiddenColumns";
+import {
+  formatActiveFiltersSummary,
+  prependActiveFiltersRow,
+} from "../../../utils/excelActiveFilters";
 import { useState, useCallback, useEffect, useMemo } from "react";
 import { getBranchMaster } from "../api/stockApi";
 import type { BranchMasterItem } from "../types/stock.types";
@@ -116,6 +120,11 @@ export const useBranchMaster = (active = true) => {
           address: item.address || "-",
         });
       });
+
+      const filterSummary = formatActiveFiltersSummary([
+        { label: "Search", value: searchQuery },
+      ]);
+      prependActiveFiltersRow(worksheet, filterSummary, 12);
 
       stripHiddenColumnsFromWorkbook(workbook);
       const buffer = await workbook.xlsx.writeBuffer();

@@ -2,6 +2,10 @@ import type { Response } from "express";
 import ExcelJS from "exceljs";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../database/prisma";
+import {
+  addActiveFiltersRow,
+  formatActiveFiltersSummary,
+} from "../../../utils/excelActiveFilters";
 
 export const DCSI_MONTHS = [
   "Apr",
@@ -1002,10 +1006,23 @@ export async function exportMonthlyDcsiAsonExcelStream(
     useSharedStrings: false,
   });
   const sheet = workbook.addWorksheet("Monthly DCSI Ason", {
-    views: [{ state: "frozen", xSplit: 2, ySplit: 2 }],
+    views: [{ state: "frozen", xSplit: 2, ySplit: 3 }],
   });
 
   sheet.columns = colWidths.map((w) => ({ width: w }));
+
+  const filterSummary = formatActiveFiltersSummary([
+    { label: "Branches", value: filters.branches },
+    { label: "States", value: filters.states },
+    { label: "Cities", value: filters.cities },
+    { label: "Departments", value: filters.departments },
+    { label: "Categories", value: filters.categories },
+    { label: "Subcategories", value: filters.subcategories },
+    { label: "Sourcing", value: filters.sourcing },
+    { label: "Months", value: filters.months || filters.month },
+    { label: "Search", value: filters.search },
+  ]);
+  addActiveFiltersRow(sheet, filterSummary, headers.length, { streaming: true });
 
   const thinBorder: Partial<ExcelJS.Borders> = {
     top: { style: "thin", color: { argb: "FFD0D7DE" } },

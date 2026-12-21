@@ -1,5 +1,8 @@
 import { Request, Response } from "express";
 import {
+  exportPriceRangeDepartmentSummaryExcel,
+  exportPriceRangeItemDetailsExcel,
+  exportPriceRangeSubcategorySummaryExcel,
   getPriceRangeDepartmentSummary,
   getPriceRangeItemDetails,
   getPriceRangeSubcategorySummary,
@@ -45,6 +48,30 @@ export const getPriceRangeItemDetailsHandler = async (req: Request, res: Respons
       success: false,
       message: error?.message || "Failed to fetch Price Range Item Details report",
     });
+  }
+};
+
+export const exportPriceRangeItemDetailsExcelHandler = async (
+  req: Request,
+  res: Response,
+) => {
+  try {
+    await exportPriceRangeItemDetailsExcel(
+      {
+        ...parsePriceRangeQuery(req),
+        hiddenColumns: req.query.hiddenColumns as string | string[] | undefined,
+      },
+      res,
+    );
+  } catch (error: any) {
+    console.error("[PriceRangeController] Error exporting item details:", error);
+    if (!res.headersSent) {
+      return res.status(500).json({
+        success: false,
+        message: error?.message || "Failed to export Price Range Item Details report",
+      });
+    }
+    res.end();
   }
 };
 
@@ -99,5 +126,53 @@ export const getPriceRangeDepartmentSummaryHandler = async (
         error?.message ||
         "Failed to fetch Price Range Department Summary report",
     });
+  }
+};
+
+export const exportPriceRangeSubcategorySummaryExcelHandler = async (
+  req: Request,
+  res: Response,
+) => {
+  try {
+    await exportPriceRangeSubcategorySummaryExcel(
+      {
+        ...parsePriceRangeQuery(req),
+        hiddenColumns: req.query.hiddenColumns as string | string[] | undefined,
+      },
+      res,
+    );
+  } catch (error: any) {
+    console.error("[PriceRangeController] Error exporting subcategory summary:", error);
+    if (!res.headersSent) {
+      return res.status(500).json({
+        success: false,
+        message: error?.message || "Failed to export Price Range Subcategory Summary report",
+      });
+    }
+    res.end();
+  }
+};
+
+export const exportPriceRangeDepartmentSummaryExcelHandler = async (
+  req: Request,
+  res: Response,
+) => {
+  try {
+    await exportPriceRangeDepartmentSummaryExcel(
+      {
+        ...parsePriceRangeQuery(req),
+        hiddenColumns: req.query.hiddenColumns as string | string[] | undefined,
+      },
+      res,
+    );
+  } catch (error: any) {
+    console.error("[PriceRangeController] Error exporting department summary:", error);
+    if (!res.headersSent) {
+      return res.status(500).json({
+        success: false,
+        message: error?.message || "Failed to export Price Range Department Summary report",
+      });
+    }
+    res.end();
   }
 };

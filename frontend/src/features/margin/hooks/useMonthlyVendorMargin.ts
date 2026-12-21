@@ -1,4 +1,8 @@
 import { stripHiddenColumnsFromWorkbook } from "../../../utils/excelHiddenColumns";
+import {
+  addActiveFiltersRow,
+  formatActiveFiltersSummary,
+} from "../../../utils/excelActiveFilters";
 import { useState, useCallback } from "react";
 import type ExcelJS from "exceljs";
 import {
@@ -155,6 +159,12 @@ export function useMonthlyVendorMargin() {
         { width: 16 }, // IMP / LOCAL
         ...monthsList.map(() => ({ width: 14 })), // MGN% columns
       ];
+
+      addActiveFiltersRow(
+        worksheet,
+        formatActiveFiltersSummary([]),
+        2 + monthsList.length,
+      );
 
       // Export file download
       stripHiddenColumnsFromWorkbook(workbook);

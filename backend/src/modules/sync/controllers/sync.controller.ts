@@ -214,6 +214,7 @@ const VALID_SYNC_KEYS: SyncDatasetKey[] = [
   "monthly_closing_stock",
   "warehouse_inventory",
   "monthly_dcsi_summary",
+  "oracle_item_master",
 ];
 
 export const triggerSyncByKey = async (req: Request, res: Response) => {

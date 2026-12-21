@@ -4,7 +4,7 @@ import { PrismaMssql } from "@prisma/adapter-mssql";
 import sql from "mssql";
 import { env } from "../config/env";
 
-function buildMssqlConfig(): sql.config {
+export function buildMssqlConfig(): sql.config {
   const config: sql.config = {
     server: env.DB_HOST || "127.0.0.1",
     port: env.DB_PORT || 1433,

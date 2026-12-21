@@ -862,6 +862,127 @@ export async function ensureAllTablesExist() {
       END
     `);
 
+    // Ensure oracle_item_master table exists
+    await prisma.$executeRawUnsafe(`
+      IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'oracle_item_master')
+      BEGIN
+        CREATE TABLE oracle_item_master (
+          id INT PRIMARY KEY,
+          itm_item_number NVARCHAR(255) NULL,
+          item_code_prefix NVARCHAR(1000) NULL,
+          effi_old_barcode NVARCHAR(255) NULL,
+          item_name NVARCHAR(MAX) NULL,
+          tpi_tp_item_desc NVARCHAR(MAX) NULL,
+          signage_description NVARCHAR(MAX) NULL,
+          effi_print_description NVARCHAR(MAX) NULL,
+          effi_item_size NVARCHAR(1000) NULL,
+          effi_inner_pack NVARCHAR(1000) NULL,
+          effi_master_pack NVARCHAR(1000) NULL,
+          effi_item_name_with_shade NVARCHAR(MAX) NULL,
+          supp_trading_partner_name NVARCHAR(500) NULL,
+          registry_id INT NULL,
+          cat_department NVARCHAR(255) NULL,
+          cat_category NVARCHAR(255) NULL,
+          cat_sub_category NVARCHAR(255) NULL,
+          effi_material NVARCHAR(1000) NULL,
+          effi_brand NVARCHAR(255) NULL,
+          brand_status NVARCHAR(1000) NULL,
+          effi_sub_class NVARCHAR(1000) NULL,
+          effi_price_range_new NVARCHAR(1000) NULL,
+          gst_category NVARCHAR(1000) NULL,
+          effi_power_price NVARCHAR(1000) NULL,
+          itm_inventory_item_status_code NVARCHAR(255) NULL,
+          effi_launch_date NVARCHAR(1000) NULL,
+          effi_basic_rate NVARCHAR(1000) NULL,
+          effi_pur_rate NVARCHAR(1000) NULL,
+          effi_sale_rate NVARCHAR(1000) NULL,
+          effi_mrp NVARCHAR(1000) NULL,
+          effi_imp_local NVARCHAR(255) NULL,
+          effi_item_type_new NVARCHAR(1000) NULL,
+          effi_hsn_gst NVARCHAR(1000) NULL,
+          image_name NVARCHAR(500) NULL,
+          effi_cbm NVARCHAR(1000) NULL,
+          effi_store_type NVARCHAR(1000) NULL,
+          effi_promotion_type NVARCHAR(1000) NULL,
+          itm_primary_uom_code NVARCHAR(1000) NULL,
+          cat_category_code NVARCHAR(1000) NULL,
+          cat_variant NVARCHAR(1000) NULL,
+          effi_color NVARCHAR(1000) NULL,
+          effi_attr_creation_date NVARCHAR(1000) NULL,
+          effi_ecom_enabled NVARCHAR(1000) NULL,
+          tpi_tp_item_number NVARCHAR(1000) NULL,
+          tpi_status_derived NVARCHAR(1000) NULL,
+          upload_batch_id NVARCHAR(255) NULL,
+          source_file_name NVARCHAR(500) NULL,
+          creation_status NVARCHAR(1000) NULL,
+          oracle_response NVARCHAR(MAX) NULL,
+          pushed_at NVARCHAR(1000) NULL,
+          uploaded_by INT NULL,
+          created_at NVARCHAR(1000) NULL,
+          updated_at NVARCHAR(1000) NULL,
+          deleted_at NVARCHAR(1000) NULL,
+          effi_item_grade NVARCHAR(1000) NULL,
+          effi_ctn_l_cm NVARCHAR(1000) NULL,
+          effi_ctn_b_cm NVARCHAR(1000) NULL,
+          effi_ctn_h_cm NVARCHAR(1000) NULL,
+          effi_company_code NVARCHAR(1000) NULL,
+          effi_expiry_days NVARCHAR(1000) NULL,
+          effi_system_code NVARCHAR(1000) NULL,
+          itm_non_trading_dept NVARCHAR(1000) NULL,
+          delivery_days INT NULL,
+          effi_act_inact NVARCHAR(1000) NULL,
+          itm_item_class_code NVARCHAR(1000) NULL,
+          itm_last_update_date NVARCHAR(1000) NULL,
+          effi_last_update_date NVARCHAR(1000) NULL,
+          item_type NVARCHAR(1000) NULL,
+          template_name NVARCHAR(1000) NULL,
+          itm_current_phase_code NVARCHAR(1000) NULL,
+          itm_list_price_per_unit NVARCHAR(1000) NULL,
+          supplier_count INT NULL,
+          tpi_tp_type NVARCHAR(1000) NULL,
+          rel_item_relationship_type NVARCHAR(1000) NULL,
+          tpi_start_date NVARCHAR(1000) NULL,
+          rel_start_date_active NVARCHAR(1000) NULL,
+          ind_gst_category_set_name NVARCHAR(1000) NULL,
+          m99_purch_category_set_name NVARCHAR(1000) NULL,
+          cat_department_code NVARCHAR(1000) NULL,
+          cat_sub_category_code NVARCHAR(1000) NULL,
+          cat_variant_code NVARCHAR(1000) NULL,
+          user_cat_department_value NVARCHAR(1000) NULL,
+          user_cat_category_value NVARCHAR(1000) NULL,
+          user_cat_sub_category_value NVARCHAR(1000) NULL,
+          user_cat_variant_value NVARCHAR(1000) NULL,
+          actual_cost_category_code NVARCHAR(1000) NULL,
+          purchasing_category_code NVARCHAR(1000) NULL,
+          container_no NVARCHAR(1000) NULL,
+          bcp_inr NVARCHAR(1000) NULL,
+          itm_creation_date NVARCHAR(1000) NULL,
+          itm_created_by NVARCHAR(1000) NULL,
+          itm_last_updated_by NVARCHAR(1000) NULL,
+          effi_creation_date NVARCHAR(1000) NULL,
+          effi_created_by NVARCHAR(1000) NULL,
+          effi_last_updated_by NVARCHAR(1000) NULL,
+          non_trading_category_name NVARCHAR(1000) NULL,
+          eff_category_code NVARCHAR(1000) NULL,
+          itm_item_type NVARCHAR(1000) NULL,
+          supplier_number NVARCHAR(1000) NULL,
+          ind_gst_category_name NVARCHAR(1000) NULL,
+          cat_variant_value NVARCHAR(1000) NULL,
+          non_trading_category_code NVARCHAR(1000) NULL,
+          synced_at DATETIME2 NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX idx_oracle_im_item_number ON oracle_item_master (itm_item_number);
+        CREATE INDEX idx_oracle_im_old_barcode ON oracle_item_master (effi_old_barcode);
+        CREATE INDEX idx_oracle_im_dept ON oracle_item_master (cat_department);
+        CREATE INDEX idx_oracle_im_cat ON oracle_item_master (cat_category);
+        CREATE INDEX idx_oracle_im_subcat ON oracle_item_master (cat_sub_category);
+        CREATE INDEX idx_oracle_im_brand ON oracle_item_master (effi_brand);
+        CREATE INDEX idx_oracle_im_status ON oracle_item_master (itm_inventory_item_status_code);
+        CREATE INDEX idx_oracle_im_imp_local ON oracle_item_master (effi_imp_local);
+        CREATE INDEX idx_oracle_im_batch ON oracle_item_master (upload_batch_id);
+      END
+    `);
+
     await ensureSyncCheckpointsTable();
     console.log("✅ All MSSQL database tables ensured/verified successfully.");
 

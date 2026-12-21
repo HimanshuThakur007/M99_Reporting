@@ -1,4 +1,8 @@
 import { stripHiddenColumnsFromWorkbook } from "../../../utils/excelHiddenColumns";
+import {
+  addActiveFiltersRow,
+  formatActiveFiltersSummary,
+} from "../../../utils/excelActiveFilters";
 import { useState, useMemo, useCallback } from "react";
 import {
   type SubcategoryTargetRow,
@@ -518,6 +522,14 @@ export function useSubcategoryTargetAchievement() {
         worksheet.getColumn(16).width = 16; // TO BE ACHIEVE %
         worksheet.getColumn(17).width = 12; // G/D %
         worksheet.getColumn(18).width = 20; // CLOSING STK VALUE
+
+        const filterSummary = formatActiveFiltersSummary([
+          { label: "Buyer", value: buyerFilter !== "ALL" ? buyerFilter : "" },
+          { label: "Department", value: departmentFilter !== "ALL" ? departmentFilter : "" },
+          { label: "Status", value: statusFilter !== "ALL" ? statusFilter : "" },
+          { label: "Search", value: searchQuery },
+        ]);
+        addActiveFiltersRow(worksheet, filterSummary, 18);
 
         stripHiddenColumnsFromWorkbook(workbook);
       const buffer = await workbook.xlsx.writeBuffer();

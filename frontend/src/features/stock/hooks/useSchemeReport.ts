@@ -1,4 +1,8 @@
 import { stripHiddenColumnsFromWorkbook } from "../../../utils/excelHiddenColumns";
+import {
+  formatActiveFiltersSummary,
+  prependActiveFiltersRow,
+} from "../../../utils/excelActiveFilters";
 import { useState, useCallback, useEffect, useMemo } from "react";
 import { getSchemeReport } from "../api/stockApi";
 import type { SchemeReportItem } from "../types/stock.types";
@@ -160,6 +164,11 @@ export const useSchemeReport = (active = true) => {
           updatedOn: item.updatedOn || "-",
         });
       });
+
+      const filterSummary = formatActiveFiltersSummary([
+        { label: "Search", value: searchQuery },
+      ]);
+      prependActiveFiltersRow(worksheet, filterSummary, 14);
 
       stripHiddenColumnsFromWorkbook(workbook);
       const buffer = await workbook.xlsx.writeBuffer();

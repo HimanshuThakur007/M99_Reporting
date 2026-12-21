@@ -2,6 +2,7 @@ import { Response } from "express";
 import ExcelJS from "exceljs";
 import * as fs from "fs";
 import * as path from "path";
+import { formatActiveFiltersSummary } from "../../../../utils/excelActiveFilters";
 import { getTargetAchievementReport } from "../target-achievement.service";
 
 function monthYearToText(my: string) {
@@ -198,7 +199,13 @@ export const exportTargetAchievementExcel = async (
 
   worksheet.mergeCells("A2:E2");
   const cellA2 = worksheet.getCell("A2");
-  cellA2.value = `DATE: ${formatDate(targetConfig.date)}`;
+  const activeFiltersText = formatActiveFiltersSummary([
+    { label: "Date", value: formatDate(targetConfig.date) },
+    { label: "Month", value: targetConfig.monthYear },
+    { label: "Branches", value: query?.branches || query?.branchCode },
+    { label: "Department", value: query?.department || query?.departments },
+  ]);
+  cellA2.value = `DATE: ${formatDate(targetConfig.date)}  |  ${activeFiltersText}`;
   cellA2.font = {
     name: "Calibri",
     size: 11,

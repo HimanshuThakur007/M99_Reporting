@@ -50,6 +50,13 @@ export const sidebarSections: SidebarSectionType[] = [
         path: "/stock/branch-master",
       },
       {
+        id: 51,
+        title: "Oracle Item Master",
+        tooltip: "Oracle Item Master Format synced from Market99 API",
+        icon: Boxes,
+        path: "/stock/oracle-item-master",
+      },
+      {
         id: 23,
         title: "Scheme Report",
         tooltip: "Active Promotional Schemes & Offers Report (reg_offer)",

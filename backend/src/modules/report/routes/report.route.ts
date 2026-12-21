@@ -56,6 +56,9 @@ import {
   exportMonthlyDcsiAsonExcelHandler,
 } from "../controllers/monthly-dcsi-ason.controller";
 import {
+  exportPriceRangeDepartmentSummaryExcelHandler,
+  exportPriceRangeItemDetailsExcelHandler,
+  exportPriceRangeSubcategorySummaryExcelHandler,
   getPriceRangeDepartmentSummaryHandler,
   getPriceRangeItemDetailsHandler,
   getPriceRangeSubcategorySummaryHandler,
@@ -165,8 +168,20 @@ router.get(
 router.get("/monthly-dcsi-ason", getMonthlyDcsiAsonHandler);
 
 // Price Range - Item Details Report (Internal DB: items, agg_sale_month, closing_stock / monthly_closing_stock)
+router.get(
+  "/price-range/item-details/export-excel",
+  exportPriceRangeItemDetailsExcelHandler,
+);
 router.get("/price-range/item-details", getPriceRangeItemDetailsHandler);
+router.get(
+  "/price-range/subcategory-summary/export-excel",
+  exportPriceRangeSubcategorySummaryExcelHandler,
+);
 router.get("/price-range/subcategory-summary", getPriceRangeSubcategorySummaryHandler);
+router.get(
+  "/price-range/department-summary/export-excel",
+  exportPriceRangeDepartmentSummaryExcelHandler,
+);
 router.get("/price-range/department-summary", getPriceRangeDepartmentSummaryHandler);
 router.get("/sales/dept-comparison", getDeptSaleComparisonHandler);
 router.get("/sales/subcat-comparison", getSubcatSaleComparisonHandler);

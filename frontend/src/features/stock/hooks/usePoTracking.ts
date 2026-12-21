@@ -1,4 +1,8 @@
 import { stripHiddenColumnsFromWorkbook } from "../../../utils/excelHiddenColumns";
+import {
+  formatActiveFiltersSummary,
+  prependActiveFiltersRow,
+} from "../../../utils/excelActiveFilters";
 import { useState, useMemo, useCallback } from "react";
 import type ExcelJS from "exceljs";
 import { saveAs } from "file-saver";
@@ -347,6 +351,12 @@ export function usePoTracking() {
       worksheet.getColumn(4).width = 20;
       worksheet.getColumn(7).width = 16;
       worksheet.getColumn(8).width = 34;
+
+      prependActiveFiltersRow(
+        worksheet,
+        formatActiveFiltersSummary([]),
+        worksheet.columnCount || 12,
+      );
 
       stripHiddenColumnsFromWorkbook(workbook);
       const buffer = await workbook.xlsx.writeBuffer();

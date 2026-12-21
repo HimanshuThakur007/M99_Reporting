@@ -5,6 +5,7 @@ export const ROUTES = {
   STOCK: "/stock",
   STOCK_LEDGER: "/stock/ledger",
   BRANCH_MASTER: "/stock/branch-master",
+  ORACLE_ITEM_MASTER: "/stock/oracle-item-master",
   SCHEME_REPORT: "/stock/scheme-report",
   MONTHLY_SALE: "/stock/monthly-sale",
   DAY_WISE_STOCK_SALE: "/stock/day-wise-stock-sale",

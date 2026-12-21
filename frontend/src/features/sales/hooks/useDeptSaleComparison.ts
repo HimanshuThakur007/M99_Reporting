@@ -1,4 +1,5 @@
 import { stripHiddenColumnsFromWorkbook } from "../../../utils/excelHiddenColumns";
+import { formatActiveFiltersSummary } from "../../../utils/excelActiveFilters";
 import { useMemo, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type ExcelJS from "exceljs";
@@ -128,7 +129,14 @@ export function useDeptSaleComparison() {
       // Row 1: Banner
       worksheet.mergeCells(1, 1, 1, totalCols);
       const bannerCell = worksheet.getCell(1, 1);
-      bannerCell.value = `Same Month Last Year vs Current Year Month (${activeMonth.monthName}) Department wise Sale Comparison`;
+      const filterSummary = formatActiveFiltersSummary([
+        { label: "Month", value: activeMonth.monthName },
+        { label: "Years", value: yearsLimitParam },
+        { label: "Branches", value: applied.branches },
+        { label: "Departments", value: applied.departments },
+        { label: "Sourcing", value: applied.sourcing },
+      ]);
+      bannerCell.value = `Same Month Last Year vs Current Year Month (${activeMonth.monthName}) Department wise Sale Comparison  |  ${filterSummary}`;
       bannerCell.fill = {
         type: "pattern",
         pattern: "solid",

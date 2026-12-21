@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import ExcelJS from "exceljs";
+import { formatActiveFiltersSummary } from "../../../utils/excelActiveFilters";
 import { fetchAggSaleDayReport } from "../services/agg-sale-day.service";
 import {
   syncAggSaleDayToInternalDb,
@@ -149,7 +150,15 @@ export const exportAggSaleDayExcel = async (req: Request, res: Response) => {
     // Subtitle / Filters Info
     worksheet.mergeCells("A2:R2");
     const subCell = worksheet.getCell("A2");
-    subCell.value = `Period: ${result.filterMeta.startDate} to ${result.filterMeta.endDate} | FY: ${result.filterMeta.finYear} | Total Rows: ${result.pagination.totalRows}`;
+    const activeFiltersText = formatActiveFiltersSummary([
+      { label: "Period", value: `${result.filterMeta.startDate} to ${result.filterMeta.endDate}` },
+      { label: "Sale Date", value: saleDate as string },
+      { label: "FY", value: result.filterMeta.finYear },
+      { label: "Fin Month", value: finMonthNo as string },
+      { label: "Store", value: storeCode as string },
+      { label: "Item", value: itemCode as string },
+    ]);
+    subCell.value = `${activeFiltersText}  |  Total Rows: ${result.pagination.totalRows}`;
     subCell.font = { name: "Arial", size: 10, italic: true };
     subCell.alignment = { horizontal: "center", vertical: "middle" };
     worksheet.getRow(2).height = 20;

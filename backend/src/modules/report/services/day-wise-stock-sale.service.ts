@@ -3,6 +3,10 @@ import ExcelJS from "exceljs";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../database/prisma";
 import { summaryCache } from "../../../utils/cache";
+import {
+  addActiveFiltersRow,
+  formatActiveFiltersSummary,
+} from "../../../utils/excelActiveFilters";
 
 export interface DayWiseStockSaleQuery {
   branches?: string | string[];
@@ -743,7 +747,23 @@ export async function exportDayWiseStockSaleExcelStream(
   titleCell.alignment = { vertical: "middle", horizontal: "left" };
   titleRow.commit();
 
-  // Row 2: Top Group Headers
+  // Row 2: Active Filters
+  const totalSheetCols = 9 + days.length * 2 + 4;
+  const filterSummary = formatActiveFiltersSummary([
+    { label: "Date Range", value: `${startDate} to ${endDate}` },
+    { label: "Branches", value: query.branches },
+    { label: "Departments", value: query.departments },
+    { label: "Categories", value: query.categories },
+    { label: "Subcategories", value: query.subcategories },
+    { label: "Vendors", value: query.vendors },
+    { label: "Brands", value: query.brands || query.brand },
+    { label: "Status", value: query.status || query.activeInactive },
+    { label: "Sourcing", value: query.sourcing || query.impLocal },
+    { label: "Search", value: query.search },
+  ]);
+  addActiveFiltersRow(worksheet, filterSummary, totalSheetCols, { streaming: true });
+
+  // Row 3: Top Group Headers
   const row2Values = [
     "SNO.",
     "Store Name",
@@ -778,11 +798,11 @@ export async function exportDayWiseStockSaleExcelStream(
   const headerRow2 = worksheet.addRow(row3Values);
   headerRow2.height = 24;
 
-  // Styling & Cell Merges for Headers
+  // Styling & Cell Merges for Headers (Row 3 & Row 4)
   const staticColLetters = ["A", "B", "C", "D", "E", "F", "G", "H", "I"];
   staticColLetters.forEach((col) => {
-    worksheet.mergeCells(`${col}2:${col}3`);
-    const cell = worksheet.getCell(`${col}2`);
+    worksheet.mergeCells(`${col}3:${col}4`);
+    const cell = worksheet.getCell(`${col}3`);
     cell.font = { name: "Arial", size: 9, bold: true, color: { argb: "FFFFFFFF" } };
     cell.fill = {
       type: "pattern",
@@ -794,8 +814,8 @@ export async function exportDayWiseStockSaleExcelStream(
 
   let colIdx = 10;
   days.forEach((day) => {
-    worksheet.mergeCells(2, colIdx, 2, colIdx + 1);
-    const cell = worksheet.getCell(2, colIdx);
+    worksheet.mergeCells(3, colIdx, 3, colIdx + 1);
+    const cell = worksheet.getCell(3, colIdx);
     cell.font = { name: "Arial", size: 9, bold: true };
     cell.fill = {
       type: "pattern",
@@ -804,7 +824,7 @@ export async function exportDayWiseStockSaleExcelStream(
     };
     cell.alignment = { vertical: "middle", horizontal: "center" };
 
-    const subCell1 = worksheet.getCell(3, colIdx);
+    const subCell1 = worksheet.getCell(4, colIdx);
     subCell1.font = { name: "Arial", size: 9, bold: true };
     subCell1.fill = {
       type: "pattern",
@@ -813,7 +833,7 @@ export async function exportDayWiseStockSaleExcelStream(
     };
     subCell1.alignment = { vertical: "middle", horizontal: "center" };
 
-    const subCell2 = worksheet.getCell(3, colIdx + 1);
+    const subCell2 = worksheet.getCell(4, colIdx + 1);
     subCell2.font = { name: "Arial", size: 9, bold: true };
     subCell2.fill = {
       type: "pattern",
@@ -828,8 +848,8 @@ export async function exportDayWiseStockSaleExcelStream(
   const summaryHeaders = ["TOTAL SALE QTY", "CLOSING STOCK", "PURCHASE RATE", "SALE RATE"];
   summaryHeaders.forEach((_, idx) => {
     const curCol = 10 + days.length * 2 + idx;
-    worksheet.mergeCells(2, curCol, 3, curCol);
-    const cell = worksheet.getCell(2, curCol);
+    worksheet.mergeCells(3, curCol, 4, curCol);
+    const cell = worksheet.getCell(3, curCol);
     cell.font = { name: "Arial", size: 9, bold: true, color: { argb: "FFFFFFFF" } };
     cell.fill = {
       type: "pattern",

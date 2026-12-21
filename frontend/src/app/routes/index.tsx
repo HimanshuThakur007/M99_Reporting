@@ -53,6 +53,7 @@ const SubcategoryTargetPage = lazy(() => import("../../features/targetAchievemen
 const DayWiseStoreSalePage = lazy(() => import("../../features/targetAchievement/pages/DayWiseStoreSalePage"));
 
 // Other Pages
+const OracleItemMasterPage = lazy(() => import("../../features/oracleItemMaster/pages/OracleItemMasterPage"));
 const AggSaleMonthPage = lazy(() => import("../../features/aggSaleMonth/pages/AggSaleMonthPage"));
 const SupplierPerformancePage = lazy(() => import("../../features/supplierPerformance/pages/SupplierPerformancePage"));
 const SettingsPage = lazy(() => import("../../features/settings/pages/SettingsPage"));
@@ -78,6 +79,7 @@ export default function AppRoutes() {
             {/* Stock Direct Routes */}
             <Route path={ROUTES.STOCK_LEDGER} element={<StockPage view="ledger" />} />
             <Route path={ROUTES.BRANCH_MASTER} element={<StockPage view="branch-master" />} />
+            <Route path={ROUTES.ORACLE_ITEM_MASTER} element={<OracleItemMasterPage />} />
             <Route path={ROUTES.SCHEME_REPORT} element={<StockPage view="scheme-report" />} />
             <Route path={ROUTES.MONTHLY_SALE} element={<StockPage view="monthly-sale" />} />
             <Route path={ROUTES.DAY_WISE_STOCK_SALE} element={<DayWiseStockSalePage />} />

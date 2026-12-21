@@ -9,6 +9,7 @@ import serverStatusRoutes from "./modules/server-status/routes/server-status.rou
 import aggSaleMonthRoutes from "./modules/agg-sale-month/routes/agg-sale-month.route";
 import aggSaleDayRoutes from "./modules/agg-sale-day/routes/agg-sale-day.route";
 import apiCatalogRoutes from "./modules/api-catalog/routes/api-catalog.route";
+import oracleItemMasterRoutes from "./modules/oracle-item-master/routes/oracle-item-master.route";
 
 const router = Router();
 
@@ -22,5 +23,6 @@ router.use("/external-server", serverStatusRoutes);
 router.use("/agg-sale-month", aggSaleMonthRoutes);
 router.use("/agg-sale-day", aggSaleDayRoutes);
 router.use("/api-catalog", apiCatalogRoutes);
+router.use("/oracle-item-master", oracleItemMasterRoutes);
 
 export default router;

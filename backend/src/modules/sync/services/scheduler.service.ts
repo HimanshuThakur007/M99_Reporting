@@ -25,6 +25,7 @@ import {
 } from "../../stock/services/stock-closing-sync.service";
 import { syncWarehouseInventoryToReportingDb } from "../../stock/services/warehouse-inventory-sync.service";
 import { refreshMonthlyDcsiAsonSummary } from "../../report/services/monthly-dcsi-ason.service";
+import { syncOracleItemMasterToDb } from "../../oracle-item-master/services/oracle-item-master-sync.service";
 import prisma from "../../../database/prisma";
 import {
   tryAcquireSyncLock,
@@ -836,6 +837,7 @@ export async function checkAndRunScheduledJobs() {
     { name: "Warehouse Inventory Sync", run: () => runWarehouseInventoryStage(yesterdayStr, cutoffStr) },
     { name: "Monthly Closing Stock Sync", run: () => runMonthlyClosingStockStage() },
     { name: "Monthly DCSI Summary Refresh", run: () => runMonthlyDcsiSummaryStage() },
+    { name: "Oracle Item Master Sync", run: () => runOracleItemMasterStage(todayStr) },
   ];
 
   try {
@@ -915,4 +917,27 @@ export function startScheduler() {
     `⏰ Scheduler: Starting sequential scheduler service (daily start ${String(SCHEDULER_START_HOUR).padStart(2, "0")}:00 AM IST, first check in ${STARTUP_DELAY_MS / 1000}s, then ${NEXT_CYCLE_DELAY_MS / 60000}m after each cycle finishes)...`,
   );
   scheduleNextCycle(STARTUP_DELAY_MS);
+}
+
+async function runOracleItemMasterStage(todayStr: string): Promise<boolean> {
+  const alreadyDone = await hasSucceededToday("ORACLE_ITEM_MASTER");
+  if (alreadyDone) {
+    return true;
+  }
+
+  console.log(
+    `⏰ Scheduler: Starting daily Oracle Item Master sync for ${todayStr} (replacing old data with fresh API data)...`,
+  );
+
+  return runStageWithLock(
+    "oracle_item_master",
+    "Daily Oracle Item Master sync",
+    async () => {
+      const result = await syncOracleItemMasterToDb();
+      console.log(
+        `⏰ Scheduler: Daily Oracle Item Master sync finished: ${result.message}`,
+      );
+      return result.success;
+    },
+  );
 }

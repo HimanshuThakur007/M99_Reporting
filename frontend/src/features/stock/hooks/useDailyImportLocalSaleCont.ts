@@ -1,4 +1,8 @@
 import { stripHiddenColumnsFromWorkbook } from "../../../utils/excelHiddenColumns";
+import {
+  addActiveFiltersRow,
+  formatActiveFiltersSummary,
+} from "../../../utils/excelActiveFilters";
 import { useState, useMemo, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, subDays } from "date-fns";
@@ -267,6 +271,22 @@ export const useDailyImportLocalSaleCont = () => {
       else if (colInGroup === 3) worksheet.getColumn(c).width = 13; // Import Sale
       else worksheet.getColumn(c).width = 13; // Cont %
     }
+
+    const filterSummary = formatActiveFiltersSummary([
+      {
+        label: "Date Range",
+        value:
+          applied.startDate || applied.endDate
+            ? `${applied.startDate || "Start"} to ${applied.endDate || "End"}`
+            : "",
+      },
+      { label: "Branches", value: applied.branches },
+      { label: "Departments", value: applied.departments },
+      { label: "Categories", value: applied.categories },
+      { label: "Subcategories", value: applied.subcategories },
+      { label: "Search", value: searchQuery },
+    ]);
+    addActiveFiltersRow(worksheet, filterSummary, totalCols);
 
     stripHiddenColumnsFromWorkbook(workbook);
       const buffer = await workbook.xlsx.writeBuffer();

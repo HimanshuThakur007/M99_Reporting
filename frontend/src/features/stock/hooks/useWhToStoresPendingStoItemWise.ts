@@ -1,4 +1,8 @@
 import { stripHiddenColumnsFromWorkbook } from "../../../utils/excelHiddenColumns";
+import {
+  formatActiveFiltersSummary,
+  prependActiveFiltersRow,
+} from "../../../utils/excelActiveFilters";
 import { useState, useMemo, useCallback } from "react";
 import type ExcelJS from "exceljs";
 import { saveAs } from "file-saver";
@@ -205,6 +209,12 @@ export function useWhToStoresPendingStoItemWise() {
         { width: 18 }, // EXPORT QUANTITY
         { width: 22 }, // EXPORT GROSS VALUE
       ];
+
+      prependActiveFiltersRow(
+        worksheet,
+        formatActiveFiltersSummary([]),
+        worksheet.columnCount || 12,
+      );
 
       stripHiddenColumnsFromWorkbook(workbook);
       const buffer = await workbook.xlsx.writeBuffer();

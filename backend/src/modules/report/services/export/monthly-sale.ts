@@ -1,6 +1,10 @@
 import { Response } from "express";
 import ExcelJS from "exceljs";
 import prisma from "../../../../database/prisma";
+import {
+  addActiveFiltersRow,
+  formatActiveFiltersSummary,
+} from "../../../../utils/excelActiveFilters";
 
 export const exportMonthlySaleExcel = async (res: Response, query: any) => {
   res.setHeader(
@@ -35,9 +39,19 @@ export const exportMonthlySaleExcel = async (res: Response, query: any) => {
     { header: "SaleVal", key: "SaleVal", width: 18 },
   ];
 
-  worksheet.columns = columns;
+  worksheet.columns = columns.map(({ key, width }) => ({ key, width }));
 
-  const headerRow = worksheet.getRow(1);
+  const filterSummary = formatActiveFiltersSummary([
+    { label: "Fin Year", value: query?.finYear },
+    { label: "Month", value: query?.monthKey },
+    { label: "Branch", value: query?.branchCode },
+    { label: "Department", value: query?.department },
+    { label: "Category", value: query?.category },
+    { label: "Subcategory", value: query?.subCategory },
+  ]);
+  addActiveFiltersRow(worksheet, filterSummary, columns.length, { streaming: true });
+
+  const headerRow = worksheet.addRow(columns.map((c) => c.header));
   headerRow.eachCell((cell) => {
     cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
     cell.fill = {

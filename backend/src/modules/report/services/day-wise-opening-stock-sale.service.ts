@@ -3,6 +3,10 @@ import ExcelJS from "exceljs";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../database/prisma";
 import { summaryCache } from "../../../utils/cache";
+import {
+  addActiveFiltersRow,
+  formatActiveFiltersSummary,
+} from "../../../utils/excelActiveFilters";
 
 export interface DayWiseOpeningStockSaleQuery {
   branches?: string | string[];
@@ -539,7 +543,24 @@ export async function exportDayWiseOpeningStockSaleExcel(
   const pinnedLeftCount = visibleColumns.filter((c) =>
     ["sno", "itemCode", "itemName"].includes(c.key)
   ).length;
-  sheet.views = [{ state: "frozen", ySplit: 2, xSplit: pinnedLeftCount }];
+  sheet.views = [{ state: "frozen", ySplit: 3, xSplit: pinnedLeftCount }];
+
+  const filterSummary = formatActiveFiltersSummary([
+    {
+      label: "Date Range",
+      value:
+        query.startDate || query.endDate
+          ? `${query.startDate || "Start"} to ${query.endDate || "End"}`
+          : "",
+    },
+    { label: "Branches", value: query.branches },
+    { label: "Departments", value: query.departments },
+    { label: "Categories", value: query.categories },
+    { label: "Subcategories", value: query.subcategories },
+    { label: "Sourcing", value: query.sourcing },
+    { label: "Search", value: query.search },
+  ]);
+  addActiveFiltersRow(sheet, filterSummary, visibleColumns.length);
 
   const thinBorder: Partial<ExcelJS.Border> = { style: "thin", color: { argb: "FFCBD5E1" } };
   const medBorder: Partial<ExcelJS.Border> = { style: "medium", color: { argb: "FF94A3B8" } };
@@ -603,14 +624,14 @@ export async function exportDayWiseOpeningStockSaleExcel(
     }
   });
 
-  // Merge contiguous group cells in Row 1
+  // Merge contiguous group cells in Group Header Row
   let spanStart = 0;
   for (let i = 1; i <= visibleColumns.length; i++) {
     const prev = visibleColumns[i - 1];
     const curr = visibleColumns[i];
     if (!curr || curr.groupId !== prev.groupId) {
       if (i - 1 > spanStart) {
-        sheet.mergeCells(1, spanStart + 1, 1, i);
+        sheet.mergeCells(groupRow.number, spanStart + 1, groupRow.number, i);
       }
       spanStart = i;
     }

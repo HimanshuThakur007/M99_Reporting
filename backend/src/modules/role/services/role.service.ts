@@ -8,6 +8,7 @@ export const PERMISSION_CATALOG = [
 
   // Inventory Reports
   { key: "/stock/branch-master", label: "Branch Master", group: "Inventory Reports" },
+  { key: "/stock/oracle-item-master", label: "Oracle Item Master", group: "Inventory Reports" },
   { key: "/stock/scheme-report", label: "Scheme Report", group: "Inventory Reports" },
   { key: "/stock/monthly-dcsi-ason", label: "Monthly DCSI Ason", group: "Inventory Reports" },
   { key: "/stock/day-wise-stock-sale", label: "Daily Stock & Sale", group: "Inventory Reports" },

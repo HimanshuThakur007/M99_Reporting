@@ -1,6 +1,10 @@
 import { Response } from "express";
 import ExcelJS from "exceljs";
 import prisma from "../../../../database/prisma";
+import {
+  addActiveFiltersRow,
+  formatActiveFiltersSummary,
+} from "../../../../utils/excelActiveFilters";
 import { exportTargetAchievementExcel } from "./target-achievement";
 import { exportMonthlySaleExcel } from "./monthly-sale";
 import { exportDayWiseStoreSaleExcel } from "./day-wise-sale";
@@ -143,9 +147,28 @@ export const exportReportExcelStream = async (
     ];
   }
 
-  worksheet.columns = columns;
+  worksheet.columns = columns.map(({ key, width }) => ({ key, width }));
 
-  const headerRow = worksheet.getRow(1);
+  const filterSummary = formatActiveFiltersSummary([
+    {
+      label: "Date Range",
+      value:
+        startDate || endDate
+          ? `${startDate || "Start"} to ${endDate || "End"}`
+          : "",
+    },
+    { label: "Month", value: monthYear },
+    { label: "Branches", value: branchCode?.map(String) },
+    { label: "Location ID", value: locationId },
+    { label: "Departments", value: department },
+    { label: "Categories", value: category },
+    { label: "Subcategories", value: subCategory },
+    { label: "SKU", value: skuId },
+    { label: "Search", value: itemSearch },
+  ]);
+  addActiveFiltersRow(worksheet, filterSummary, columns.length, { streaming: true });
+
+  const headerRow = worksheet.addRow(columns.map((c) => c.header));
   headerRow.eachCell((cell) => {
     cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
     cell.fill = {

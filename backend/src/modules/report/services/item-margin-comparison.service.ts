@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../../database/prisma";
 import { summaryCache } from "../../../utils/cache";
 import { sanitizeDateStr } from "../../../utils/sqlHelpers";
+import { formatActiveFiltersSummary } from "../../../utils/excelActiveFilters";
 import ExcelJS from "exceljs";
 
 export interface ItemMarginComparisonQueryParams {
@@ -702,7 +703,25 @@ export async function buildItemMarginComparisonWorkbook(
   const infoCell = infoRow.getCell(1);
   const finYearLabel = params.finYear ? `FY ${params.finYear}-${Number(params.finYear) + 1}` : "FY 2024-2025";
   const genDate = new Date().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
-  infoCell.value = `Generated On: ${genDate}  |  ${finYearLabel}  |  Total Items: ${summary.totalItems ?? rows.length} (Active: ${summary.activeCount ?? 0}, Inactive: ${summary.inactiveCount ?? 0}, Local: ${summary.localCount ?? 0}, Import: ${summary.importCount ?? 0})`;
+  const activeFiltersText = formatActiveFiltersSummary([
+    {
+      label: "Date Range",
+      value:
+        params.startDate || params.endDate
+          ? `${params.startDate || "Start"} to ${params.endDate || "End"}`
+          : "",
+    },
+    { label: "Branches", value: params.branches },
+    { label: "Department", value: params.department },
+    { label: "Category", value: params.category },
+    { label: "Subcategory", value: params.subCategory },
+    { label: "Status", value: params.status },
+    { label: "Imp/Local", value: params.impLocal },
+    { label: "Vendor", value: params.vendorName },
+    { label: "Item Code", value: params.itemCode },
+    { label: "Search", value: params.search },
+  ]);
+  infoCell.value = `Generated On: ${genDate}  |  ${finYearLabel}  |  Total Items: ${summary.totalItems ?? rows.length} (Active: ${summary.activeCount ?? 0}, Inactive: ${summary.inactiveCount ?? 0}, Local: ${summary.localCount ?? 0}, Import: ${summary.importCount ?? 0})  |  ${activeFiltersText}`;
   infoCell.font = { name: "Arial", size: 10, italic: true, bold: true, color: { argb: "FF1F4E78" } };
   infoCell.fill = infoRowFill;
   infoCell.alignment = { vertical: "middle", horizontal: "left", indent: 1 };

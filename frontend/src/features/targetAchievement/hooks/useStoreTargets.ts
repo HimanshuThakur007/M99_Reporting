@@ -1,4 +1,5 @@
 import { stripHiddenColumnsFromWorkbook } from "../../../utils/excelHiddenColumns";
+import { formatActiveFiltersSummary } from "../../../utils/excelActiveFilters";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { saveAs } from "file-saver";
 import {
@@ -598,7 +599,22 @@ export const useStoreTargets = (autoFetch = true) => {
 
     worksheet.mergeCells("A1:D1");
     const titleCell = worksheet.getCell("A1");
-    titleCell.value = `STORE TARGET VS ACHIEVEMENT - ${activeM.toUpperCase()}`;
+    const filterSummary = formatActiveFiltersSummary([
+      { label: "Month", value: activeM.toUpperCase() },
+      { label: "Fin Year", value: selectedFinYear },
+      {
+        label: "Date Range",
+        value:
+          selectedStartDate || selectedEndDate
+            ? `${selectedStartDate || "Start"} to ${selectedEndDate || "End"}`
+            : "",
+      },
+      { label: "Branches", value: selectedBranches.map(String) },
+      { label: "Regions", value: selectedRegions },
+      { label: "Hide Zero Targets", value: hideZeroTargets ? "Yes" : "" },
+      { label: "Search", value: searchTerm },
+    ]);
+    titleCell.value = `STORE TARGET VS ACHIEVEMENT - ${activeM.toUpperCase()}  |  ${filterSummary}`;
     titleCell.font = { name: "Arial", size: 13, bold: true, color: { argb: "FF1F4E78" } };
     titleCell.alignment = { vertical: "middle", horizontal: "left" };
     titleCell.fill = {

@@ -1,4 +1,5 @@
 import { stripHiddenColumnsFromWorkbook } from "../../../utils/excelHiddenColumns";
+import { formatActiveFiltersSummary } from "../../../utils/excelActiveFilters";
 import { useState, useMemo, useCallback } from "react";
 import type ExcelJS from "exceljs";
 import { saveAs } from "file-saver";
@@ -148,7 +149,11 @@ export function useSupplierPerformance() {
     // Title Row
     worksheet.mergeCells("A1:O1");
     const titleCell = worksheet.getCell("A1");
-    titleCell.value = "SUPPLIER PERFORMANCE REPORT (SKU STATUS & SALES VELOCITY)";
+    const filterSummary = formatActiveFiltersSummary([
+      { label: "Sourcing", value: sourcingFilter !== "ALL" ? sourcingFilter : "" },
+      { label: "Search", value: searchQuery },
+    ]);
+    titleCell.value = `SUPPLIER PERFORMANCE REPORT (SKU STATUS & SALES VELOCITY)  |  ${filterSummary}`;
     titleCell.font = { name: "Calibri", size: 14, bold: true, color: { argb: "FF1F4E78" } };
     titleCell.alignment = { vertical: "middle", horizontal: "left" };
     titleCell.fill = {
