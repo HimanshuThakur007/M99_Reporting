@@ -3,7 +3,7 @@ import ExcelJS from "exceljs";
 import { AuthenticatedRequest } from "../../../middleware/auth.middleware";
 import {
   getOracleItemMasterData,
-  getOracleItemMasterExportRows,
+  streamOracleItemMasterExcel,
 } from "../services/oracle-item-master.service";
 import {
   syncOracleItemMasterToDb,
@@ -32,19 +32,22 @@ export const getOracleItemMasterHandler = async (
       status,
       impLocals,
       impLocal,
+      itemType,
     } = req.query;
 
-    const [result, allowedColumns] = await Promise.all([
-      getOracleItemMasterData({
+    const allowedColumns = await resolveAllowedColumnsForRole(req.user?.role);
+    const result = await getOracleItemMasterData(
+      {
         page: page ? Number(page) : undefined,
         limit: limit ? Number(limit) : undefined,
         departments: (departments ?? department) as string,
         brands: (brands ?? brand) as string,
         statuses: (statuses ?? status) as string,
         impLocals: (impLocals ?? impLocal) as string,
-      }),
-      resolveAllowedColumnsForRole(req.user?.role),
-    ]);
+        itemType: itemType as string,
+      },
+      allowedColumns
+    );
 
     return res.status(200).json({
       ...result,
@@ -249,39 +252,74 @@ export const saveOracleItemMasterColumnAccessHandler = async (
   }
 };
 
+function parseExportContext(req: AuthenticatedRequest) {
+  const {
+    departments,
+    department,
+    brands,
+    brand,
+    statuses,
+    status,
+    impLocals,
+    impLocal,
+    itemType,
+  } = req.query;
+
+  const deptFilter = String(departments ?? department ?? "").trim();
+  const brandFilter = String(brands ?? brand ?? "").trim();
+  const statusFilter = String(statuses ?? status ?? "").trim();
+  const impLocalFilter = String(impLocals ?? impLocal ?? "").trim();
+  const itemTypeRaw = String(itemType ?? "").trim();
+
+  const appliedFilterParts: string[] = [];
+  if (itemTypeRaw) {
+    const normalizedType = itemTypeRaw.toLowerCase();
+    const typeLabel =
+      normalizedType === "trading"
+        ? "Trading"
+        : normalizedType === "non_trading" ||
+            normalizedType === "non-trading" ||
+            normalizedType === "nontrading" ||
+            normalizedType === "non trading"
+          ? "Non-Trading"
+          : itemTypeRaw;
+    appliedFilterParts.push(`Item Type: ${typeLabel}`);
+  }
+  if (deptFilter) appliedFilterParts.push(`Department: ${deptFilter}`);
+  if (brandFilter) appliedFilterParts.push(`Brand: ${brandFilter}`);
+  if (statusFilter) appliedFilterParts.push(`Status: ${statusFilter}`);
+  if (impLocalFilter) appliedFilterParts.push(`Sourcing (Imp/Local): ${impLocalFilter}`);
+
+  return {
+    query: {
+      departments: deptFilter || undefined,
+      brands: brandFilter || undefined,
+      statuses: statusFilter || undefined,
+      impLocals: impLocalFilter || undefined,
+      itemType: itemTypeRaw || undefined,
+    },
+    appliedFilterParts,
+  };
+}
+
+function resolveExportColumns(allowedColumns: string[] | null): string[] {
+  const allowedSet = allowedColumns ? new Set(allowedColumns) : null;
+  return allowedSet
+    ? ORACLE_ITEM_MASTER_COLUMNS.filter((col) => {
+        const prismaKey = DB_COLUMN_TO_PRISMA_KEY[col];
+        return allowedSet.has(col) || (prismaKey && allowedSet.has(prismaKey));
+      })
+    : [...ORACLE_ITEM_MASTER_COLUMNS];
+}
+
 export const exportOracleItemMasterExcelHandler = async (
   req: AuthenticatedRequest,
   res: Response
 ) => {
   try {
-    const {
-      departments,
-      department,
-      brands,
-      brand,
-      statuses,
-      status,
-      impLocals,
-      impLocal,
-    } = req.query;
-
-    const [rows, allowedColumns] = await Promise.all([
-      getOracleItemMasterExportRows({
-        departments: (departments ?? department) as string,
-        brands: (brands ?? brand) as string,
-        statuses: (statuses ?? status) as string,
-        impLocals: (impLocals ?? impLocal) as string,
-      }),
-      resolveAllowedColumnsForRole(req.user?.role),
-    ]);
-
-    const allowedSet = allowedColumns ? new Set(allowedColumns) : null;
-    const exportCols = allowedSet
-      ? ORACLE_ITEM_MASTER_COLUMNS.filter((col) => {
-          const prismaKey = DB_COLUMN_TO_PRISMA_KEY[col];
-          return allowedSet.has(col) || (prismaKey && allowedSet.has(prismaKey));
-        })
-      : [...ORACLE_ITEM_MASTER_COLUMNS];
+    const { query, appliedFilterParts } = parseExportContext(req);
+    const allowedColumns = await resolveAllowedColumnsForRole(req.user?.role);
+    const exportCols = resolveExportColumns(allowedColumns);
 
     res.setHeader(
       "Content-Type",
@@ -300,12 +338,35 @@ export const exportOracleItemMasterExcelHandler = async (
     const worksheet = workbook.addWorksheet("Oracle Item Master");
 
     worksheet.columns = exportCols.map((col) => ({
-      header: col.toUpperCase(),
       key: col,
       width: 22,
     }));
 
-    const headerRow = worksheet.getRow(1);
+    if (appliedFilterParts.length > 0) {
+      const titleRow = worksheet.addRow(["ORACLE ITEM MASTER"]);
+      titleRow.height = 22;
+      const titleCell = titleRow.getCell(1);
+      titleCell.font = { name: "Arial", size: 12, bold: true, color: { argb: "FF1F4E78" } };
+      titleRow.commit();
+
+      const filterRow = worksheet.addRow([
+        `Applied Filters: ${appliedFilterParts.join("  |  ")}`,
+      ]);
+      filterRow.height = 20;
+      const filterCell = filterRow.getCell(1);
+      filterCell.font = { name: "Arial", size: 10, bold: true, color: { argb: "FF1E293B" } };
+      filterCell.fill = {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: { argb: "FFE2E8F0" },
+      };
+      filterCell.alignment = { vertical: "middle", horizontal: "left" };
+      filterRow.commit();
+
+      worksheet.addRow([]).commit();
+    }
+
+    const headerRow = worksheet.addRow(exportCols.map((col) => col.toUpperCase()));
     headerRow.height = 24;
     headerRow.eachCell((cell) => {
       cell.font = { name: "Arial", size: 10, bold: true, color: { argb: "FFFFFFFF" } };
@@ -318,22 +379,23 @@ export const exportOracleItemMasterExcelHandler = async (
     });
     headerRow.commit();
 
-    for (const row of rows as Record<string, any>[]) {
-      const record: Record<string, any> = {};
-      for (const col of exportCols) {
-        const prismaKey = DB_COLUMN_TO_PRISMA_KEY[col];
-        record[col] = prismaKey ? row[prismaKey] ?? "" : "";
-      }
-      worksheet.addRow(record).commit();
-    }
+    await streamOracleItemMasterExcel({
+      query,
+      exportCols,
+      worksheet,
+      res,
+    });
 
     await workbook.commit();
     return res.end();
   } catch (error: any) {
     console.error("[OracleItemMasterController] Export failed:", error);
-    return res.status(500).json({
-      success: false,
-      message: error?.message || "Failed to export Oracle Item Master Excel",
-    });
+    if (!res.headersSent) {
+      return res.status(500).json({
+        success: false,
+        message: error?.message || "Failed to export Oracle Item Master Excel",
+      });
+    }
+    return res.end();
   }
 };

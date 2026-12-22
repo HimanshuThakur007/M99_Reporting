@@ -139,9 +139,12 @@ export interface OracleItemMasterResponse {
 
 import type { OptionType } from "../../../context/FilterContext";
 
+export type OracleItemTypeTab = "trading" | "non_trading";
+
 export interface OracleItemMasterFilters {
   page: number;
   limit: number;
+  itemType: OracleItemTypeTab;
   departments: OptionType[];
   brands: OptionType[];
   statuses: OptionType[];

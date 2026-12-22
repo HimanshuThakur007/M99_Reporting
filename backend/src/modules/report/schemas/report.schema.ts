@@ -78,22 +78,36 @@ export const getDashboardSummaryQuerySchema = z.object({
 
 export type GetDashboardSummaryQueryInput = z.infer<typeof getDashboardSummaryQuerySchema>;
 
+const zSingleString = z
+  .union([z.string(), z.array(z.string())])
+  .optional()
+  .transform((val) => {
+    if (Array.isArray(val)) return val[0];
+    return val;
+  });
+
 export const exportExcelQuerySchema = z.object({
-  reportType: z.enum(["ledger", "target-achievement", "monthly-sale", "branch-master"]),
+  reportType: z.enum([
+    "ledger",
+    "target-achievement",
+    "monthly-sale",
+    "branch-master",
+    "branch-day-date-sale",
+  ]),
   branchCode: zMultiInt,
   category: zMultiString,
   subCategory: zMultiString,
   department: zMultiString,
-  startDate: z.string().optional(),
-  endDate: z.string().optional(),
-  skuId: z.string().optional(),
+  startDate: zSingleString,
+  endDate: zSingleString,
+  skuId: zSingleString,
   locationId: z
     .string()
     .optional()
     .transform((val) => (val ? parseInt(val, 10) : undefined)),
-  itemSearch: z.string().optional(),
-  monthYear: z.string().optional(),
-  reportSubType: z.string().optional(),
+  itemSearch: zSingleString,
+  monthYear: zSingleString,
+  reportSubType: zSingleString,
 });
 
 export type ExportExcelQueryInput = z.infer<typeof exportExcelQuerySchema>;

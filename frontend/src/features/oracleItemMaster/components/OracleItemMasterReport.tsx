@@ -3,14 +3,11 @@ import type { ColDef } from "ag-grid-community";
 import {
   AlertCircle,
   Check,
-  CheckCircle2,
   Clock,
   FilterX,
-  Layers,
   Loader2,
   Package,
   ShieldCheck,
-  Tag,
   X,
 } from "lucide-react";
 import GridTable from "../../../components/GridTable/GridTable";
@@ -50,6 +47,7 @@ export default function OracleItemMasterReport() {
     updateDraftFilter,
     applyFilters,
     updateLimit,
+    setItemTypeTab,
     resetFilters,
     loadMore,
     rowData,
@@ -514,6 +512,438 @@ export default function OracleItemMasterReport() {
         headerClass: hdrCenter,
         cellClass: `font-mono ${cellCenter}`,
       },
+      {
+        headerName: "Item Code Prefix",
+        field: "itemCodePrefix",
+        width: 145,
+        sortable: true,
+        headerClass: hdrCenter,
+        cellClass: cellCenter,
+      },
+      {
+        headerName: "Signage Description",
+        field: "signageDescription",
+        width: 210,
+        sortable: true,
+        headerClass: hdr,
+        cellClass: cellText,
+      },
+      {
+        headerName: "Registry ID",
+        field: "registryId",
+        width: 115,
+        sortable: true,
+        headerClass: hdrCenter,
+        cellClass: `font-mono ${cellCenter}`,
+      },
+      {
+        headerName: "Effi Item Type New",
+        field: "effiItemTypeNew",
+        width: 155,
+        sortable: true,
+        headerClass: hdrCenter,
+        cellClass: cellCenter,
+      },
+      {
+        headerName: "Image Name",
+        field: "imageName",
+        width: 180,
+        sortable: true,
+        headerClass: hdr,
+        cellClass: cellText,
+      },
+      {
+        headerName: "Store Type",
+        field: "effiStoreType",
+        width: 135,
+        sortable: true,
+        headerClass: hdrCenter,
+        cellClass: cellCenter,
+      },
+      {
+        headerName: "Promotion Type",
+        field: "effiPromotionType",
+        width: 145,
+        sortable: true,
+        headerClass: hdrCenter,
+        cellClass: cellCenter,
+      },
+      {
+        headerName: "Attr Creation Date",
+        field: "effiAttrCreationDate",
+        width: 150,
+        sortable: true,
+        headerClass: hdrCenter,
+        cellClass: cellCenter,
+      },
+      {
+        headerName: "TP Status Derived",
+        field: "tpiStatusDerived",
+        width: 145,
+        sortable: true,
+        headerClass: hdrCenter,
+        cellClass: cellCenter,
+      },
+      {
+        headerName: "Oracle Response",
+        field: "oracleResponse",
+        width: 240,
+        sortable: true,
+        headerClass: hdr,
+        cellClass: `text-xs ${cellText}`,
+      },
+      {
+        headerName: "Pushed At",
+        field: "pushedAt",
+        width: 165,
+        sortable: true,
+        headerClass: hdrCenter,
+        cellClass: `text-xs ${cellCenter}`,
+      },
+      {
+        headerName: "Uploaded By",
+        field: "uploadedBy",
+        width: 120,
+        sortable: true,
+        headerClass: hdrCenter,
+        cellClass: `font-mono ${cellCenter}`,
+      },
+      {
+        headerName: "Created At",
+        field: "createdAt",
+        width: 165,
+        sortable: true,
+        headerClass: hdrCenter,
+        cellClass: `text-xs ${cellCenter}`,
+      },
+      {
+        headerName: "Updated At",
+        field: "updatedAt",
+        width: 165,
+        sortable: true,
+        headerClass: hdrCenter,
+        cellClass: `text-xs ${cellCenter}`,
+      },
+      {
+        headerName: "Deleted At",
+        field: "deletedAt",
+        width: 165,
+        sortable: true,
+        headerClass: hdrCenter,
+        cellClass: `text-xs ${cellCenter}`,
+      },
+      {
+        headerName: "Company Code",
+        field: "effiCompanyCode",
+        width: 135,
+        sortable: true,
+        headerClass: hdrCenter,
+        cellClass: cellCenter,
+      },
+      {
+        headerName: "Expiry Days",
+        field: "effiExpiryDays",
+        width: 120,
+        sortable: true,
+        headerClass: hdrCenter,
+        cellClass: cellCenter,
+      },
+      {
+        headerName: "System Code",
+        field: "effiSystemCode",
+        width: 135,
+        sortable: true,
+        headerClass: hdrCenter,
+        cellClass: cellCenter,
+      },
+      {
+        headerName: "Non-Trading Dept",
+        field: "itmNonTradingDept",
+        width: 155,
+        sortable: true,
+        headerClass: hdr,
+        cellClass: cellText,
+      },
+      {
+        headerName: "Delivery Days",
+        field: "deliveryDays",
+        width: 125,
+        sortable: true,
+        headerClass: hdrCenter,
+        cellClass: `font-mono ${cellCenter}`,
+      },
+      {
+        headerName: "Effi Act/Inact",
+        field: "effiActInact",
+        width: 125,
+        sortable: true,
+        headerClass: hdrCenter,
+        cellClass: cellCenter,
+      },
+      {
+        headerName: "Itm Last Update Date",
+        field: "itmLastUpdateDate",
+        width: 185,
+        sortable: true,
+        headerClass: hdrCenter,
+        cellClass: `text-xs ${cellCenter}`,
+      },
+      {
+        headerName: "Effi Last Update Date",
+        field: "effiLastUpdateDate",
+        width: 185,
+        sortable: true,
+        headerClass: hdrCenter,
+        cellClass: `text-xs ${cellCenter}`,
+      },
+      {
+        headerName: "List Price / Unit",
+        field: "itmListPricePerUnit",
+        width: 135,
+        sortable: true,
+        headerClass: hdrCenter,
+        cellClass: cellRight,
+      },
+      {
+        headerName: "Supplier Count",
+        field: "supplierCount",
+        width: 130,
+        sortable: true,
+        headerClass: hdrCenter,
+        cellClass: `font-mono ${cellCenter}`,
+      },
+      {
+        headerName: "TP Type",
+        field: "tpiTpType",
+        width: 120,
+        sortable: true,
+        headerClass: hdrCenter,
+        cellClass: cellCenter,
+      },
+      {
+        headerName: "Item Relationship Type",
+        field: "relItemRelationshipType",
+        width: 185,
+        sortable: true,
+        headerClass: hdr,
+        cellClass: cellText,
+      },
+      {
+        headerName: "TP Start Date",
+        field: "tpiStartDate",
+        width: 180,
+        sortable: true,
+        headerClass: hdrCenter,
+        cellClass: `text-xs ${cellCenter}`,
+      },
+      {
+        headerName: "Rel Start Date Active",
+        field: "relStartDateActive",
+        width: 180,
+        sortable: true,
+        headerClass: hdrCenter,
+        cellClass: `text-xs ${cellCenter}`,
+      },
+      {
+        headerName: "IND GST Cat Set Name",
+        field: "indGstCategorySetName",
+        width: 175,
+        sortable: true,
+        headerClass: hdr,
+        cellClass: cellText,
+      },
+      {
+        headerName: "M99 Purch Cat Set Name",
+        field: "m99PurchCategorySetName",
+        width: 195,
+        sortable: true,
+        headerClass: hdr,
+        cellClass: cellText,
+      },
+      {
+        headerName: "Department Code",
+        field: "catDepartmentCode",
+        width: 155,
+        sortable: true,
+        headerClass: hdr,
+        cellClass: `font-mono ${cellText}`,
+      },
+      {
+        headerName: "Sub Category Code",
+        field: "catSubCategoryCode",
+        width: 175,
+        sortable: true,
+        headerClass: hdr,
+        cellClass: `font-mono ${cellText}`,
+      },
+      {
+        headerName: "Variant Code",
+        field: "catVariantCode",
+        width: 175,
+        sortable: true,
+        headerClass: hdr,
+        cellClass: `font-mono ${cellText}`,
+      },
+      {
+        headerName: "User Cat Department",
+        field: "userCatDepartmentValue",
+        width: 175,
+        sortable: true,
+        headerClass: hdr,
+        cellClass: cellText,
+      },
+      {
+        headerName: "User Cat Category",
+        field: "userCatCategoryValue",
+        width: 175,
+        sortable: true,
+        headerClass: hdr,
+        cellClass: cellText,
+      },
+      {
+        headerName: "User Cat SubCategory",
+        field: "userCatSubCategoryValue",
+        width: 195,
+        sortable: true,
+        headerClass: hdr,
+        cellClass: cellText,
+      },
+      {
+        headerName: "User Cat Variant",
+        field: "userCatVariantValue",
+        width: 185,
+        sortable: true,
+        headerClass: hdr,
+        cellClass: cellText,
+      },
+      {
+        headerName: "Actual Cost Cat Code",
+        field: "actualCostCategoryCode",
+        width: 175,
+        sortable: true,
+        headerClass: hdr,
+        cellClass: `font-mono ${cellText}`,
+      },
+      {
+        headerName: "Purchasing Cat Code",
+        field: "purchasingCategoryCode",
+        width: 175,
+        sortable: true,
+        headerClass: hdr,
+        cellClass: `font-mono ${cellText}`,
+      },
+      {
+        headerName: "Container No",
+        field: "containerNo",
+        width: 140,
+        sortable: true,
+        headerClass: hdrCenter,
+        cellClass: `font-mono ${cellCenter}`,
+      },
+      {
+        headerName: "BCP (INR)",
+        field: "bcpInr",
+        width: 115,
+        sortable: true,
+        headerClass: hdrCenter,
+        cellClass: cellRight,
+      },
+      {
+        headerName: "Itm Creation Date",
+        field: "itmCreationDate",
+        width: 185,
+        sortable: true,
+        headerClass: hdrCenter,
+        cellClass: `text-xs ${cellCenter}`,
+      },
+      {
+        headerName: "Itm Last Updated By",
+        field: "itmLastUpdatedBy",
+        width: 210,
+        sortable: true,
+        headerClass: hdr,
+        cellClass: `text-xs ${cellText}`,
+      },
+      {
+        headerName: "Effi Creation Date",
+        field: "effiCreationDate",
+        width: 185,
+        sortable: true,
+        headerClass: hdrCenter,
+        cellClass: `text-xs ${cellCenter}`,
+      },
+      {
+        headerName: "Effi Created By",
+        field: "effiCreatedBy",
+        width: 210,
+        sortable: true,
+        headerClass: hdr,
+        cellClass: `text-xs ${cellText}`,
+      },
+      {
+        headerName: "Effi Last Updated By",
+        field: "effiLastUpdatedBy",
+        width: 210,
+        sortable: true,
+        headerClass: hdr,
+        cellClass: `text-xs ${cellText}`,
+      },
+      {
+        headerName: "Non-Trading Cat Name",
+        field: "nonTradingCategoryName",
+        width: 185,
+        sortable: true,
+        headerClass: hdr,
+        cellClass: cellText,
+      },
+      {
+        headerName: "Eff Category Code",
+        field: "effCategoryCode",
+        width: 175,
+        sortable: true,
+        headerClass: hdr,
+        cellClass: `font-mono ${cellText}`,
+      },
+      {
+        headerName: "Itm Item Type",
+        field: "itmItemType",
+        width: 145,
+        sortable: true,
+        headerClass: hdrCenter,
+        cellClass: cellCenter,
+      },
+      {
+        headerName: "Supplier Number",
+        field: "supplierNumber",
+        width: 150,
+        sortable: true,
+        headerClass: hdrCenter,
+        cellClass: `font-mono ${cellCenter}`,
+      },
+      {
+        headerName: "IND GST Cat Name",
+        field: "indGstCategoryName",
+        width: 175,
+        sortable: true,
+        headerClass: hdr,
+        cellClass: `font-mono ${cellText}`,
+      },
+      {
+        headerName: "Cat Variant Value",
+        field: "catVariantValue",
+        width: 185,
+        sortable: true,
+        headerClass: hdr,
+        cellClass: cellText,
+      },
+      {
+        headerName: "Non-Trading Cat Code",
+        field: "nonTradingCategoryCode",
+        width: 180,
+        sortable: true,
+        headerClass: hdr,
+        cellClass: `font-mono ${cellText}`,
+      },
     ];
   }, []);
 
@@ -539,6 +969,39 @@ export default function OracleItemMasterReport() {
       <ReportToolbar
         leftContent={
           <div className="flex flex-wrap items-center gap-1.5">
+            <div
+              role="tablist"
+              aria-label="Item Type"
+              className="inline-flex items-center h-7 p-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={filters.itemType === "trading"}
+                onClick={() => setItemTypeTab("trading")}
+                className={`h-6 px-2.5 rounded-[4px] text-[11px] font-bold transition-all cursor-pointer ${
+                  filters.itemType === "trading"
+                    ? "bg-primary text-white shadow-2xs"
+                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                }`}
+              >
+                Trading
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={filters.itemType === "non_trading"}
+                onClick={() => setItemTypeTab("non_trading")}
+                className={`h-6 px-2.5 rounded-[4px] text-[11px] font-bold transition-all cursor-pointer ${
+                  filters.itemType === "non_trading"
+                    ? "bg-primary text-white shadow-2xs"
+                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                }`}
+              >
+                Non-Trading
+              </button>
+            </div>
+
             <div className="flex items-center gap-1 h-7 px-2 rounded-md bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-750 text-slate-600 dark:text-slate-300">
               <Package size={12} className="text-slate-400 shrink-0" />
               <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
@@ -546,36 +1009,6 @@ export default function OracleItemMasterReport() {
               </span>
               <span className="text-[11px] font-bold text-slate-800 dark:text-slate-100">
                 {formatNumber(summary.totalItems)}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1 h-7 px-2 rounded-md bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-800/40 text-emerald-800 dark:text-emerald-300">
-              <CheckCircle2 size={12} className="text-emerald-500 shrink-0" />
-              <span className="text-[10px] font-medium text-emerald-700/80 dark:text-emerald-400">
-                Active:
-              </span>
-              <span className="text-[11px] font-bold text-emerald-900 dark:text-emerald-200">
-                {formatNumber(summary.activeItems)}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1 h-7 px-2 rounded-md bg-blue-50/70 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-800/40 text-blue-800 dark:text-blue-300">
-              <Layers size={12} className="text-blue-500 shrink-0" />
-              <span className="text-[10px] font-medium text-blue-700/80 dark:text-blue-400">
-                Depts:
-              </span>
-              <span className="text-[11px] font-bold text-blue-900 dark:text-blue-200">
-                {formatNumber(summary.uniqueDepartments)}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1 h-7 px-2 rounded-md bg-purple-50/70 dark:bg-purple-950/20 border border-purple-200/80 dark:border-purple-800/40 text-purple-800 dark:text-purple-300">
-              <Tag size={12} className="text-purple-500 shrink-0" />
-              <span className="text-[10px] font-medium text-purple-700/80 dark:text-purple-400">
-                Brands:
-              </span>
-              <span className="text-[11px] font-bold text-purple-900 dark:text-purple-200">
-                {formatNumber(summary.uniqueBrands)}
               </span>
             </div>
 
@@ -752,7 +1185,12 @@ export default function OracleItemMasterReport() {
                 onLoadMore={loadMore}
                 loading={isLoading && filters.page === 1}
                 isLoadingMore={isLoadingMore}
-                reportHeader={{ RptName: "ORACLE ITEM MASTER" }}
+                reportHeader={{
+                  RptName:
+                    filters.itemType === "non_trading"
+                      ? "ORACLE ITEM MASTER - NON-TRADING"
+                      : "ORACLE ITEM MASTER - TRADING",
+                }}
               />
             </div>
           )}

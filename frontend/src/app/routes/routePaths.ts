@@ -8,12 +8,14 @@ export const ROUTES = {
   ORACLE_ITEM_MASTER: "/stock/oracle-item-master",
   SCHEME_REPORT: "/stock/scheme-report",
   MONTHLY_SALE: "/stock/monthly-sale",
+  BRANCH_DAY_DATE_SALE: "/stock/branch-day-date-sale",
   DAY_WISE_STOCK_SALE: "/stock/day-wise-stock-sale",
   ITEM_WISE_MARGIN_COMPARISON: "/stock/margin-comparison",
   IMPORT_LOCAL_SALE_STOCK: "/stock/import-local-sale-stock",
   DAILY_IMPORT_LOCAL_SALE_CONT: "/stock/daily-import-local-sale-cont",
   HOLDING_INVENTORY_PO: "/stock/holding-inventory-pending-po",
   BRANCH_WISE_CONSOLIDATED_STOCK: "/stock/branch-wise-consolidated",
+  BRANCH_MONTHLY_SALE: "/stock/branch-monthly-sale",
   BRANCH_CLOSING_STOCK: "/stock/branch-closing-stock",
   DEPARTMENT_CLOSING_STOCK: "/stock/department-closing-stock",
   SUBCATEGORY_CLOSING_STOCK: "/stock/subcategory-closing-stock",
@@ -45,6 +47,7 @@ export const ROUTES = {
   LOCAL_IMP_DEPT_WISE_SALE: "/sales/local-imp-dept-wise",
   LOCAL_IMP_SUBCAT_WISE_SALE: "/sales/local-imp-subcat-wise",
   LOCAL_IMP_VENDOR_WISE_SALE: "/sales/local-imp-vendor-wise",
+  VENDOR_SUBCAT_SALE: "/sales/vendor-subcat-sale",
 
   // Target Achievement direct routes
   TARGET_ACHIEVEMENT: "/target-achievement",

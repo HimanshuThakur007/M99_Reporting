@@ -980,6 +980,18 @@ export async function ensureAllTablesExist() {
         CREATE INDEX idx_oracle_im_status ON oracle_item_master (itm_inventory_item_status_code);
         CREATE INDEX idx_oracle_im_imp_local ON oracle_item_master (effi_imp_local);
         CREATE INDEX idx_oracle_im_batch ON oracle_item_master (upload_batch_id);
+        CREATE INDEX idx_oracle_im_item_type ON oracle_item_master (item_type);
+      END
+    `);
+
+    await prisma.$executeRawUnsafe(`
+      IF NOT EXISTS (
+        SELECT * FROM sys.indexes
+        WHERE name = 'idx_oracle_im_item_type'
+          AND object_id = OBJECT_ID('oracle_item_master')
+      )
+      BEGIN
+        CREATE INDEX idx_oracle_im_item_type ON oracle_item_master (item_type);
       END
     `);
 

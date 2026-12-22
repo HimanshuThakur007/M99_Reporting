@@ -80,11 +80,16 @@ export default function OracleColumnAccessModal({
   const filteredColumns = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     if (!q) return columns;
-    return columns.filter(
-      (c) =>
+    const normalizedQ = q.replace(/_/g, "");
+    return columns.filter((c) => {
+      const snakeField = c.field.replace(/([A-Z])/g, "_$1").toLowerCase();
+      return (
         c.headerName.toLowerCase().includes(q) ||
-        c.field.toLowerCase().includes(q)
-    );
+        c.field.toLowerCase().includes(q) ||
+        snakeField.includes(q) ||
+        c.field.toLowerCase().includes(normalizedQ)
+      );
+    });
   }, [columns, searchTerm]);
 
   const toggleField = (field: string) => {
@@ -140,7 +145,7 @@ export default function OracleColumnAccessModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-fadeIn">
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-950">
+        <div className="shrink-0 px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-950">
           <div className="flex items-center gap-2.5">
             <ShieldCheck className="w-5 h-5 text-primary" />
             <div>
@@ -162,7 +167,7 @@ export default function OracleColumnAccessModal({
         </div>
 
         {/* Role Selector + Quick Actions */}
-        <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-800 space-y-2.5 bg-white dark:bg-slate-900">
+        <div className="shrink-0 px-5 py-3 border-b border-slate-200 dark:border-slate-800 space-y-2.5 bg-white dark:bg-slate-900">
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex-1 min-w-[200px]">
               <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
@@ -243,7 +248,7 @@ export default function OracleColumnAccessModal({
         </div>
 
         {/* Column Checklist */}
-        <div className="flex-1 overflow-y-auto p-4 bg-slate-50/50 dark:bg-[#070a13]">
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 bg-slate-50/50 dark:bg-[#070a13]">
           {isLoading ? (
             <div className="flex items-center justify-center py-12 text-slate-400 gap-2 text-xs">
               <Loader2 size={16} className="animate-spin" />
@@ -289,7 +294,7 @@ export default function OracleColumnAccessModal({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-3">
+        <div className="shrink-0 px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-3">
           <div className="text-xs">
             {error && (
               <span className="text-rose-600 dark:text-rose-400 font-medium">

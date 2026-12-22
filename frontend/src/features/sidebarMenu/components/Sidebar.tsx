@@ -27,11 +27,13 @@ const Sidebar = ({
           .map((item) => {
             const matchesParent =
               item.title.toLowerCase().includes(q) ||
-              (item.tooltip && item.tooltip.toLowerCase().includes(q));
+              (item.tooltip && item.tooltip.toLowerCase().includes(q)) ||
+              (item.indexNo !== undefined && String(item.indexNo).toLowerCase().includes(q));
             const matchingSubItems = item.subItems?.filter(
               (sub) =>
                 sub.title.toLowerCase().includes(q) ||
-                (sub.tooltip && sub.tooltip.toLowerCase().includes(q))
+                (sub.tooltip && sub.tooltip.toLowerCase().includes(q)) ||
+                (sub.indexNo !== undefined && String(sub.indexNo).toLowerCase().includes(q))
             );
 
             if (matchesParent) {

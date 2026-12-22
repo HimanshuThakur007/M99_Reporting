@@ -52,6 +52,15 @@ import {
   exportClosingStockDimensionExcelHandler,
 } from "../controllers/branch-closing-stock.controller";
 import {
+  getBranchWiseMonthlySaleHandler,
+  getBranchItemWiseMonthlySaleHandler,
+  exportBranchMonthlySaleExcelHandler,
+} from "../controllers/branch-monthly-sale.controller";
+import {
+  getMonthlySaleQtyValueHandler,
+  exportMonthlySaleQtyValueExcelHandler,
+} from "../controllers/monthly-sale-report.controller";
+import {
   getMonthlyDcsiAsonHandler,
   exportMonthlyDcsiAsonExcelHandler,
 } from "../controllers/monthly-dcsi-ason.controller";
@@ -68,6 +77,10 @@ import {
   getSubcatSaleComparisonHandler,
   getVendorSaleComparisonHandler,
 } from "../controllers/dept-sale-comparison.controller";
+import {
+  getVendorSubcatSaleHandler,
+  exportVendorSubcatSaleExcelHandler,
+} from "../controllers/vendor-subcat-sale.controller";
 import { getImportLocalSaleStockHandler } from "../controllers/import-local-sale-stock.controller";
 
 const router = Router();
@@ -149,6 +162,21 @@ router.get(
 );
 router.get("/branch-closing-stock", getBranchWiseClosingStockHandler);
 
+// Branch-Wise Monthly Sale Drill-Down Report (agg_sale_month joined with branch_master & items)
+router.get(
+  "/branch-monthly-sale/export-excel",
+  exportBranchMonthlySaleExcelHandler,
+);
+router.get(
+  "/branch-monthly-sale/:branchCode/items",
+  getBranchItemWiseMonthlySaleHandler,
+);
+router.get("/branch-monthly-sale", getBranchWiseMonthlySaleHandler);
+
+// Monthly Sale Report With Qty & Value (#17)
+router.get("/monthly-sale-report/export-excel", exportMonthlySaleQtyValueExcelHandler);
+router.get("/monthly-sale-report", getMonthlySaleQtyValueHandler);
+
 // Department / Subcategory / Scheme Wise Monthly Closing Stock Drill-Down Reports
 router.get(
   "/closing-stock/:dimension/export-excel",
@@ -186,6 +214,8 @@ router.get("/price-range/department-summary", getPriceRangeDepartmentSummaryHand
 router.get("/sales/dept-comparison", getDeptSaleComparisonHandler);
 router.get("/sales/subcat-comparison", getSubcatSaleComparisonHandler);
 router.get("/sales/vendor-comparison", getVendorSaleComparisonHandler);
+router.get("/sales/vendor-subcat-sale/export-excel", exportVendorSubcatSaleExcelHandler);
+router.get("/sales/vendor-subcat-sale", getVendorSubcatSaleHandler);
 router.get("/import-local-sale-stock", getImportLocalSaleStockHandler);
 
 export default router;

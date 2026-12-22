@@ -4,6 +4,7 @@ export interface SidebarSubItemType {
   title: string;
   path: string;
   tooltip?: string;
+  indexNo?: number | string;
 }
 
 export interface SidebarItemType {
@@ -12,6 +13,7 @@ export interface SidebarItemType {
   tooltip?: string;
   icon: LucideIcon;
   path: string;
+  indexNo?: number | string;
   subItems?: SidebarSubItemType[];
 }
 

@@ -37,7 +37,7 @@ const LoginForm = () => {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4">
         <InputField
           id="email"
           type="text"
@@ -46,7 +46,7 @@ const LoginForm = () => {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           startIcon={<Mail size={16} />}
-          autoComplete="username"
+          autoComplete="off"
           required
         />
 
@@ -60,7 +60,7 @@ const LoginForm = () => {
             onChange={(e) => setPassword(e.target.value)}
             startIcon={<Lock size={16} />}
             className="pr-10"
-            autoComplete="current-password"
+            autoComplete="new-password"
             required
           />
           <button

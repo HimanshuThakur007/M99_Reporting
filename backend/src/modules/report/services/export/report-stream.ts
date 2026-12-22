@@ -7,7 +7,10 @@ import {
 } from "../../../../utils/excelActiveFilters";
 import { exportTargetAchievementExcel } from "./target-achievement";
 import { exportMonthlySaleExcel } from "./monthly-sale";
-import { exportDayWiseStoreSaleExcel } from "./day-wise-sale";
+import {
+  exportBranchDayDateSaleExcel,
+  exportDayWiseStoreSaleExcel,
+} from "./day-wise-sale";
 
 export const exportReportExcelStream = async (
   res: Response,
@@ -47,6 +50,11 @@ export const exportReportExcelStream = async (
     } else {
       await exportTargetAchievementExcel(res, query);
     }
+    return;
+  }
+
+  if (reportType === "branch-day-date-sale") {
+    await exportBranchDayDateSaleExcel(res, query);
     return;
   }
 

@@ -9,8 +9,8 @@ export const useLogin = () => {
   const location = useLocation();
   const { login } = useAuth();
 
-  const [email, setEmail] = useState("admin@99");
-  const [password, setPassword] = useState("Admin@123");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);

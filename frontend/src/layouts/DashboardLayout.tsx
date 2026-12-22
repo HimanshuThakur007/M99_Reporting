@@ -61,7 +61,7 @@ const DashboardLayoutContent = () => {
       path === "/stock/monthly-sale" ||
       (path === "/stock" && currentTab === "monthly-sale")
     )
-      return "ITEM WISE MONTH WISE SALE & STOCK";
+      return "MONTHLY SALE REPORT";
     if (path === "/reports/agg-sale-month")
       return "MONTHLY SALE REPORT WITH QTY & VALUE";
     if (
@@ -186,6 +186,12 @@ const DashboardLayoutContent = () => {
       return "Day-Wise Store Sale Performance";
     if (path === "/stock/oracle-item-master")
       return "Oracle Item Master";
+    if (path === "/stock/branch-day-date-sale")
+      return "BRANCH WISE DAY & DATE WISE SALE REPORT";
+    if (path === "/stock/branch-monthly-sale")
+      return "Branch Wise Monthly Sale Report";
+    if (path === "/sales/vendor-subcat-sale")
+      return "LOCAL - ALL VENDOR & SUB CATEGORY WISE SALE VALUE";
     if (path === "/settings") return "System & Typography Settings";
     if (path === "/data-sync") return "Backend Data Sync & Summary";
     if (path === "/api-docs") return "API Catalog & Developer Hub";

@@ -1,6 +1,7 @@
 import sql from "mssql";
 import prisma, { buildMssqlConfig } from "../../../database/prisma";
 import { createAsyncMutex } from "../../../utils/syncDbHelpers";
+import { invalidateOracleItemMasterMetaCache } from "./oracle-item-master.service";
 
 const ORACLE_ITEM_MASTER_API_URL =
   "https://market99.tech/my-app/backend/public/api/item-master-format";
@@ -302,6 +303,8 @@ export async function syncOracleItemMasterToDb(): Promise<SyncOracleItemMasterRe
 
     const durationMs = Date.now() - startMs;
     const syncedAt = syncedAtDate.toISOString();
+
+    invalidateOracleItemMasterMetaCache();
 
     await prisma.syncLog
       .create({

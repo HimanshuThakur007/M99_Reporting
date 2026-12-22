@@ -1,7 +1,11 @@
-import { API_BASE_URL } from "../services/api";
+import { API_BASE_URL, getStoredAuthToken } from "../services/api";
 import { getRouteHiddenColumns } from "../components/GridTable/columnVisibilityRegistry";
 
-export const triggerExcelExport = (reportType: string, filters: any) => {
+export const triggerExcelExport = async (
+  reportType: string,
+  filters: any,
+  defaultFileName?: string
+): Promise<void> => {
   const params = new URLSearchParams({ reportType });
 
   if (filters.skuId) params.append("skuId", filters.skuId);
@@ -20,14 +24,16 @@ export const triggerExcelExport = (reportType: string, filters: any) => {
     filters.selectedDepartments.forEach((d: any) => params.append("department", String(d.value)));
   }
   
-  if (filters.startDate) params.append("startDate", filters.startDate);
-  if (filters.endDate) params.append("endDate", filters.endDate);
-  if (filters.itemSearch) params.append("itemSearch", filters.itemSearch);
+  if (filters.startDate) params.set("startDate", String(filters.startDate));
+  if (filters.endDate) params.set("endDate", String(filters.endDate));
+  if (filters.itemSearch) params.set("itemSearch", String(filters.itemSearch));
+
+  const handledKeys = new Set(["startDate", "endDate", "itemSearch", "skuId", "locationId"]);
 
   // Append any other primitive fields dynamically (like monthYear, reportSubType)
   Object.entries(filters).forEach(([key, val]) => {
-    if (val !== undefined && val !== null && typeof val !== "object") {
-      params.append(key, String(val));
+    if (!handledKeys.has(key) && val !== undefined && val !== null && typeof val !== "object") {
+      params.set(key, String(val));
     }
   });
 
@@ -43,5 +49,41 @@ export const triggerExcelExport = (reportType: string, filters: any) => {
   // Add cache buster timestamp to prevent browser cache
   params.append("_t", String(Date.now()));
 
-  window.location.href = `${API_BASE_URL}/reports/export-excel?${params.toString()}`;
+  const url = `${API_BASE_URL}/reports/export-excel?${params.toString()}`;
+  const token = getStoredAuthToken();
+  const headers: Record<string, string> = {};
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+
+  const response = await fetch(url, { headers });
+  if (!response.ok) {
+    let errMsg = `Export failed with status ${response.status}`;
+    try {
+      const errJson = await response.json();
+      if (errJson?.message) errMsg = errJson.message;
+    } catch {
+      // ignore non-JSON error body
+    }
+    throw new Error(errMsg);
+  }
+
+  let filename = defaultFileName || `${reportType}-${Date.now()}.xlsx`;
+  const disposition = response.headers.get("Content-Disposition");
+  if (disposition) {
+    const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i);
+    if (match?.[1]) {
+      filename = decodeURIComponent(match[1]);
+    }
+  }
+
+  const blob = await response.blob();
+  const blobUrl = window.URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = blobUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(blobUrl);
 };

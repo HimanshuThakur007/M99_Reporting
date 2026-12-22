@@ -2535,5 +2535,364 @@ export const ALL_APP_APIS: ApiCatalogEntry[] = [
         { database: "Internal DB (reporting_db)", table: "closing_stock", role: "Latest closing stock qty & SP value", columns: "report_date, branch_code, user_code, cs_qty, cs_val_sp" }
       ]
     }
+  },
+  {
+    module: "Oracle Item Master",
+    name: "Get Oracle Item Master Data",
+    method: "GET",
+    endpoint: "/api/oracle-item-master",
+    description: "Returns paginated Oracle Item Master rows with role-based allowedColumns, summary counts, and filter options.",
+    queryParams: [
+      { name: "page", type: "number", required: false, description: "Page number (default 1)" },
+      { name: "limit", type: "number", required: false, description: "Rows per page (default 100, max 1000)" },
+      { name: "itemType", type: "string", required: false, description: "Filter by tab: trading or non_trading" },
+      { name: "departments", type: "string", required: false, description: "Comma-separated departments" },
+      { name: "brands", type: "string", required: false, description: "Comma-separated brands" },
+      { name: "statuses", type: "string", required: false, description: "Comma-separated item statuses" },
+      { name: "impLocals", type: "string", required: false, description: "Comma-separated sourcing values" }
+    ],
+    exampleRequest: {
+      url: "/api/oracle-item-master?page=1&limit=100&itemType=trading",
+      curl: "curl -X GET \"http://localhost:5000/api/oracle-item-master?page=1&limit=100&itemType=trading\""
+    },
+    exampleResponse: { success: true, data: [], totalRecords: 0, page: 1, limit: 100, allowedColumns: null },
+    dataSource: {
+      summary: "Reads `oracle_item_master` in `reporting_db` with role-based column projection and 5m cached metadata.",
+      tables: [
+        { database: "Internal DB (reporting_db)", table: "oracle_item_master", role: "Item master records", columns: "id, itm_item_number, item_name, item_type, effi_brand, ..." }
+      ]
+    }
+  },
+  {
+    module: "Oracle Item Master",
+    name: "Get Oracle Item Master Sync Status",
+    method: "GET",
+    endpoint: "/api/oracle-item-master/status",
+    description: "Returns total records, last sync timestamp, upload batch ID, and active sync state for Oracle Item Master.",
+    exampleRequest: {
+      url: "/api/oracle-item-master/status",
+      curl: "curl -X GET \"http://localhost:5000/api/oracle-item-master/status\""
+    },
+    exampleResponse: { success: true, status: { totalRecords: 0, lastSyncedAt: null, isSyncing: false } },
+    dataSource: {
+      summary: "Queries `oracle_item_master` and `sync_logs` in `reporting_db`.",
+      tables: [
+        { database: "Internal DB (reporting_db)", table: "oracle_item_master", role: "Record count & latest sync timestamp" }
+      ]
+    }
+  },
+  {
+    module: "Oracle Item Master",
+    name: "Sync Oracle Item Master",
+    method: "POST",
+    endpoint: "/api/oracle-item-master/sync",
+    description: "Fetches all pages from the external Market99 Oracle Item Master API and bulk-syncs into `oracle_item_master`.",
+    exampleRequest: {
+      url: "/api/oracle-item-master/sync",
+      curl: "curl -X POST \"http://localhost:5000/api/oracle-item-master/sync\""
+    },
+    exampleResponse: { success: true, totalSyncedRows: 0, totalPages: 0, durationMs: 0 },
+    dataSource: {
+      summary: "Syncs Market99 Oracle Item Master API into `oracle_item_master` and invalidates metadata cache.",
+      tables: [
+        { database: "Internal DB (reporting_db)", table: "oracle_item_master", role: "Bulk-inserted Oracle item master rows" }
+      ]
+    }
+  },
+  {
+    module: "Oracle Item Master",
+    name: "Export Oracle Item Master Excel",
+    method: "GET",
+    endpoint: "/api/oracle-item-master/export",
+    description: "Streams filtered Oracle Item Master data directly from SQL Server into a styled Excel (.xlsx) file respecting role-based column access and applied filters.",
+    queryParams: [
+      { name: "itemType", type: "string", required: false, description: "trading or non_trading" },
+      { name: "departments", type: "string", required: false, description: "Comma-separated departments" },
+      { name: "brands", type: "string", required: false, description: "Comma-separated brands" },
+      { name: "statuses", type: "string", required: false, description: "Comma-separated statuses" },
+      { name: "impLocals", type: "string", required: false, description: "Comma-separated sourcing values" }
+    ],
+    exampleRequest: {
+      url: "/api/oracle-item-master/export?itemType=trading",
+      curl: "curl -X GET \"http://localhost:5000/api/oracle-item-master/export?itemType=trading\" -o oracle.xlsx"
+    },
+    exampleResponse: { note: "Binary .xlsx stream" },
+    dataSource: {
+      summary: "Streams selected columns from `oracle_item_master` using shared `mssql` pool into `ExcelJS.stream.xlsx.WorkbookWriter`.",
+      tables: [
+        { database: "Internal DB (reporting_db)", table: "oracle_item_master", role: "Streamed export rows" }
+      ]
+    }
+  },
+  {
+    module: "Oracle Item Master",
+    name: "Get Oracle Column Access Config",
+    method: "GET",
+    endpoint: "/api/oracle-item-master/column-access",
+    description: "Returns allowed columns for the authenticated user's role (and full role config for ADMIN).",
+    exampleRequest: {
+      url: "/api/oracle-item-master/column-access",
+      curl: "curl -X GET \"http://localhost:5000/api/oracle-item-master/column-access\" -H \"Authorization: Bearer <token>\""
+    },
+    exampleResponse: { success: true, allowedColumns: [], config: { defaultNonAdminColumns: [], roleColumns: {} } },
+    dataSource: {
+      summary: "Reads `oracle_item_master_role_columns` from `column_visibility` in `reporting_db`.",
+      tables: [
+        { database: "Internal DB (reporting_db)", table: "column_visibility", role: "Role-based column access JSON" }
+      ]
+    }
+  },
+  {
+    module: "Oracle Item Master",
+    name: "Save Oracle Column Access Config",
+    method: "PUT",
+    endpoint: "/api/oracle-item-master/column-access",
+    description: "Admin-only endpoint to update allowed Oracle Item Master columns for DEFAULT_NON_ADMIN or a specific role.",
+    requestPayload: [
+      { field: "role", type: "string", required: true, description: "Target role code or DEFAULT_NON_ADMIN" },
+      { field: "allowedColumns", type: "string[] | null", required: true, description: "Allowed field names or null for unrestricted" }
+    ],
+    exampleRequest: {
+      url: "/api/oracle-item-master/column-access",
+      curl: "curl -X PUT \"http://localhost:5000/api/oracle-item-master/column-access\" -H \"Authorization: Bearer <token>\" -H \"Content-Type: application/json\" -d '{\"role\":\"DEFAULT_NON_ADMIN\",\"allowedColumns\":[\"itmItemNumber\",\"itemName\"]}'"
+    },
+    exampleResponse: { success: true, message: "Column access updated successfully." },
+    dataSource: {
+      summary: "Upserts `oracle_item_master_role_columns` in `column_visibility`.",
+      tables: [
+        { database: "Internal DB (reporting_db)", table: "column_visibility", role: "Persisted column access settings" }
+      ]
+    }
+  },
+  {
+    module: "Reports",
+    name: "Branch-Wise Monthly Sale Summary",
+    method: "GET",
+    endpoint: "/api/reports/branch-monthly-sale",
+    description: "Returns branch-level monthly sales aggregated from `agg_sale_month` (Qty, Gross, Discount, Net Sale, COGS, Margin, Margin %).",
+    queryParams: [
+      { name: "monthYear", type: "string", required: false, description: "Month in MMM-YYYY or YYYYMM format" },
+      { name: "branches", type: "string", required: false, description: "Comma-separated branch codes" },
+      { name: "states", type: "string", required: false, description: "Comma-separated states" },
+      { name: "cities", type: "string", required: false, description: "Comma-separated cities" }
+    ],
+    exampleRequest: {
+      url: "/api/reports/branch-monthly-sale",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/branch-monthly-sale\""
+    },
+    exampleResponse: { success: true, data: { monthYear: "DEC-2026", rows: [], summaryMetrics: {} } },
+    dataSource: {
+      summary: "Joins `agg_sale_month`, `branch_master`, and `items` in `reporting_db`, cached in `summaryCache`.",
+      tables: [
+        { database: "Internal DB (reporting_db)", table: "agg_sale_month", role: "Monthly sales metrics" },
+        { database: "Internal DB (reporting_db)", table: "branch_master", role: "Branch attributes" }
+      ]
+    }
+  },
+  {
+    module: "Reports",
+    name: "Branch Item-Wise Monthly Sale Drill-Down",
+    method: "GET",
+    endpoint: "/api/reports/branch-monthly-sale/:branchCode/items",
+    description: "Returns paginated item-wise monthly sales for a specific branch with item, department, category, status, and sourcing filters.",
+    queryParams: [
+      { name: "monthYear", type: "string", required: false, description: "Month in MMM-YYYY or YYYYMM format" },
+      { name: "page", type: "number", required: false, description: "Page number (default 1)" },
+      { name: "limit", type: "number", required: false, description: "Rows per page (default 100, max 2000)" },
+      { name: "departments", type: "string", required: false, description: "Comma-separated departments" },
+      { name: "categories", type: "string", required: false, description: "Comma-separated categories" },
+      { name: "subcategories", type: "string", required: false, description: "Comma-separated subcategories" },
+      { name: "status", type: "string", required: false, description: "Item status filter" },
+      { name: "sourcing", type: "string", required: false, description: "LOCAL or IMPORT" },
+      { name: "itemCode", type: "string", required: false, description: "Item code filter" }
+    ],
+    exampleRequest: {
+      url: "/api/reports/branch-monthly-sale/101/items?page=1&limit=100",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/branch-monthly-sale/101/items?page=1&limit=100\""
+    },
+    exampleResponse: { success: true, data: { branch: {}, rows: [], summaryMetrics: {} } },
+    dataSource: {
+      summary: "Queries `agg_sale_month` joined with `items` and `branch_master` using `OFFSET/FETCH`.",
+      tables: [
+        { database: "Internal DB (reporting_db)", table: "agg_sale_month", role: "Branch item monthly sales" }
+      ]
+    }
+  },
+  {
+    module: "Reports",
+    name: "Export Branch-Wise Monthly Sale Excel",
+    method: "GET",
+    endpoint: "/api/reports/branch-monthly-sale/export-excel",
+    description: "Streams Branch-Wise Monthly Sale (or Branch Item-Wise drill-down when branchCode is given) as an Excel (.xlsx) file.",
+    queryParams: [
+      { name: "monthYear", type: "string", required: false, description: "Month filter" },
+      { name: "branchCode", type: "number", required: false, description: "Optional branch code for item-level export" }
+    ],
+    exampleRequest: {
+      url: "/api/reports/branch-monthly-sale/export-excel",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/branch-monthly-sale/export-excel\" -o branch-monthly-sale.xlsx"
+    },
+    exampleResponse: { note: "Binary .xlsx stream" },
+    dataSource: {
+      summary: "Streams `branch-monthly-sale` data into `ExcelJS.stream.xlsx.WorkbookWriter`.",
+      tables: [
+        { database: "Internal DB (reporting_db)", table: "agg_sale_month", role: "Exported monthly sales" }
+      ]
+    }
+  },
+  {
+    module: "Reports",
+    name: "Monthly Sale Report With Qty & Value",
+    method: "GET",
+    endpoint: "/api/reports/monthly-sale-report",
+    description: "Returns paginated monthly sale report with Qty, Gross Sale, Discount, Net Sale Value, COGS, Margin, and Margin % from `agg_sale_month`.",
+    queryParams: [
+      { name: "monthYear", type: "string", required: false, description: "Month in MMM-YYYY or YYYYMM format" },
+      { name: "page", type: "number", required: false, description: "Page number (default 1)" },
+      { name: "limit", type: "number", required: false, description: "Rows per page (default 500, max 2000)" },
+      { name: "branches", type: "string", required: false, description: "Comma-separated branch codes" },
+      { name: "departments", type: "string", required: false, description: "Comma-separated departments" },
+      { name: "categories", type: "string", required: false, description: "Comma-separated categories" },
+      { name: "subcategories", type: "string", required: false, description: "Comma-separated subcategories" },
+      { name: "itemCode", type: "string", required: false, description: "Item code filter" }
+    ],
+    exampleRequest: {
+      url: "/api/reports/monthly-sale-report?page=1&limit=500",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/monthly-sale-report?page=1&limit=500\""
+    },
+    exampleResponse: { success: true, data: { monthYear: "DEC-2026", rows: [], summary: {} } },
+    dataSource: {
+      summary: "Queries `agg_sale_month` joined with `branch_master` and `items` with `summaryCache`.",
+      tables: [
+        { database: "Internal DB (reporting_db)", table: "agg_sale_month", role: "Monthly qty and value metrics" }
+      ]
+    }
+  },
+  {
+    module: "Reports",
+    name: "Export Monthly Sale Report Excel",
+    method: "GET",
+    endpoint: "/api/reports/monthly-sale-report/export-excel",
+    description: "Streams Monthly Sale Report With Qty & Value as an Excel (.xlsx) file.",
+    queryParams: [
+      { name: "monthYear", type: "string", required: false, description: "Month filter" }
+    ],
+    exampleRequest: {
+      url: "/api/reports/monthly-sale-report/export-excel",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/monthly-sale-report/export-excel\" -o monthly-sale.xlsx"
+    },
+    exampleResponse: { note: "Binary .xlsx stream" },
+    dataSource: {
+      summary: "Streams `monthly-sale-report` rows into `ExcelJS.stream.xlsx.WorkbookWriter`.",
+      tables: [
+        { database: "Internal DB (reporting_db)", table: "agg_sale_month", role: "Exported monthly sale rows" }
+      ]
+    }
+  },
+  {
+    module: "Reports",
+    name: "Vendor & Sub-Category Wise Sale Value (Local & Import)",
+    method: "GET",
+    endpoint: "/api/reports/sales/vendor-subcat-sale",
+    description: "Returns Local, Import, and Total sale Qty, Sale Value, and Contribution % grouped by Vendor, Department, and Sub Category.",
+    queryParams: [
+      { name: "startDate", type: "string", required: false, description: "Start date (YYYY-MM-DD)" },
+      { name: "endDate", type: "string", required: false, description: "End date (YYYY-MM-DD)" },
+      { name: "branches", type: "string", required: false, description: "Comma-separated branch codes" },
+      { name: "departments", type: "string", required: false, description: "Comma-separated departments" },
+      { name: "categories", type: "string", required: false, description: "Comma-separated categories" },
+      { name: "subcategories", type: "string", required: false, description: "Comma-separated subcategories" },
+      { name: "sourcing", type: "string", required: false, description: "LOCAL or IMPORT" },
+      { name: "page", type: "number", required: false, description: "Page number (default 1)" },
+      { name: "limit", type: "number", required: false, description: "Rows per page (default 500, max 2000)" }
+    ],
+    exampleRequest: {
+      url: "/api/reports/sales/vendor-subcat-sale?page=1&limit=500",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/sales/vendor-subcat-sale?page=1&limit=500\""
+    },
+    exampleResponse: { success: true, data: { rows: [], summary: {} } },
+    dataSource: {
+      summary: "Queries `agg_sale_day` joined with `items` in `reporting_db`, pivoting Local vs Import by supplier_name and sub_category.",
+      tables: [
+        { database: "Internal DB (reporting_db)", table: "agg_sale_day", role: "Daily sales qty & net sale" },
+        { database: "Internal DB (reporting_db)", table: "items", role: "Vendor, department, subcategory & sourcing" }
+      ]
+    }
+  },
+  {
+    module: "Reports",
+    name: "Export Vendor & Sub-Category Wise Sale Excel",
+    method: "GET",
+    endpoint: "/api/reports/sales/vendor-subcat-sale/export-excel",
+    description: "Streams Local & Import Vendor & Sub-Category Wise Sale Value as an Excel (.xlsx) file.",
+    queryParams: [
+      { name: "startDate", type: "string", required: false, description: "Start date (YYYY-MM-DD)" },
+      { name: "endDate", type: "string", required: false, description: "End date (YYYY-MM-DD)" }
+    ],
+    exampleRequest: {
+      url: "/api/reports/sales/vendor-subcat-sale/export-excel",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/sales/vendor-subcat-sale/export-excel\" -o vendor-subcat-sale.xlsx"
+    },
+    exampleResponse: { note: "Binary .xlsx stream" },
+    dataSource: {
+      summary: "Streams `vendor-subcat-sale` rows into `ExcelJS.stream.xlsx.WorkbookWriter`.",
+      tables: [
+        { database: "Internal DB (reporting_db)", table: "agg_sale_day", role: "Exported vendor & subcat sales" }
+      ]
+    }
+  },
+  {
+    module: "Reports",
+    name: "Export Price Range Item Details Excel",
+    method: "GET",
+    endpoint: "/api/reports/price-range/item-details/export-excel",
+    description: "Streams Price Range Item Details report as an Excel (.xlsx) file.",
+    exampleRequest: {
+      url: "/api/reports/price-range/item-details/export-excel",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/price-range/item-details/export-excel\" -o price-range-items.xlsx"
+    },
+    exampleResponse: { note: "Binary .xlsx stream" },
+    dataSource: {
+      summary: "Streams Price Range Item Details via `ExcelJS.stream.xlsx.WorkbookWriter`.",
+      tables: [
+        { database: "Internal DB (reporting_db)", table: "items", role: "Item pricing & attributes" }
+      ]
+    }
+  },
+  {
+    module: "Reports",
+    name: "Export Price Range Subcategory Summary Excel",
+    method: "GET",
+    endpoint: "/api/reports/price-range/subcategory-summary/export-excel",
+    description: "Streams Price Range Subcategory Summary report as an Excel (.xlsx) file.",
+    exampleRequest: {
+      url: "/api/reports/price-range/subcategory-summary/export-excel",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/price-range/subcategory-summary/export-excel\" -o price-range-subcat.xlsx"
+    },
+    exampleResponse: { note: "Binary .xlsx stream" },
+    dataSource: {
+      summary: "Streams Price Range Subcategory Summary via `ExcelJS.stream.xlsx.WorkbookWriter`.",
+      tables: [
+        { database: "Internal DB (reporting_db)", table: "items", role: "Subcategory price range metrics" }
+      ]
+    }
+  },
+  {
+    module: "Reports",
+    name: "Export Price Range Department Summary Excel",
+    method: "GET",
+    endpoint: "/api/reports/price-range/department-summary/export-excel",
+    description: "Streams Price Range Department Summary report as an Excel (.xlsx) file.",
+    exampleRequest: {
+      url: "/api/reports/price-range/department-summary/export-excel",
+      curl: "curl -X GET \"http://localhost:5000/api/reports/price-range/department-summary/export-excel\" -o price-range-dept.xlsx"
+    },
+    exampleResponse: { note: "Binary .xlsx stream" },
+    dataSource: {
+      summary: "Streams Price Range Department Summary via `ExcelJS.stream.xlsx.WorkbookWriter`.",
+      tables: [
+        { database: "Internal DB (reporting_db)", table: "items", role: "Department price range metrics" }
+      ]
+    }
   }
 ];

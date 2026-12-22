@@ -445,3 +445,284 @@ export const exportDayWiseStoreSaleExcel = async (
   await workbook.xlsx.write(res);
   res.end();
 };
+
+export const exportBranchDayDateSaleExcel = async (
+  res: Response,
+  query: any,
+) => {
+  const normalizedQuery = {
+    ...query,
+    branches: query.branches ?? query.branchCode,
+    departments: query.departments ?? query.department,
+    categories: query.categories ?? query.category,
+    subcategories: query.subcategories ?? query.subCategory,
+  };
+  const result: any = await getDayWiseStoreSaleReport(normalizedQuery);
+  if (!result.success || !result.days || !result.data) {
+    throw new Error(
+      result.message || "Failed to fetch Branch Wise Day & Date Sale data.",
+    );
+  }
+
+  const { data: rowData, days, monthYear: selectedMonth, startDate, endDate } = result;
+  const monthYearName = selectedMonth
+    ? getYearMonthNameHelper(selectedMonth)
+    : "BRANCH WISE DAY & DATE WISE SALE";
+
+  res.setHeader(
+    "Content-Disposition",
+    `attachment; filename="branch-day-date-sale-${selectedMonth || "report"}-${Date.now()}.xlsx"`,
+  );
+  res.setHeader(
+    "Content-Type",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  );
+
+  const workbook = new ExcelJS.Workbook();
+  const worksheet = workbook.addWorksheet("BRANCH DAY & DATE SALE");
+  worksheet.views = [{ showGridLines: true }];
+
+  const columnDefs = [
+    { key: "A", width: 9 },
+    { key: "B", width: 38 },
+    { key: "C", width: 16 },
+    { key: "D", width: 22 },
+  ];
+  days.forEach((_day: any, idx: number) => {
+    columnDefs.push({ key: getExcelColumnLetter(5 + idx), width: 14 });
+  });
+  worksheet.columns = columnDefs;
+
+  const navyBlueFill: ExcelJS.Fill = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "FF1F4E78" },
+  };
+  const headerBlueFill: ExcelJS.Fill = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "FFBDD7EE" },
+  };
+  const headerPeachFill: ExcelJS.Fill = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "FFF8CBAD" },
+  };
+  const cellGrayFill: ExcelJS.Fill = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "FFF2F2F2" },
+  };
+  const cellGreenFill: ExcelJS.Fill = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "FFE2EFDA" },
+  };
+  const cellPeachFill: ExcelJS.Fill = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "FFFCE4D6" },
+  };
+  const totalRowGreenFill: ExcelJS.Fill = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "FFC6E0B4" },
+  };
+  const weekendTotalGreenFill: ExcelJS.Fill = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "FFA9D08E" },
+  };
+  const thinBorder = {
+    top: { style: "thin" as const, color: { argb: "FFD1D5DB" } },
+    left: { style: "thin" as const, color: { argb: "FFD1D5DB" } },
+    bottom: { style: "thin" as const, color: { argb: "FFD1D5DB" } },
+    right: { style: "thin" as const, color: { argb: "FFD1D5DB" } },
+  };
+  const doubleBottomBorder = {
+    top: { style: "thin" as const, color: { argb: "FF000000" } },
+    left: { style: "thin" as const, color: { argb: "FFD1D5DB" } },
+    bottom: { style: "double" as const, color: { argb: "FF000000" } },
+    right: { style: "thin" as const, color: { argb: "FFD1D5DB" } },
+  };
+
+  worksheet.mergeCells(`A1:${getExcelColumnLetter(columnDefs.length)}1`);
+  const titleRow = worksheet.getRow(1);
+  titleRow.height = 40;
+  const titleCell = titleRow.getCell(1);
+  const activeFiltersText = formatActiveFiltersSummary([
+    { label: "Start Date", value: startDate },
+    { label: "End Date", value: endDate },
+    { label: "Branches", value: query?.branchCode || query?.branches },
+    { label: "Departments", value: query?.department || query?.departments },
+    { label: "Categories", value: query?.category || query?.categories },
+    { label: "Subcategories", value: query?.subCategory || query?.subcategories },
+    { label: "Region", value: query?.region || query?.regions },
+  ]);
+  titleCell.value = `BRANCH WISE DAY & DATE WISE SALE (${monthYearName})  —  ${activeFiltersText}`;
+  titleCell.font = { name: "Calibri", size: 15, bold: true, color: { argb: "FFFFFF00" } };
+  titleCell.fill = navyBlueFill;
+  titleCell.alignment = { vertical: "middle", horizontal: "center" };
+
+  const row2 = worksheet.getRow(2);
+  row2.height = 24;
+  for (let c = 1; c <= 4; c++) {
+    const cell = row2.getCell(c);
+    cell.fill = headerBlueFill;
+    cell.border = thinBorder;
+  }
+  days.forEach((day: any, idx: number) => {
+    const cell = row2.getCell(5 + idx);
+    cell.value = day.dayName.toUpperCase();
+    cell.font = { name: "Calibri", size: 11, bold: true, color: { argb: "FF1F4E78" } };
+    cell.fill = day.isWeekend ? headerPeachFill : headerBlueFill;
+    cell.alignment = { vertical: "middle", horizontal: "center" };
+    cell.border = thinBorder;
+  });
+
+  const row3 = worksheet.getRow(3);
+  row3.height = 30;
+  ["S.No.", "BRANCH / STORE", "REGION", "TOTAL SALE"].forEach((label, idx) => {
+    const cell = row3.getCell(idx + 1);
+    cell.value = label;
+    cell.font = { name: "Calibri", size: 11, bold: true, color: { argb: "FF1F4E78" } };
+    cell.fill = headerBlueFill;
+    cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+    cell.border = thinBorder;
+  });
+
+  const monthsShort = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  days.forEach((day: any, idx: number) => {
+    const dateObj = new Date(day.dateStr);
+    const cell = row3.getCell(5 + idx);
+    cell.value = `${dateObj.getDate()}-${monthsShort[dateObj.getMonth()]}`;
+    cell.font = { name: "Calibri", size: 11, bold: true, color: { argb: "FF1F4E78" } };
+    cell.fill = day.isWeekend ? headerPeachFill : headerBlueFill;
+    cell.alignment = { vertical: "middle", horizontal: "center" };
+    cell.border = thinBorder;
+  });
+
+  let totalSaleSum = 0;
+  const dailyTotals: Record<string, number> = {};
+  days.forEach((day: any) => {
+    dailyTotals[day.dateStr] = 0;
+  });
+
+  rowData.forEach((item: any, idx: number) => {
+    const rIdx = 4 + idx;
+    const row = worksheet.getRow(rIdx);
+    row.height = 20;
+
+    const totalSale = Number(item.totalSale || 0);
+    totalSaleSum += totalSale;
+
+    const c1 = row.getCell(1);
+    c1.value = item.srNo || idx + 1;
+    c1.alignment = { horizontal: "center", vertical: "middle" };
+    c1.font = { name: "Calibri", size: 10, bold: true };
+    c1.fill = cellGrayFill;
+    c1.border = thinBorder;
+
+    const c2 = row.getCell(2);
+    c2.value = item.storeName || "";
+    c2.alignment = { horizontal: "left", vertical: "middle" };
+    c2.font = { name: "Calibri", size: 10, bold: true };
+    c2.fill = cellGrayFill;
+    c2.border = thinBorder;
+
+    const c3 = row.getCell(3);
+    c3.value = item.region || "";
+    c3.alignment = { horizontal: "center", vertical: "middle" };
+    c3.font = { name: "Calibri", size: 10 };
+    c3.fill = cellGrayFill;
+    c3.border = thinBorder;
+
+    const c4 = row.getCell(4);
+    c4.value = totalSale;
+    c4.numFmt = "#,##0";
+    c4.alignment = { horizontal: "right", vertical: "middle" };
+    c4.font = { name: "Calibri", size: 10, bold: true };
+    c4.fill = cellGreenFill;
+    c4.border = thinBorder;
+
+    days.forEach((day: any, dIdx: number) => {
+      const val = Number(item.sales?.[day.dateStr] || 0);
+      dailyTotals[day.dateStr] += val;
+      const cell = row.getCell(5 + dIdx);
+      cell.value = val;
+      cell.numFmt = "#,##0";
+      cell.alignment = { horizontal: "right", vertical: "middle" };
+      cell.font = { name: "Calibri", size: 10, bold: day.isWeekend };
+      if (day.isWeekend) cell.fill = cellPeachFill;
+      cell.border = thinBorder;
+    });
+  });
+
+  const totalRowIdx = 4 + rowData.length;
+  const totalRow = worksheet.getRow(totalRowIdx);
+  totalRow.height = 24;
+  totalRow.getCell(2).value = `TOTAL (${rowData.length} BRANCHES):`;
+  totalRow.getCell(4).value = totalSaleSum;
+  totalRow.getCell(4).numFmt = "#,##0";
+  for (let c = 1; c <= 4; c++) {
+    const cell = totalRow.getCell(c);
+    cell.font = { name: "Calibri", size: 11, bold: true };
+    cell.fill = totalRowGreenFill;
+    cell.border = doubleBottomBorder;
+    if (c === 2 || c === 4) cell.alignment = { horizontal: "right", vertical: "middle" };
+  }
+  days.forEach((day: any, dIdx: number) => {
+    const cell = totalRow.getCell(5 + dIdx);
+    cell.value = dailyTotals[day.dateStr] || 0;
+    cell.numFmt = "#,##0";
+    cell.font = { name: "Calibri", size: 11, bold: true };
+    cell.fill = day.isWeekend ? headerPeachFill : totalRowGreenFill;
+    cell.alignment = { horizontal: "right", vertical: "middle" };
+    cell.border = doubleBottomBorder;
+  });
+
+  const grandTotalRowIdx = totalRowIdx + 1;
+  const grandTotalRow = worksheet.getRow(grandTotalRowIdx);
+  grandTotalRow.height = 24;
+  grandTotalRow.getCell(3).value = "GRAND TOTAL";
+  grandTotalRow.getCell(3).font = { name: "Calibri", size: 11, bold: true, color: { argb: "FF1F4E78" } };
+  grandTotalRow.getCell(3).fill = headerBlueFill;
+  grandTotalRow.getCell(3).alignment = { horizontal: "center", vertical: "middle" };
+  grandTotalRow.getCell(3).border = doubleBottomBorder;
+
+  grandTotalRow.getCell(4).value = totalSaleSum;
+  grandTotalRow.getCell(4).numFmt = "#,##0";
+  grandTotalRow.getCell(4).font = { name: "Calibri", size: 11, bold: true };
+  grandTotalRow.getCell(4).fill = headerBlueFill;
+  grandTotalRow.getCell(4).alignment = { horizontal: "right", vertical: "middle" };
+  grandTotalRow.getCell(4).border = doubleBottomBorder;
+
+  for (let i = 0; i < days.length; i++) {
+    const day = days[i];
+    const colIdx = 5 + i;
+    if (day.dayName.toUpperCase() === "SAT") {
+      const cell = grandTotalRow.getCell(colIdx);
+      cell.value = "WEEKEND TOTAL";
+      cell.font = { name: "Calibri", size: 10, bold: true, color: { argb: "FF1F4E78" } };
+      cell.fill = weekendTotalGreenFill;
+      cell.alignment = { horizontal: "center", vertical: "middle" };
+      cell.border = doubleBottomBorder;
+    } else if (day.dayName.toUpperCase() === "SUN") {
+      const prevDay = days[i - 1];
+      const prevSum = prevDay ? dailyTotals[prevDay.dateStr] || 0 : 0;
+      const curSum = dailyTotals[day.dateStr] || 0;
+      const cell = grandTotalRow.getCell(colIdx);
+      cell.value = prevSum + curSum;
+      cell.numFmt = "#,##0";
+      cell.font = { name: "Calibri", size: 11, bold: true };
+      cell.fill = weekendTotalGreenFill;
+      cell.alignment = { horizontal: "right", vertical: "middle" };
+      cell.border = doubleBottomBorder;
+    }
+  }
+
+  worksheet.views = [{ state: "frozen", xSplit: 4, ySplit: 3, showGridLines: true }];
+
+  await workbook.xlsx.write(res);
+  res.end();
+};

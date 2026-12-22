@@ -2,15 +2,74 @@ import prisma from "../../../database/prisma";
 
 const COLUMN_ACCESS_KEY = "oracle_item_master_role_columns";
 
+export const DEFAULT_NON_ADMIN_ORACLE_COLUMNS: string[] = [
+  "itmItemNumber",
+  "itemCodePrefix",
+  "effiOldBarcode",
+  "itemName",
+  "tpiTpItemDesc",
+  "signageDescription",
+  "effiPrintDescription",
+  "effiItemSize",
+  "effiInnerPack",
+  "effiMasterPack",
+  "effiItemNameWithShade",
+  "suppTradingPartnerName",
+  "registryId",
+  "effiMaterial",
+  "effiBrand",
+  "brandStatus",
+  "effiSubClass",
+  "effiPriceRangeNew",
+  "gstCategory",
+  "effiPowerPrice",
+  "effiLaunchDate",
+  "effiBasicRate",
+  "effiPurRate",
+  "effiSaleRate",
+  "effiMrp",
+  "effiImpLocal",
+  "effiHsnGst",
+  "imageName",
+  "effiCbm",
+  "effiStoreType",
+  "effiPromotionType",
+  "itmPrimaryUomCode",
+  "catCategoryCode",
+  "catVariant",
+  "effiColor",
+  "effiAttrCreationDate",
+  "effiEcomEnabled",
+  "tpiTpItemNumber",
+  "tpiStatusDerived",
+  "deletedAt",
+  "effiItemGrade",
+  "effiCtnLCm",
+  "effiCtnBCm",
+  "effiCtnHCm",
+  "effiExpiryDays",
+  "itmNonTradingDept",
+  "deliveryDays",
+  "effiActInact",
+  "itmLastUpdateDate",
+  "itemType",
+  "itmListPricePerUnit",
+  "relItemRelationshipType",
+  "indGstCategorySetName",
+  "m99PurchCategorySetName",
+  "userCatDepartmentValue",
+  "userCatCategoryValue",
+  "userCatSubCategoryValue",
+  "userCatVariantValue",
+  "containerNo",
+  "bcpInr",
+  "indGstCategoryName",
+];
+
 export interface OracleItemMasterColumnAccessConfig {
   defaultNonAdminColumns: string[] | null;
   roleColumns: Record<string, string[] | null>;
 }
-
-const DEFAULT_CONFIG: OracleItemMasterColumnAccessConfig = {
-  defaultNonAdminColumns: null,
-  roleColumns: {},
-};
 
 export async function getOracleItemMasterColumnAccessConfig(): Promise<OracleItemMasterColumnAccessConfig> {
   try {
@@ -18,20 +77,28 @@ export async function getOracleItemMasterColumnAccessConfig(): Promise<OracleIte
       where: { key: COLUMN_ACCESS_KEY },
     });
     if (!row?.hiddenColumns) {
-      return { ...DEFAULT_CONFIG, roleColumns: {} };
+      return {
+        defaultNonAdminColumns: [...DEFAULT_NON_ADMIN_ORACLE_COLUMNS],
+        roleColumns: {},
+      };
     }
     const parsed = JSON.parse(row.hiddenColumns);
     return {
       defaultNonAdminColumns: Array.isArray(parsed?.defaultNonAdminColumns)
         ? parsed.defaultNonAdminColumns.map(String)
-        : null,
+        : parsed?.defaultNonAdminColumns === null
+          ? null
+          : [...DEFAULT_NON_ADMIN_ORACLE_COLUMNS],
       roleColumns:
         parsed?.roleColumns && typeof parsed.roleColumns === "object"
           ? parsed.roleColumns
           : {},
     };
   } catch {
-    return { ...DEFAULT_CONFIG, roleColumns: {} };
+    return {
+      defaultNonAdminColumns: [...DEFAULT_NON_ADMIN_ORACLE_COLUMNS],
+      roleColumns: {},
+    };
   }
 }
 
@@ -76,12 +143,15 @@ export async function resolveAllowedColumnsForRole(
   role?: string | null
 ): Promise<string[] | null> {
   const normalizedRole = String(role || "").trim().toUpperCase();
-  if (!normalizedRole || normalizedRole === "ADMIN") {
+  if (normalizedRole === "ADMIN") {
     return null; // Unrestricted (all columns)
   }
 
   const config = await getOracleItemMasterColumnAccessConfig();
-  if (Object.prototype.hasOwnProperty.call(config.roleColumns, normalizedRole)) {
+  if (
+    normalizedRole &&
+    Object.prototype.hasOwnProperty.call(config.roleColumns, normalizedRole)
+  ) {
     return config.roleColumns[normalizedRole] ?? null;
   }
   return config.defaultNonAdminColumns ?? null;

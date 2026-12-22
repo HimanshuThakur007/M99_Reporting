@@ -28,6 +28,9 @@ const PurchaseGrnSummaryPage = lazy(() => import("../../features/stock/pages/Pur
 const NewLaunchItemPerformancePage = lazy(() => import("../../features/stock/pages/NewLaunchItemPerformancePage"));
 const OtpFormatLocalPage = lazy(() => import("../../features/stock/pages/OtpFormatLocalPage"));
 const DayWiseOpeningStockSalePage = lazy(() => import("../../features/stock/pages/DayWiseOpeningStockSalePage"));
+const BranchDayDateSalePage = lazy(() => import("../../features/stock/pages/BranchDayDateSalePage"));
+const BranchMonthlySalePage = lazy(() => import("../../features/stock/pages/BranchMonthlySalePage"));
+const MonthlySalePage = lazy(() => import("../../features/stock/pages/MonthlySalePage"));
 
 // Margin Pages
 const DailyMarginReportPage = lazy(() => import("../../features/margin/pages/DailyMarginReportPage"));
@@ -39,6 +42,7 @@ const DeptMarginYearlyGrowthPage = lazy(() => import("../../features/margin/page
 const DeptSaleComparisonPage = lazy(() => import("../../features/sales/pages/DeptSaleComparisonPage"));
 const SubcatSaleComparisonPage = lazy(() => import("../../features/sales/pages/SubcatSaleComparisonPage"));
 const VendorSaleComparisonPage = lazy(() => import("../../features/sales/pages/VendorSaleComparisonPage"));
+const VendorSubcatSalePage = lazy(() => import("../../features/sales/pages/VendorSubcatSalePage"));
 
 // Price Range Pages
 const PriceRangePage = lazy(() => import("../../features/priceRange/pages/PriceRangePage"));
@@ -81,13 +85,15 @@ export default function AppRoutes() {
             <Route path={ROUTES.BRANCH_MASTER} element={<StockPage view="branch-master" />} />
             <Route path={ROUTES.ORACLE_ITEM_MASTER} element={<OracleItemMasterPage />} />
             <Route path={ROUTES.SCHEME_REPORT} element={<StockPage view="scheme-report" />} />
-            <Route path={ROUTES.MONTHLY_SALE} element={<StockPage view="monthly-sale" />} />
+            <Route path={ROUTES.MONTHLY_SALE} element={<MonthlySalePage />} />
+            <Route path={ROUTES.BRANCH_DAY_DATE_SALE} element={<BranchDayDateSalePage />} />
             <Route path={ROUTES.DAY_WISE_STOCK_SALE} element={<DayWiseStockSalePage />} />
             <Route path={ROUTES.ITEM_WISE_MARGIN_COMPARISON} element={<ItemWiseMarginComparisonPage />} />
             <Route path={ROUTES.IMPORT_LOCAL_SALE_STOCK} element={<ImportLocalSaleStockPage />} />
             <Route path={ROUTES.DAILY_IMPORT_LOCAL_SALE_CONT} element={<DailyImportLocalSaleContPage />} />
             <Route path={ROUTES.HOLDING_INVENTORY_PO} element={<HoldingInventoryPoPage />} />
             <Route path={ROUTES.BRANCH_WISE_CONSOLIDATED_STOCK} element={<BranchWiseConsolidatedStockPage />} />
+            <Route path={ROUTES.BRANCH_MONTHLY_SALE} element={<BranchMonthlySalePage />} />
             <Route path={ROUTES.BRANCH_CLOSING_STOCK} element={<BranchClosingStockPage />} />
             <Route
               path={ROUTES.DEPARTMENT_CLOSING_STOCK}
@@ -125,6 +131,7 @@ export default function AppRoutes() {
             <Route path={ROUTES.LOCAL_IMP_DEPT_WISE_SALE} element={<DeptSaleComparisonPage />} />
             <Route path={ROUTES.LOCAL_IMP_SUBCAT_WISE_SALE} element={<SubcatSaleComparisonPage />} />
             <Route path={ROUTES.LOCAL_IMP_VENDOR_WISE_SALE} element={<VendorSaleComparisonPage />} />
+            <Route path={ROUTES.VENDOR_SUBCAT_SALE} element={<VendorSubcatSalePage />} />
 
             {/* Price Range Direct Routes */}
             <Route path={ROUTES.PRICE_RANGE} element={<PriceRangePage />} />

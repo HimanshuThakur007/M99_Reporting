@@ -9,6 +9,7 @@ function buildQueryString(filters: Partial<OracleItemMasterFilters>): string {
   const params = new URLSearchParams();
   if (filters.page) params.set("page", String(filters.page));
   if (filters.limit) params.set("limit", String(filters.limit));
+  if (filters.itemType) params.set("itemType", filters.itemType);
   if (filters.departments && filters.departments.length > 0) {
     params.set("departments", filters.departments.map((d) => String(d.value)).join(","));
   }

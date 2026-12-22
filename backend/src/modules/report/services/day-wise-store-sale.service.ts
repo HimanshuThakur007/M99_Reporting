@@ -441,6 +441,9 @@ export const getDayWiseStoreSaleReport = async (query: {
   endDate?: string;
   branches?: string | string[];
   regions?: string | string[];
+  departments?: string | string[];
+  categories?: string | string[];
+  subcategories?: string | string[];
 }) => {
   let requestedMonth = query.monthYear?.trim();
   if (!requestedMonth) {
@@ -529,23 +532,57 @@ export const getDayWiseStoreSaleReport = async (query: {
   const isCustomDateRange =
     effectiveStartDate !== defaultStartDate || effectiveEndDate !== defaultEndDate;
 
-  // If custom range extends beyond stored period days (e.g. > 46 days), fetch daily store sales from agg_sale_day
+  const deptFilter = parseArrayParam(query.departments);
+  const catFilter = parseArrayParam(query.categories);
+  const subcatFilter = parseArrayParam(query.subcategories);
+  const hasItemFilters =
+    deptFilter.length > 0 || catFilter.length > 0 || subcatFilter.length > 0;
+
+  // If custom range extends beyond stored period days OR item filters are active, fetch daily store sales from agg_sale_day
   const aggSalesByStoreName = new Map<string, Map<string, number>>();
-  if (extendsBeyondPeriod) {
+  if (extendsBeyondPeriod || hasItemFilters) {
     try {
+      const itemConditions: Prisma.Sql[] = [
+        Prisma.sql`a.sale_date >= ${effectiveStartDate}`,
+        Prisma.sql`a.sale_date <= ${effectiveEndDate}`,
+      ];
+      if (deptFilter.length > 0) {
+        itemConditions.push(Prisma.sql`i.department IN (${Prisma.join(deptFilter)})`);
+      }
+      if (catFilter.length > 0) {
+        itemConditions.push(Prisma.sql`i.category IN (${Prisma.join(catFilter)})`);
+      }
+      if (subcatFilter.length > 0) {
+        itemConditions.push(Prisma.sql`i.sub_category IN (${Prisma.join(subcatFilter)})`);
+      }
+      const whereClause = Prisma.join(itemConditions, " AND ");
+
       const [aggRows, branchMasters, targetRows] = await Promise.all([
-        prisma.$queryRaw<
-          Array<{ storeCode: number; saleDate: string; daySale: number }>
-        >(Prisma.sql`
-          SELECT
-            a.store_code AS storeCode,
-            CONVERT(varchar(10), a.sale_date, 120) AS saleDate,
-            SUM(a.net_sale_incl_coupon) AS daySale
-          FROM agg_sale_day a WITH (NOLOCK)
-          WHERE a.sale_date >= ${effectiveStartDate}
-            AND a.sale_date <= ${effectiveEndDate}
-          GROUP BY a.store_code, a.sale_date
-        `),
+        hasItemFilters
+          ? prisma.$queryRaw<
+              Array<{ storeCode: number; saleDate: string; daySale: number }>
+            >(Prisma.sql`
+              SELECT
+                a.store_code AS storeCode,
+                CONVERT(varchar(10), a.sale_date, 120) AS saleDate,
+                SUM(a.net_sale_incl_coupon) AS daySale
+              FROM agg_sale_day a WITH (NOLOCK)
+              INNER JOIN items i WITH (NOLOCK) ON a.item_code = i.item_code
+              WHERE ${whereClause}
+              GROUP BY a.store_code, a.sale_date
+            `)
+          : prisma.$queryRaw<
+              Array<{ storeCode: number; saleDate: string; daySale: number }>
+            >(Prisma.sql`
+              SELECT
+                a.store_code AS storeCode,
+                CONVERT(varchar(10), a.sale_date, 120) AS saleDate,
+                SUM(a.net_sale_incl_coupon) AS daySale
+              FROM agg_sale_day a WITH (NOLOCK)
+              WHERE a.sale_date >= ${effectiveStartDate}
+                AND a.sale_date <= ${effectiveEndDate}
+              GROUP BY a.store_code, a.sale_date
+            `),
         prisma.branchMaster.findMany({
           select: { branchCode: true, branchName: true },
         }),
@@ -654,29 +691,43 @@ export const getDayWiseStoreSaleReport = async (query: {
     const salesMap: Record<string, number> = {};
     let filteredTotalSale = 0;
 
-    for (const d of s.dailySales) {
-      const dateStr = d.date.toISOString().split("T")[0];
-      if (!isCustomDateRange || activeDateSet.has(dateStr)) {
-        salesMap[dateStr] = d.saleValue;
-        filteredTotalSale += Number(d.saleValue || 0);
-      }
-    }
-
-    if (extendsBeyondPeriod) {
+    if (hasItemFilters) {
       const storeKey = String(s.storeName || "").trim().toUpperCase();
       const extraMap = aggSalesByStoreName.get(storeKey);
       if (extraMap) {
         for (const day of filteredDays) {
-          if (salesMap[day.dateStr] === undefined && extraMap.has(day.dateStr)) {
+          if (extraMap.has(day.dateStr)) {
             const val = extraMap.get(day.dateStr)!;
             salesMap[day.dateStr] = val;
             filteredTotalSale += val;
           }
         }
       }
+    } else {
+      for (const d of s.dailySales) {
+        const dateStr = d.date.toISOString().split("T")[0];
+        if (!isCustomDateRange || activeDateSet.has(dateStr)) {
+          salesMap[dateStr] = d.saleValue;
+          filteredTotalSale += Number(d.saleValue || 0);
+        }
+      }
+
+      if (extendsBeyondPeriod) {
+        const storeKey = String(s.storeName || "").trim().toUpperCase();
+        const extraMap = aggSalesByStoreName.get(storeKey);
+        if (extraMap) {
+          for (const day of filteredDays) {
+            if (salesMap[day.dateStr] === undefined && extraMap.has(day.dateStr)) {
+              const val = extraMap.get(day.dateStr)!;
+              salesMap[day.dateStr] = val;
+              filteredTotalSale += val;
+            }
+          }
+        }
+      }
     }
 
-    const totalSale = isCustomDateRange ? filteredTotalSale : s.totalSale;
+    const totalSale = isCustomDateRange || hasItemFilters ? filteredTotalSale : s.totalSale;
     const storeKey = String(s.storeName || "").trim().toUpperCase();
     let resolvedTarget = Number(s.target || 0);
     if (resolvedTarget <= 0) {

@@ -9,11 +9,13 @@ import type {
   OracleItemMasterFilters,
   OracleItemMasterRow,
   OracleItemMasterSummary,
+  OracleItemTypeTab,
 } from "../types/oracleItemMaster.types";
 
 const DEFAULT_FILTERS: OracleItemMasterFilters = {
   page: 1,
   limit: 100,
+  itemType: "trading",
   departments: [],
   brands: [],
   statuses: [],
@@ -112,6 +114,11 @@ export function useOracleItemMaster() {
     setFilters((prev) => ({ ...prev, limit, page: 1 }));
   }, []);
 
+  const setItemTypeTab = useCallback((itemType: OracleItemTypeTab) => {
+    setDraftFilters((prev) => ({ ...prev, itemType }));
+    setFilters((prev) => ({ ...prev, itemType, page: 1 }));
+  }, []);
+
   const loadMore = useCallback(() => {
     if (filters.page < totalPages && !isLoading) {
       setFilters((prev) => ({ ...prev, page: prev.page + 1 }));
@@ -119,8 +126,16 @@ export function useOracleItemMaster() {
   }, [filters.page, totalPages, isLoading]);
 
   const resetFilters = useCallback(() => {
-    setDraftFilters((prev) => ({ ...DEFAULT_FILTERS, limit: prev.limit }));
-    setFilters((prev) => ({ ...DEFAULT_FILTERS, limit: prev.limit }));
+    setDraftFilters((prev) => ({
+      ...DEFAULT_FILTERS,
+      itemType: prev.itemType,
+      limit: prev.limit,
+    }));
+    setFilters((prev) => ({
+      ...DEFAULT_FILTERS,
+      itemType: prev.itemType,
+      limit: prev.limit,
+    }));
   }, []);
 
   const handleSync = useCallback(async () => {
@@ -165,6 +180,7 @@ export function useOracleItemMaster() {
     updateDraftFilter,
     applyFilters,
     updateLimit,
+    setItemTypeTab,
     resetFilters,
     loadMore,
     rowData,
