@@ -7,6 +7,8 @@ import {
   triggerSyncAll,
   getSyncStatus,
   getSyncSummary,
+  getExternalCounts,
+  syncMissingExternal,
   getActiveSyncs,
   triggerSyncByKey,
   getPipelineStatusHandler,
@@ -20,6 +22,8 @@ const router = Router();
 
 router.get("/status", getSyncStatus);
 router.get("/summary", getSyncSummary);
+router.get("/external-counts", getExternalCounts);
+router.post("/external-sync-missing/:key", syncMissingExternal);
 router.get("/active", getActiveSyncs);
 router.get("/pipeline", getPipelineStatusHandler);
 router.get("/pipeline/stuck", getPipelineStuckHandler);

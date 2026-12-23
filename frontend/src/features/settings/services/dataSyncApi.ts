@@ -77,6 +77,33 @@ export interface TriggerSyncResponse {
   details?: any;
 }
 
+export type ExternalCountDatasetKey =
+  | "store_achievements"
+  | "day_wise_store_sales"
+  | "agg_sale_month"
+  | "agg_sale_day"
+  | "closing_stock"
+  | "monthly_closing_stock"
+  | "warehouse_inventory";
+
+export interface ExternalCountResult {
+  key: ExternalCountDatasetKey;
+  externalCount: number | null;
+  internalScopeCount: number | null;
+  scopeLabel: string;
+  checkedAt: string;
+  durationMs: number;
+  error: string | null;
+}
+
+export interface SyncMissingResult {
+  success: boolean;
+  key: ExternalCountDatasetKey;
+  message: string;
+  syncedScopes: string[];
+  rowsSynced: number;
+}
+
 export interface PipelineStageState {
   runId: string | null;
   cycleId: string | null;
@@ -249,6 +276,21 @@ export const dataSyncApi = {
 
   getActiveSyncs: async (): Promise<{ success: boolean; activeKeys: SyncDatasetKey[] }> => {
     return apiRequest<{ success: boolean; activeKeys: SyncDatasetKey[] }>("/sync/active");
+  },
+
+  getExternalCounts: async (
+    keys?: ExternalCountDatasetKey[]
+  ): Promise<{ success: boolean; data: ExternalCountResult[] }> => {
+    const qs = keys && keys.length > 0 ? `?keys=${encodeURIComponent(keys.join(","))}` : "";
+    return apiRequest<{ success: boolean; data: ExternalCountResult[] }>(
+      `/sync/external-counts${qs}`
+    );
+  },
+
+  syncMissingExternal: async (key: ExternalCountDatasetKey): Promise<SyncMissingResult> => {
+    return apiRequest<SyncMissingResult>(`/sync/external-sync-missing/${key}`, {
+      method: "POST",
+    });
   },
 
   getPipeline: async (): Promise<PipelineSnapshotResponse> => {

@@ -23,7 +23,19 @@ import {
   type SyncDatasetSummary,
   type SyncLogEntry,
   type TriggerSyncPayload,
+  type ExternalCountDatasetKey,
+  type ExternalCountResult,
 } from "../services/dataSyncApi";
+
+const EXTERNAL_COUNT_KEYS: ExternalCountDatasetKey[] = [
+  "store_achievements",
+  "day_wise_store_sales",
+  "agg_sale_month",
+  "agg_sale_day",
+  "closing_stock",
+  "monthly_closing_stock",
+  "warehouse_inventory",
+];
 import { useTheme } from "../../../context/ThemeContext";
 import PipelineMonitorPanel from "./PipelineMonitorPanel";
 
@@ -111,6 +123,15 @@ export default function DataSyncSummaryView() {
   const [customDates, setCustomDates] = useState<
     Partial<Record<SyncDatasetKey, TriggerSyncPayload>>
   >({});
+  const [externalCounts, setExternalCounts] = useState<
+    Partial<Record<ExternalCountDatasetKey, ExternalCountResult>>
+  >({});
+  const [loadingExternalKeys, setLoadingExternalKeys] = useState<
+    Set<ExternalCountDatasetKey>
+  >(new Set());
+  const [syncingMissingKeys, setSyncingMissingKeys] = useState<
+    Set<ExternalCountDatasetKey>
+  >(new Set());
 
   const showToast = useCallback((type: "success" | "error", message: string) => {
     setToast({ type, message });
@@ -144,6 +165,89 @@ export default function DataSyncSummaryView() {
   useEffect(() => {
     fetchSummary(false);
   }, [fetchSummary]);
+
+  const fetchExternalCounts = useCallback(
+    async (keys?: ExternalCountDatasetKey[]) => {
+      const targetKeys = keys && keys.length > 0 ? keys : EXTERNAL_COUNT_KEYS;
+      setLoadingExternalKeys((prev) => {
+        const next = new Set(prev);
+        targetKeys.forEach((k) => next.add(k));
+        return next;
+      });
+      try {
+        let hasError = false;
+        await Promise.all(
+          targetKeys.map(async (key) => {
+            try {
+              const res = await dataSyncApi.getExternalCounts([key]);
+              if (res.success && Array.isArray(res.data) && res.data[0]) {
+                const item = res.data[0];
+                setExternalCounts((prev) => ({ ...prev, [item.key]: item }));
+                if (item.error) {
+                  hasError = true;
+                  showToast("error", `External DB count error (${item.key}): ${item.error}`);
+                }
+              }
+            } catch (err: any) {
+              hasError = true;
+              const msg = err?.message || "Failed to query external DB";
+              setExternalCounts((prev) => ({
+                ...prev,
+                [key]: {
+                  key,
+                  externalCount: null,
+                  internalScopeCount: null,
+                  scopeLabel: "",
+                  checkedAt: new Date().toISOString(),
+                  durationMs: 0,
+                  error: msg,
+                },
+              }));
+            } finally {
+              setLoadingExternalKeys((prev) => {
+                const next = new Set(prev);
+                next.delete(key);
+                return next;
+              });
+            }
+          })
+        );
+        if (!hasError) {
+          showToast("success", "External DB counts updated.");
+        }
+      } catch (err: any) {
+        console.error("Failed to fetch external DB counts:", err);
+        showToast("error", err?.message || "Failed to query external DB counts");
+      }
+    },
+    [showToast]
+  );
+
+  const handleSyncMissing = useCallback(
+    async (key: ExternalCountDatasetKey) => {
+      setSyncingMissingKeys((prev) => new Set(prev).add(key));
+      try {
+        const res = await dataSyncApi.syncMissingExternal(key);
+        if (res.success) {
+          showToast("success", res.message || `Synced missing data for ${key}.`);
+          await fetchSummary(true);
+          await fetchExternalCounts([key]);
+        } else {
+          showToast("error", res.message || `Failed to sync missing data for ${key}.`);
+        }
+      } catch (err: any) {
+        console.error(`Sync missing failed for ${key}:`, err);
+        showToast("error", err?.message || `Failed to sync missing data for ${key}.`);
+      } finally {
+        setSyncingMissingKeys((prev) => {
+          const next = new Set(prev);
+          next.delete(key);
+          return next;
+        });
+      }
+    },
+    [fetchSummary, fetchExternalCounts, showToast]
+  );
 
   // Lightweight in-memory check for active background/scheduled syncs
   useEffect(() => {
@@ -448,6 +552,21 @@ export default function DataSyncSummaryView() {
             </div>
 
             <button
+              onClick={() => fetchExternalCounts()}
+              disabled={loadingExternalKeys.size > 0 || loading}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] border border-slate-200 dark:border-slate-750 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
+              title="Query external Logic ERP DB for total counts of Aggregated Monthly/Daily Sales & Branch/Monthly Closing Stock"
+            >
+              <Database
+                size={12}
+                className={loadingExternalKeys.size > 0 ? "animate-pulse text-amber-500" : ""}
+              />
+              <span>
+                {loadingExternalKeys.size > 0 ? "Checking External DB..." : "External DB Count"}
+              </span>
+            </button>
+
+            <button
               onClick={() => fetchSummary(true)}
               disabled={refreshing || loading}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] border border-slate-200 dark:border-slate-750 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
@@ -526,6 +645,7 @@ export default function DataSyncSummaryView() {
                   <th className="py-2 px-3">Dataset & Table</th>
                   <th className="py-2 px-3">Source</th>
                   <th className="py-2 px-3 text-right">Records</th>
+                  <th className="py-2 px-3 text-right">External DB</th>
                   <th className="py-2 px-3">Coverage</th>
                   <th className="py-2 px-3">Available (From → To)</th>
                   <th className="py-2 px-3">Last Sync</th>
@@ -602,6 +722,115 @@ export default function DataSyncSummaryView() {
                           <span className="font-mono font-black text-[13px] text-slate-900 dark:text-white">
                             {ds.rowCount.toLocaleString()}
                           </span>
+                        </td>
+
+                        {/* External DB Count */}
+                        <td className="py-2 px-3 text-right whitespace-nowrap tabular-nums">
+                          {EXTERNAL_COUNT_KEYS.includes(ds.key as ExternalCountDatasetKey) ? (
+                            (() => {
+                              const extKey = ds.key as ExternalCountDatasetKey;
+                              const isChecking = loadingExternalKeys.has(extKey);
+                              const extData = externalCounts[extKey];
+
+                              if (isChecking) {
+                                return (
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                                    <RefreshCw size={11} className="animate-spin" />
+                                    Querying...
+                                  </span>
+                                );
+                              }
+
+                              if (!extData) {
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={() => fetchExternalCounts([extKey])}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[3px] border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-[11px] font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+                                  >
+                                    <Database size={10} />
+                                    Check
+                                  </button>
+                                );
+                              }
+
+                              if (extData.error) {
+                                return (
+                                  <div className="flex flex-col items-end gap-0.5 max-w-[200px]">
+                                    <button
+                                      type="button"
+                                      onClick={() => fetchExternalCounts([extKey])}
+                                      title={extData.error}
+                                      className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 dark:text-rose-400 cursor-pointer"
+                                    >
+                                      <XCircle size={11} />
+                                      Error (Retry)
+                                    </button>
+                                    <span
+                                      className="text-[10px] text-rose-500/90 dark:text-rose-400/90 truncate max-w-full"
+                                      title={extData.error}
+                                    >
+                                      {extData.error}
+                                    </span>
+                                  </div>
+                                );
+                              }
+
+                              const extCount = extData.externalCount ?? 0;
+                              const intCount = extData.internalScopeCount ?? ds.rowCount;
+                              const diff = extCount - intCount;
+                              const isSyncingMissing = syncingMissingKeys.has(extKey);
+
+                              return (
+                                <div className="flex flex-col items-end gap-0.5">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="font-mono font-black text-[13px] text-sky-700 dark:text-sky-300">
+                                      {extCount.toLocaleString()}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => fetchExternalCounts([extKey])}
+                                      title="Re-check external DB count"
+                                      className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                                    >
+                                      <RefreshCw size={10} />
+                                    </button>
+                                  </div>
+                                  <div className="flex items-center gap-1 text-[10px]">
+                                    <span className="text-slate-400">{extData.scopeLabel}</span>
+                                    <span
+                                      className={`font-bold ${
+                                        diff === 0
+                                          ? "text-emerald-600 dark:text-emerald-400"
+                                          : "text-amber-600 dark:text-amber-400"
+                                      }`}
+                                      title={`Internal (${extData.scopeLabel}): ${intCount.toLocaleString()}`}
+                                    >
+                                      {diff === 0
+                                        ? "• Match"
+                                        : `• ${diff > 0 ? "+" : ""}${diff.toLocaleString()}`}
+                                    </span>
+                                  </div>
+                                  {diff !== 0 && (
+                                    <button
+                                      type="button"
+                                      disabled={isSyncingMissing || isRowSyncing}
+                                      onClick={() => handleSyncMissing(extKey)}
+                                      className="mt-0.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-[3px] bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-[10px] font-extrabold text-amber-700 dark:text-amber-300 cursor-pointer disabled:opacity-50"
+                                    >
+                                      <RefreshCw
+                                        size={9}
+                                        className={isSyncingMissing ? "animate-spin" : ""}
+                                      />
+                                      {isSyncingMissing ? "Syncing Missing..." : "Sync Missing"}
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })()
+                          ) : (
+                            <span className="text-slate-400 text-[11px]">—</span>
+                          )}
                         </td>
 
                         {/* Coverage (Stores / Days) */}
@@ -743,7 +972,7 @@ export default function DataSyncSummaryView() {
                       {/* Inline Custom Options Row */}
                       {isExpanded && hasCustomParams && (
                         <tr className="bg-slate-50/90 dark:bg-slate-900/50">
-                          <td colSpan={7} className="py-2 px-3">
+                          <td colSpan={8} className="py-2 px-3">
                             <div className="flex flex-wrap items-center gap-3">
                               <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
                                 Custom Sync Scope:

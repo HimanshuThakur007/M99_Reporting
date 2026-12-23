@@ -7,6 +7,12 @@ import {
   triggerDatasetSync,
   type SyncDatasetKey,
 } from "../services/sync-summary.service";
+import {
+  getExternalDatasetCounts,
+  syncMissingExternalDataset,
+  EXTERNAL_COUNT_KEYS,
+  type ExternalCountDatasetKey,
+} from "../services/external-count.service";
 import { getLockedSyncKeys } from "../services/sync-checkpoint.service";
 import {
   getPipelineSnapshot,
@@ -197,6 +203,52 @@ export const getSyncSummary = async (_req: Request, res: Response) => {
     res.status(500).json({
       success: false,
       message: error.message || "Failed to retrieve data sync summary",
+    });
+  }
+};
+
+export const getExternalCounts = async (req: Request, res: Response) => {
+  try {
+    const rawKeys = typeof req.query.keys === "string" ? req.query.keys : "";
+    const requestedKeys = rawKeys
+      ? (rawKeys
+          .split(",")
+          .map((k) => k.trim())
+          .filter((k): k is ExternalCountDatasetKey =>
+            EXTERNAL_COUNT_KEYS.includes(k as ExternalCountDatasetKey)
+          ))
+      : undefined;
+
+    const counts = await getExternalDatasetCounts(requestedKeys);
+    res.status(200).json({
+      success: true,
+      data: counts,
+    });
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to retrieve external DB counts",
+    });
+  }
+};
+
+export const syncMissingExternal = async (req: Request, res: Response) => {
+  try {
+    const key = req.params.key as ExternalCountDatasetKey;
+    if (!EXTERNAL_COUNT_KEYS.includes(key)) {
+      res.status(400).json({
+        success: false,
+        message: `Invalid dataset key '${key}'. Valid keys: ${EXTERNAL_COUNT_KEYS.join(", ")}`,
+      });
+      return;
+    }
+
+    const result = await syncMissingExternalDataset(key);
+    res.status(result.success ? 200 : 500).json(result);
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to sync missing external data",
     });
   }
 };

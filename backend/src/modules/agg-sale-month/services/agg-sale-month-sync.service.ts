@@ -146,7 +146,7 @@ function formatDate(d: Date): string {
  * Get date range for a specific financial month number in Indian Financial Year.
  * Fin Month 1 = April (year), Fin Month 12 = March (year + 1)
  */
-function getFinMonthDateRange(
+export function getFinMonthDateRange(
   finYearStart: number,
   finMonthNo: number,
   maxEndDate?: string
