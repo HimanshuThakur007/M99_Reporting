@@ -96,6 +96,13 @@ export interface ExternalCountResult {
   error: string | null;
 }
 
+export interface ExternalCountJobState {
+  key: ExternalCountDatasetKey;
+  status: "IDLE" | "RUNNING" | "DONE" | "ERROR";
+  startedAt: string | null;
+  result: ExternalCountResult | null;
+}
+
 export interface SyncMissingResult {
   success: boolean;
   key: ExternalCountDatasetKey;
@@ -287,8 +294,33 @@ export const dataSyncApi = {
     );
   },
 
-  syncMissingExternal: async (key: ExternalCountDatasetKey): Promise<SyncMissingResult> => {
-    return apiRequest<SyncMissingResult>(`/sync/external-sync-missing/${key}`, {
+  startExternalCounts: async (
+    keys?: ExternalCountDatasetKey[]
+  ): Promise<{ success: boolean; data: ExternalCountJobState[] }> => {
+    return apiRequest<{ success: boolean; data: ExternalCountJobState[] }>(
+      "/sync/external-counts/start",
+      {
+        method: "POST",
+        body: JSON.stringify({ keys }),
+      }
+    );
+  },
+
+  getExternalCountsStatus: async (
+    keys?: ExternalCountDatasetKey[]
+  ): Promise<{ success: boolean; data: ExternalCountJobState[] }> => {
+    const qs = keys && keys.length > 0 ? `?keys=${encodeURIComponent(keys.join(","))}` : "";
+    return apiRequest<{ success: boolean; data: ExternalCountJobState[] }>(
+      `/sync/external-counts/status${qs}`
+    );
+  },
+
+  syncMissingExternal: async (
+    key: ExternalCountDatasetKey,
+    asyncMode = false
+  ): Promise<SyncMissingResult> => {
+    const qs = asyncMode ? "?async=true" : "";
+    return apiRequest<SyncMissingResult>(`/sync/external-sync-missing/${key}${qs}`, {
       method: "POST",
     });
   },

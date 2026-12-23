@@ -9,6 +9,8 @@ import {
 } from "../services/sync-summary.service";
 import {
   getExternalDatasetCounts,
+  startExternalCountJobs,
+  getExternalCountJobStatuses,
   syncMissingExternalDataset,
   EXTERNAL_COUNT_KEYS,
   type ExternalCountDatasetKey,
@@ -232,6 +234,59 @@ export const getExternalCounts = async (req: Request, res: Response) => {
   }
 };
 
+export const startExternalCounts = (req: Request, res: Response) => {
+  try {
+    const rawKeys = Array.isArray(req.body?.keys)
+      ? req.body.keys
+      : typeof req.query.keys === "string"
+      ? req.query.keys.split(",")
+      : [];
+    const requestedKeys = rawKeys
+      .map((k: any) => String(k).trim())
+      .filter((k: string): k is ExternalCountDatasetKey =>
+        EXTERNAL_COUNT_KEYS.includes(k as ExternalCountDatasetKey)
+      );
+
+    const jobs = startExternalCountJobs(
+      requestedKeys.length > 0 ? requestedKeys : undefined
+    );
+    res.status(202).json({
+      success: true,
+      data: jobs,
+    });
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to start external DB count check",
+    });
+  }
+};
+
+export const getExternalCountsStatus = (req: Request, res: Response) => {
+  try {
+    const rawKeys = typeof req.query.keys === "string" ? req.query.keys : "";
+    const requestedKeys = rawKeys
+      ? rawKeys
+          .split(",")
+          .map((k) => k.trim())
+          .filter((k): k is ExternalCountDatasetKey =>
+            EXTERNAL_COUNT_KEYS.includes(k as ExternalCountDatasetKey)
+          )
+      : undefined;
+
+    const jobs = getExternalCountJobStatuses(requestedKeys);
+    res.status(200).json({
+      success: true,
+      data: jobs,
+    });
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to retrieve external DB count status",
+    });
+  }
+};
+
 export const syncMissingExternal = async (req: Request, res: Response) => {
   try {
     const key = req.params.key as ExternalCountDatasetKey;
@@ -239,6 +294,20 @@ export const syncMissingExternal = async (req: Request, res: Response) => {
       res.status(400).json({
         success: false,
         message: `Invalid dataset key '${key}'. Valid keys: ${EXTERNAL_COUNT_KEYS.join(", ")}`,
+      });
+      return;
+    }
+
+    if (req.query.async === "true" || req.body?.async === true) {
+      void syncMissingExternalDataset(key).catch((err) => {
+        console.error(`[SyncMissing] Background sync failed for ${key}:`, err?.message || err);
+      });
+      res.status(202).json({
+        success: true,
+        key,
+        message: `Sync missing started in background for '${key}'.`,
+        syncedScopes: [],
+        rowsSynced: 0,
       });
       return;
     }

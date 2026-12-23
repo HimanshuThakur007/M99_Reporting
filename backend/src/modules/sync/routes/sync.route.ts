@@ -8,6 +8,8 @@ import {
   getSyncStatus,
   getSyncSummary,
   getExternalCounts,
+  startExternalCounts,
+  getExternalCountsStatus,
   syncMissingExternal,
   getActiveSyncs,
   triggerSyncByKey,
@@ -23,6 +25,8 @@ const router = Router();
 router.get("/status", getSyncStatus);
 router.get("/summary", getSyncSummary);
 router.get("/external-counts", getExternalCounts);
+router.post("/external-counts/start", startExternalCounts);
+router.get("/external-counts/status", getExternalCountsStatus);
 router.post("/external-sync-missing/:key", syncMissingExternal);
 router.get("/active", getActiveSyncs);
 router.get("/pipeline", getPipelineStatusHandler);

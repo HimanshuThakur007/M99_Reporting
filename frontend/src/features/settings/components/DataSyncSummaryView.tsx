@@ -175,49 +175,50 @@ export default function DataSyncSummaryView() {
         return next;
       });
       try {
+        await dataSyncApi.startExternalCounts(targetKeys);
+
+        const pending = new Set<ExternalCountDatasetKey>(targetKeys);
         let hasError = false;
-        await Promise.all(
-          targetKeys.map(async (key) => {
-            try {
-              const res = await dataSyncApi.getExternalCounts([key]);
-              if (res.success && Array.isArray(res.data) && res.data[0]) {
-                const item = res.data[0];
-                setExternalCounts((prev) => ({ ...prev, [item.key]: item }));
-                if (item.error) {
+
+        // Poll every 2.5s until all requested keys complete (avoids reverse-proxy 504 timeouts)
+        while (pending.size > 0) {
+          await new Promise((r) => setTimeout(r, 2500));
+          const statusRes = await dataSyncApi.getExternalCountsStatus(Array.from(pending));
+          if (!statusRes.success || !Array.isArray(statusRes.data)) break;
+
+          for (const job of statusRes.data) {
+            if (job.status === "DONE" || job.status === "ERROR") {
+              pending.delete(job.key);
+              if (job.result) {
+                setExternalCounts((prev) => ({ ...prev, [job.key]: job.result! }));
+                if (job.result.error) {
                   hasError = true;
-                  showToast("error", `External DB count error (${item.key}): ${item.error}`);
+                  showToast(
+                    "error",
+                    `External DB count error (${job.key}): ${job.result.error}`
+                  );
                 }
               }
-            } catch (err: any) {
-              hasError = true;
-              const msg = err?.message || "Failed to query external DB";
-              setExternalCounts((prev) => ({
-                ...prev,
-                [key]: {
-                  key,
-                  externalCount: null,
-                  internalScopeCount: null,
-                  scopeLabel: "",
-                  checkedAt: new Date().toISOString(),
-                  durationMs: 0,
-                  error: msg,
-                },
-              }));
-            } finally {
               setLoadingExternalKeys((prev) => {
                 const next = new Set(prev);
-                next.delete(key);
+                next.delete(job.key);
                 return next;
               });
             }
-          })
-        );
+          }
+        }
+
         if (!hasError) {
           showToast("success", "External DB counts updated.");
         }
       } catch (err: any) {
         console.error("Failed to fetch external DB counts:", err);
         showToast("error", err?.message || "Failed to query external DB counts");
+        setLoadingExternalKeys((prev) => {
+          const next = new Set(prev);
+          targetKeys.forEach((k) => next.delete(k));
+          return next;
+        });
       }
     },
     [showToast]
@@ -227,9 +228,15 @@ export default function DataSyncSummaryView() {
     async (key: ExternalCountDatasetKey) => {
       setSyncingMissingKeys((prev) => new Set(prev).add(key));
       try {
-        const res = await dataSyncApi.syncMissingExternal(key);
+        const res = await dataSyncApi.syncMissingExternal(key, true);
         if (res.success) {
-          showToast("success", res.message || `Synced missing data for ${key}.`);
+          showToast("success", res.message || `Sync missing started for ${key}.`);
+          // Poll /sync/active until the background sync finishes (avoids 504 timeouts)
+          while (true) {
+            await new Promise((r) => setTimeout(r, 3000));
+            const activeRes = await dataSyncApi.getActiveSyncs();
+            if (!activeRes?.activeKeys?.includes(key)) break;
+          }
           await fetchSummary(true);
           await fetchExternalCounts([key]);
         } else {

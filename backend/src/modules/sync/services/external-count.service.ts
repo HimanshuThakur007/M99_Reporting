@@ -12,7 +12,11 @@ import {
   normalizeMonthYearVariants,
   syncDayWiseStoreSalesFromLogicDb,
 } from "../../report/services/day-wise-store-sale.service";
-import { syncAggSaleMonthToInternalDb } from "../../agg-sale-month/services/agg-sale-month-sync.service";
+import {
+  getExpectedFinYearMonthsFrom2024ToNow,
+  getFinMonthDateRange,
+  syncAggSaleMonthToInternalDb,
+} from "../../agg-sale-month/services/agg-sale-month-sync.service";
 import { syncAggSaleDayToInternalDb } from "../../agg-sale-day/services/agg-sale-day-sync.service";
 import {
   syncClosingStockToReportingDb,
@@ -111,7 +115,7 @@ async function mapWithConcurrency<T, R>(
 
 /**
  * Count total rows in Logic ERP for Aggregated Monthly Sales (2024-04 to yesterday).
- * Queries once per Financial Year (instead of once per month) for fast execution.
+ * Queries month-by-month with concurrency 2 so individual SQL queries stay well under timeoutMs.
  */
 async function countExternalAggSaleMonth(): Promise<{
   externalCount: number;
@@ -121,18 +125,23 @@ async function countExternalAggSaleMonth(): Promise<{
   const now = new Date();
   const yesterday = new Date(now);
   yesterday.setDate(yesterday.getDate() - 1);
-  const startDate = "2024-04-01";
   const endDate = formatDate(yesterday);
 
-  const segments = splitRangeByFinYear(startDate, endDate);
+  const targetFinYearMonths = getExpectedFinYearMonthsFrom2024ToNow(now);
 
-  const segmentCounts = await mapWithConcurrency(segments, 3, async (seg) => {
-    const { activeSuffix } = await detectLogicFinYearSuffix(seg.expectedFy);
-    const fySuffix = activeSuffix || seg.expectedFy;
+  const monthCounts = await mapWithConcurrency(targetFinYearMonths, 2, async (targetFym) => {
+    const startYearNum = Math.floor(targetFym / 100);
+    const finMonthNo = targetFym % 100;
+    const expectedFy = `${startYearNum}${startYearNum + 1}`;
+    const { activeSuffix } = await detectLogicFinYearSuffix(expectedFy);
+    const fySuffix = activeSuffix || expectedFy;
+
+    const { startDate, nextDay } = getFinMonthDateRange(startYearNum, finMonthNo, endDate);
+    if (startDate > endDate) return 0;
 
     const query = `
-DECLARE @StartDate date = '${seg.startDate}';
-DECLARE @NextDay   date = '${seg.nextDay}';
+DECLARE @StartDate date = '${startDate}';
+DECLARE @NextDay   date = '${nextDay}';
 
 ;WITH Agg AS (
     SELECT
@@ -174,7 +183,7 @@ SELECT COUNT(*) AS cnt FROM Agg OPTION (RECOMPILE);
     return Number(res.rows?.[0]?.cnt || 0);
   });
 
-  const total = segmentCounts.reduce((acc, n) => acc + n, 0);
+  const total = monthCounts.reduce((acc, n) => acc + n, 0);
 
   const internalRes = await prisma.$queryRaw<Array<{ cnt: number }>>`
     SELECT COUNT(*) AS cnt FROM agg_sale_month WITH (NOLOCK)
@@ -516,6 +525,101 @@ const COUNT_RUNNERS: Record<
   warehouse_inventory: countExternalWarehouseInventory,
 };
 
+export interface ExternalCountJobState {
+  key: ExternalCountDatasetKey;
+  status: "IDLE" | "RUNNING" | "DONE" | "ERROR";
+  startedAt: string | null;
+  result: ExternalCountResult | null;
+}
+
+const externalCountJobs = new Map<ExternalCountDatasetKey, ExternalCountJobState>();
+
+function getOrInitJobState(key: ExternalCountDatasetKey): ExternalCountJobState {
+  const existing = externalCountJobs.get(key);
+  if (existing) return existing;
+  const init: ExternalCountJobState = {
+    key,
+    status: "IDLE",
+    startedAt: null,
+    result: null,
+  };
+  externalCountJobs.set(key, init);
+  return init;
+}
+
+export function startExternalCountJobs(
+  requestedKeys?: ExternalCountDatasetKey[]
+): ExternalCountJobState[] {
+  const keys =
+    requestedKeys && requestedKeys.length > 0
+      ? requestedKeys.filter((k) => EXTERNAL_COUNT_KEYS.includes(k))
+      : EXTERNAL_COUNT_KEYS;
+
+  for (const key of keys) {
+    const current = getOrInitJobState(key);
+    if (current.status === "RUNNING") continue;
+
+    const started = Date.now();
+    externalCountJobs.set(key, {
+      key,
+      status: "RUNNING",
+      startedAt: new Date(started).toISOString(),
+      result: current.result,
+    });
+
+    void (async () => {
+      try {
+        const data = await COUNT_RUNNERS[key]();
+        const result: ExternalCountResult = {
+          key,
+          externalCount: data.externalCount,
+          internalScopeCount: data.internalScopeCount,
+          scopeLabel: data.scopeLabel,
+          checkedAt: new Date().toISOString(),
+          durationMs: Date.now() - started,
+          error: null,
+        };
+        externalCountJobs.set(key, {
+          key,
+          status: "DONE",
+          startedAt: externalCountJobs.get(key)?.startedAt || null,
+          result,
+        });
+      } catch (err: any) {
+        console.error(`[ExternalCount] Failed for ${key}:`, err?.message || err);
+        const result: ExternalCountResult = {
+          key,
+          externalCount: null,
+          internalScopeCount: null,
+          scopeLabel: "",
+          checkedAt: new Date().toISOString(),
+          durationMs: Date.now() - started,
+          error: err?.message || "Failed to query external database",
+        };
+        externalCountJobs.set(key, {
+          key,
+          status: "ERROR",
+          startedAt: externalCountJobs.get(key)?.startedAt || null,
+          result,
+        });
+      }
+    })();
+  }
+
+  return keys.map((k) => getOrInitJobState(k));
+}
+
+export function getExternalCountJobStatuses(
+  requestedKeys?: ExternalCountDatasetKey[]
+): ExternalCountJobState[] {
+  const keys =
+    requestedKeys && requestedKeys.length > 0
+      ? requestedKeys.filter((k) => EXTERNAL_COUNT_KEYS.includes(k))
+      : EXTERNAL_COUNT_KEYS;
+
+  return keys.map((k) => getOrInitJobState(k));
+}
+
 export async function getExternalDatasetCounts(
   requestedKeys?: ExternalCountDatasetKey[]
 ): Promise<ExternalCountResult[]> {
@@ -588,18 +692,28 @@ async function syncMissingAggSaleMonth(): Promise<Omit<SyncMissingResult, "key">
   const now = new Date();
   const yesterday = new Date(now);
   yesterday.setDate(yesterday.getDate() - 1);
-  const startDate = "2024-04-01";
   const endDate = formatDate(yesterday);
 
-  const segments = splitRangeByFinYear(startDate, endDate);
+  const targetFinYearMonths = getExpectedFinYearMonthsFrom2024ToNow(now);
   const extByFym = new Map<number, number>();
 
-  const perSegRows = await mapWithConcurrency(segments, 3, async (seg) => {
-    const { activeSuffix } = await detectLogicFinYearSuffix(seg.expectedFy);
-    const fySuffix = activeSuffix || seg.expectedFy;
+  const perMonthCounts = await mapWithConcurrency(targetFinYearMonths, 2, async (targetFym) => {
+    const startYearNum = Math.floor(targetFym / 100);
+    const finMonthNo = targetFym % 100;
+    const expectedFy = `${startYearNum}${startYearNum + 1}`;
+    const { activeSuffix } = await detectLogicFinYearSuffix(expectedFy);
+    const fySuffix = activeSuffix || expectedFy;
+
+    const { startDate, nextDay, finYearMonth } = getFinMonthDateRange(
+      startYearNum,
+      finMonthNo,
+      endDate
+    );
+    if (startDate > endDate) return null;
+
     const query = `
-DECLARE @StartDate date = '${seg.startDate}';
-DECLARE @NextDay   date = '${seg.nextDay}';
+DECLARE @StartDate date = '${startDate}';
+DECLARE @NextDay   date = '${nextDay}';
 
 ;WITH Agg AS (
     SELECT
@@ -634,20 +748,15 @@ DECLARE @NextDay   date = '${seg.nextDay}';
         OR SUM(S.Sgn * (TXN.Calc_Tax_1 + TXN.Calc_Tax_3 + TXN.Calc_Sur_On_Tax3)) <> 0
         OR SUM(S.Sgn * LM.Sp_rate1 * TXN.Tot_Qty)                                <> 0
 )
-SELECT FIN_YEAR_MONTH, COUNT(*) AS cnt FROM Agg GROUP BY FIN_YEAR_MONTH OPTION (RECOMPILE);
+SELECT COUNT(*) AS cnt FROM Agg OPTION (RECOMPILE);
 `;
-    const res = await logicDb.query<{ FIN_YEAR_MONTH: number; cnt: number }>(
-      query,
-      {},
-      { timeoutMs: 300000 }
-    );
-    return res.rows || [];
+    const res = await logicDb.query<{ cnt: number }>(query, {}, { timeoutMs: 300000 });
+    return { finYearMonth, cnt: Number(res.rows?.[0]?.cnt || 0) };
   });
 
-  for (const rows of perSegRows) {
-    for (const r of rows) {
-      const fym = Number(r.FIN_YEAR_MONTH);
-      extByFym.set(fym, (extByFym.get(fym) || 0) + Number(r.cnt || 0));
+  for (const item of perMonthCounts) {
+    if (item) {
+      extByFym.set(item.finYearMonth, item.cnt);
     }
   }
 
