@@ -150,14 +150,17 @@ SELECT
     BM.Branch_Name,
     CONVERT(VARCHAR(10), HD.Vouch_Date, 120) AS Sale_Date,
     SUM(CASE WHEN TXN.Sale_Or_Sr = 'SL' THEN TXN.Calc_Net_Amt ELSE -TXN.Calc_Net_Amt END) AS DayNetSale
-FROM SL_Head${finYear} AS HD
-JOIN SL_Txn${finYear} AS TXN ON HD.Vouch_Code = TXN.Vouch_Code
-JOIN Branch_Mst AS BM ON HD.Branch_Code = BM.Branch_Code
-JOIN Comm_Calc_Info AS CciBm ON HD.Comm_Calc_Code = CciBm.Code
-JOIN Branch_Mst AS BM1 ON CciBm.ST_Branch_Code = BM1.Branch_Code
-     AND (HD.Stock_Trans = 0 OR (HD.Stock_Trans = 1 AND BM1.Show_ST_As_Sale = 1))
+FROM SL_Head${finYear} AS HD WITH (NOLOCK)
+JOIN SL_Txn${finYear} AS TXN WITH (NOLOCK) ON HD.Vouch_Code = TXN.Vouch_Code
+JOIN Branch_Mst AS BM WITH (NOLOCK) ON HD.Branch_Code = BM.Branch_Code
 WHERE HD.Vouch_Date >= @startDate AND HD.Vouch_Date < @endDate
   AND HD.Deleted = 0
+  AND HD.Stock_Trans = 0
+  AND HD.Branch_Code > 5002
+  AND HD.Vouch_Code > 0
+  AND TXN.Deleted = 0
+  AND TXN.Vouch_Code > 0
+  AND TXN.Godown_Code = 1
 GROUP BY BM.Branch_Code, BM.Branch_Name, CONVERT(VARCHAR(10), HD.Vouch_Date, 120)
 ORDER BY BM.Branch_Code ASC, Sale_Date ASC
 OPTION (RECOMPILE);
@@ -235,9 +238,9 @@ OPTION (RECOMPILE);
     let sumOfDays = 0;
     const dailyMap = branchDailySales.get(code);
 
-    if (fetchedFromLogic && dailyMap) {
+    if (fetchedFromLogic) {
       for (const d of days) {
-        const val = dailyMap.get(d.dateStr) || 0;
+        const val = dailyMap?.get(d.dateStr) || 0;
         dailyValues.push({
           date: new Date(d.dateStr),
           dayName: d.dayName,
@@ -447,11 +450,12 @@ export const getDayWiseStoreSaleReport = async (query: {
 }) => {
   let requestedMonth = query.monthYear?.trim();
   if (!requestedMonth) {
-    const latestTarget = await prisma.storeTarget.findFirst({
-      select: { monthYear: true },
-      orderBy: { monthYear: "desc" },
-    });
-    requestedMonth = latestTarget?.monthYear || undefined;
+    const refDate = query.endDate?.trim() || query.startDate?.trim();
+    if (refDate && /^\d{4}-\d{2}/.test(refDate)) {
+      requestedMonth = refDate.slice(0, 7);
+    } else {
+      requestedMonth = getCurrentMonthYearStr();
+    }
   }
   const norm = normalizeMonthYearVariants(requestedMonth);
   const diwali = await isDiwaliPeriod(norm.dashFormat, norm.textFormat);
@@ -565,7 +569,7 @@ export const getDayWiseStoreSaleReport = async (query: {
               SELECT
                 a.store_code AS storeCode,
                 CONVERT(varchar(10), a.sale_date, 120) AS saleDate,
-                SUM(a.net_sale_incl_coupon) AS daySale
+                SUM(a.net_sale_value) AS daySale
               FROM agg_sale_day a WITH (NOLOCK)
               INNER JOIN items i WITH (NOLOCK) ON a.item_code = i.item_code
               WHERE ${whereClause}
@@ -577,7 +581,7 @@ export const getDayWiseStoreSaleReport = async (query: {
               SELECT
                 a.store_code AS storeCode,
                 CONVERT(varchar(10), a.sale_date, 120) AS saleDate,
-                SUM(a.net_sale_incl_coupon) AS daySale
+                SUM(a.net_sale_value) AS daySale
               FROM agg_sale_day a WITH (NOLOCK)
               WHERE a.sale_date >= ${effectiveStartDate}
                 AND a.sale_date <= ${effectiveEndDate}

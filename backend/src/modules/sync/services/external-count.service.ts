@@ -423,11 +423,14 @@ SELECT COUNT(*) AS cnt FROM (
   FROM SL_Head${finYear} AS HD WITH (NOLOCK)
   JOIN SL_Txn${finYear} AS TXN WITH (NOLOCK) ON HD.Vouch_Code = TXN.Vouch_Code
   JOIN Branch_Mst AS BM WITH (NOLOCK) ON HD.Branch_Code = BM.Branch_Code
-  JOIN Comm_Calc_Info AS CciBm WITH (NOLOCK) ON HD.Comm_Calc_Code = CciBm.Code
-  JOIN Branch_Mst AS BM1 WITH (NOLOCK) ON CciBm.ST_Branch_Code = BM1.Branch_Code
-       AND (HD.Stock_Trans = 0 OR (HD.Stock_Trans = 1 AND BM1.Show_ST_As_Sale = 1))
   WHERE HD.Vouch_Date >= @startDate AND HD.Vouch_Date < @endDate
     AND HD.Deleted = 0
+    AND HD.Stock_Trans = 0
+    AND HD.Branch_Code > 5002
+    AND HD.Vouch_Code > 0
+    AND TXN.Deleted = 0
+    AND TXN.Vouch_Code > 0
+    AND TXN.Godown_Code = 1
   GROUP BY BM.Branch_Code, CONVERT(VARCHAR(10), HD.Vouch_Date, 120)
 ) AS T
 OPTION (RECOMPILE);
@@ -441,7 +444,7 @@ OPTION (RECOMPILE);
   const internalRes = await prisma.$queryRaw<Array<{ cnt: number }>>`
     SELECT COUNT(*) AS cnt
     FROM day_wise_store_sale_days WITH (NOLOCK)
-    WHERE sale_date >= ${startDate} AND sale_date < ${endDate}
+    WHERE [date] >= ${startDate} AND [date] < ${endDate}
   `;
 
   return {
