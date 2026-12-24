@@ -92,6 +92,7 @@ export function canPermissionsAccessPath(
   path: string,
 ): boolean {
   if (!role) return false;
+  if (path === "/profile" || path.startsWith("/profile/")) return true;
   if (role === "ADMIN" || permissions.includes("*")) return true;
 
   // 1. Direct nav-item path permission (new granular RBAC)

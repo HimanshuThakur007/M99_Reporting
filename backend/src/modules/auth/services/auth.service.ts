@@ -80,7 +80,7 @@ export const login = async (payload: LoginInput) => {
     return {
       success: false,
       statusCode: 401,
-      message: "Invalid username/email or password",
+      message: "No account found with this username or email. Please check and try again.",
     };
   }
 
@@ -108,7 +108,7 @@ export const login = async (payload: LoginInput) => {
     return {
       success: false,
       statusCode: 401,
-      message: "Invalid username/email or password",
+      message: "Incorrect password. Please check your password and try again.",
     };
   }
 

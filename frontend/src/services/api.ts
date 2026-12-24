@@ -9,6 +9,7 @@ export function getStoredAuthToken(): string | null {
 }
 
 let activeRequests = 0;
+let lastServerBuildId: string | null = null;
 
 function updateLoading(delta: number) {
   activeRequests += delta;
@@ -42,8 +43,17 @@ export async function apiRequest<T = any>(
 
     const res = await fetch(url, {
       ...options,
+      cache: "no-store",
       headers,
     });
+
+    const serverBuildId = res.headers.get("X-Server-Build-Id");
+    if (serverBuildId) {
+      if (lastServerBuildId && lastServerBuildId !== serverBuildId && typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("server:build-changed"));
+      }
+      lastServerBuildId = serverBuildId;
+    }
 
     if (!res.ok) {
       if (

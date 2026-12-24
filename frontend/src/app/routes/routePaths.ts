@@ -59,6 +59,7 @@ export const ROUTES = {
   AGG_SALE_MONTH: "/reports/agg-sale-month",
 
   // Settings route
+  PROFILE: "/profile",
   SETTINGS: "/settings",
   DATA_SYNC: "/data-sync",
 

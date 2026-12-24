@@ -192,6 +192,7 @@ const DashboardLayoutContent = () => {
       return "Branch Wise Monthly Sale Report";
     if (path === "/sales/vendor-subcat-sale")
       return "LOCAL - ALL VENDOR & SUB CATEGORY WISE SALE VALUE";
+    if (path === "/profile") return "My Profile & Security";
     if (path === "/settings") return "System & Typography Settings";
     if (path === "/data-sync") return "Backend Data Sync & Summary";
     if (path === "/api-docs") return "API Catalog & Developer Hub";

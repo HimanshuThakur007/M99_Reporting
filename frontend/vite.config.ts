@@ -5,9 +5,26 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   const apiTarget = (env.VITE_API_BASE_URL || "http://localhost:5000/api").replace(/\/api\/?$/, "");
+  const appBuildId = Date.now().toString(36);
 
   return {
-    plugins: [react(), tailwindcss()],
+    define: {
+      __APP_BUILD_ID__: JSON.stringify(appBuildId),
+    },
+    plugins: [
+      react(),
+      tailwindcss(),
+      {
+        name: "emit-version-json",
+        generateBundle() {
+          this.emitFile({
+            type: "asset",
+            fileName: "version.json",
+            source: JSON.stringify({ buildId: appBuildId }),
+          });
+        },
+      },
+    ],
     build: {
       chunkSizeWarningLimit: 1000,
       rolldownOptions: {

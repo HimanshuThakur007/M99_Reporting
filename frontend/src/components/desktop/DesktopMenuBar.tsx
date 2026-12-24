@@ -165,6 +165,17 @@ export default function DesktopMenuBar({
                   type="button"
                   onClick={() => {
                     setProfileOpen(false);
+                    openApp("/profile");
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-1.5 hover:bg-[#0d6b8b] hover:text-white text-left cursor-pointer"
+                >
+                  <User size={12} />
+                  <span>My Profile &amp; Password</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileOpen(false);
                     openApp("/settings");
                   }}
                   className="w-full flex items-center gap-2 px-3 py-1.5 hover:bg-[#0d6b8b] hover:text-white text-left cursor-pointer"

@@ -64,6 +64,7 @@ const SettingsPage = lazy(() => import("../../features/settings/pages/SettingsPa
 const DataSyncPage = lazy(() => import("../../features/settings/pages/DataSyncPage"));
 const ApiCatalogPage = lazy(() => import("../../features/apiCatalog/pages/ApiCatalogPage"));
 const UserManagementPage = lazy(() => import("../../features/auth/pages/UserManagementPage"));
+const ProfilePage = lazy(() => import("../../features/auth/pages/ProfilePage"));
 
 function PageFallback() {
   return <ErpLoader variant="page" message="Loading Workspace..." />;
@@ -151,6 +152,7 @@ export default function AppRoutes() {
             <Route path="/agg-sale-month" element={<AggSaleMonthPage />} />
 
             {/* System & Typography Settings Route */}
+            <Route path={ROUTES.PROFILE} element={<ProfilePage />} />
             <Route path={ROUTES.SETTINGS} element={<SettingsPage />} />
             <Route path={ROUTES.DATA_SYNC} element={<DataSyncPage />} />
 

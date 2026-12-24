@@ -30,10 +30,15 @@ const LoginForm = () => {
       {error && (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-[4px] border border-rose-300 dark:border-rose-800/70 bg-rose-50 dark:bg-rose-950/40 px-3 py-2.5 text-xs text-rose-700 dark:text-rose-300"
+          className="flex items-start gap-2.5 rounded-[4px] border border-rose-300 dark:border-rose-800/70 bg-rose-50/90 dark:bg-rose-950/40 px-3.5 py-2.5 text-xs text-rose-800 dark:text-rose-200 shadow-2xs"
         >
-          <AlertCircle size={15} className="shrink-0 mt-0.5" />
-          <span className="font-semibold leading-snug">{error}</span>
+          <AlertCircle size={16} className="shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" />
+          <div className="space-y-0.5">
+            <div className="font-extrabold text-[11px] uppercase tracking-wider text-rose-700 dark:text-rose-300">
+              Sign-In Failed
+            </div>
+            <p className="font-medium leading-snug">{error}</p>
+          </div>
         </div>
       )}
 

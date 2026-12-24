@@ -1,6 +1,8 @@
 import type { Request, Response, NextFunction } from "express";
 import zlib from "zlib";
 
+const SERVER_BUILD_ID = Date.now().toString(36);
+
 /**
  * Security headers + X-Response-Time observability middleware.
  */
@@ -14,6 +16,10 @@ export function securityHeadersMiddleware(
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   res.setHeader("X-XSS-Protection", "0");
+  res.setHeader("X-Server-Build-Id", SERVER_BUILD_ID);
+  res.setHeader("Access-Control-Expose-Headers", "X-Server-Build-Id");
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+  res.setHeader("Pragma", "no-cache");
 
   const origEnd = res.end.bind(res);
   res.end = function (...args: any[]) {

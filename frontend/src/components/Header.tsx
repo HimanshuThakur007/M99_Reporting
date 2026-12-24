@@ -8,6 +8,7 @@ import {
   Database,
   Settings,
   Users,
+  UserCheck,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useTheme } from "../context/ThemeContext";
@@ -217,6 +218,18 @@ export default function Header({
                     <span>User &amp; Role Management</span>
                   </button>
                 )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setProfileOpen(false);
+                    navigate("/profile");
+                  }}
+                  className="w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-left cursor-pointer transition-colors mb-0.5"
+                >
+                  <UserCheck size={11} />
+                  <span>My Profile &amp; Password</span>
+                </button>
                 <button
                   type="button"
                   role="menuitem"
