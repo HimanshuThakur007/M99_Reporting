@@ -144,9 +144,10 @@ test("getDynamicDcsiFiscalContext maps agg_sale_month to fiscal fin_year_month a
   const ctx = getDynamicDcsiFiscalContext(new Date(2026, 11, 24)); // Dec 24, 2026
   assert.equal(ctx.fyStartYear, 2026);
   assert.deepEqual(ctx.activeMonths, ["Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]);
-  assert.deepEqual(ctx.asmYearMonths, [202601, 202602, 202603, 202604, 202605, 202606, 202607]);
+  assert.deepEqual(ctx.asmYearMonths, [202601, 202602, 202603, 202604, 202605, 202606, 202607, 202608, 202609]);
   assert.equal(ctx.asmYmToMonth[202601], "Apr");
   assert.equal(ctx.asmYmToMonth[202607], "Oct");
+  assert.equal(ctx.asmYmToMonth[202609], "Dec");
   assert.equal(ctx.asdYmToMonth[202611], "Nov");
   assert.equal(ctx.asdYmToMonth[202612], "Dec");
   assert.equal(ctx.asdStartDate, "2026-11-01");

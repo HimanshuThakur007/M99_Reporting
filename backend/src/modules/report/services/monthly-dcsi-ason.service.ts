@@ -1,11 +1,16 @@
 import type { Response } from "express";
 import ExcelJS from "exceljs";
+import sql from "mssql";
 import { Prisma } from "@prisma/client";
-import prisma from "../../../database/prisma";
+import prisma, { buildMssqlConfig } from "../../../database/prisma";
 import {
   addActiveFiltersRow,
   formatActiveFiltersSummary,
 } from "../../../utils/excelActiveFilters";
+import {
+  toFiniteNumber,
+  withDbRetry,
+} from "../../../utils/syncDbHelpers";
 
 export const DCSI_MONTHS = [
   "Apr",
@@ -125,12 +130,11 @@ export function getDynamicDcsiFiscalContext(now: Date = new Date()) {
     const calYmNum = year * 100 + (calIdx + 1);
     const finYmNum = fyStartYear * 100 + (i + 1); // agg_sale_month stores fiscal year-month (Apr=01 .. Mar=12)
 
-    if (calYmNum < asdStartYm) {
-      asmYmToMonth[finYmNum] = mName;
-      asmYearMonths.push(finYmNum);
-    } else {
+    if (calYmNum >= asdStartYm) {
       asdYmToMonth[calYmNum] = mName;
     }
+    asmYmToMonth[finYmNum] = mName;
+    asmYearMonths.push(finYmNum);
 
     if (i > 0) {
       const prevCalIdx = (3 + i - 1) % 12;
@@ -342,7 +346,7 @@ export async function refreshMonthlyDcsiAsonSummary(): Promise<number> {
               CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(it.exp_imp_sur, '')))) = 'IMPORT' THEN 'IMPORT' ELSE 'LOCAL' END AS impLocal,
               a.fin_year_month AS finYearMonth,
               SUM(a.sale_qty) AS saleQty,
-              SUM(a.net_sale_incl_coupon) AS saleVal
+              SUM(a.net_sale_value) AS saleVal
             FROM agg_sale_month a WITH (NOLOCK)
             LEFT JOIN items it WITH (NOLOCK) ON a.item_code = it.item_code
             WHERE a.fin_year_month IN (${Prisma.join(asmYearMonths)})
@@ -365,7 +369,7 @@ export async function refreshMonthlyDcsiAsonSummary(): Promise<number> {
           CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(it.exp_imp_sur, '')))) = 'IMPORT' THEN 'IMPORT' ELSE 'LOCAL' END AS impLocal,
           (YEAR(a.sale_date) * 100 + MONTH(a.sale_date)) AS finYearMonth,
           SUM(a.sale_qty) AS saleQty,
-          SUM(a.net_sale_incl_coupon) AS saleVal
+          SUM(a.net_sale_value) AS saleVal
         FROM agg_sale_day a WITH (NOLOCK)
         LEFT JOIN items it WITH (NOLOCK) ON a.item_code = it.item_code
         WHERE a.sale_date >= ${asdStartDate} AND a.sale_date <= ${asdEndDate}
@@ -440,9 +444,28 @@ export async function refreshMonthlyDcsiAsonSummary(): Promise<number> {
       row[m].osv = Math.round((Number(row[m].osv || 0) + Number(r.csValSp || 0)) * 100) / 100;
     }
 
+    // For months covered by both agg_sale_month and agg_sale_day (current + previous month),
+    // pick whichever source has higher total saleQty so neither partial daily syncs nor stale monthly syncs undercount.
+    const asmMonthTotals = new Map<DcsiMonth, number>();
     for (const r of asmRows || []) {
       const m = asmYmToMonth[Number(r.finYearMonth)];
-      if (!m) continue;
+      if (m) asmMonthTotals.set(m, (asmMonthTotals.get(m) || 0) + Number(r.saleQty || 0));
+    }
+    const asdMonthTotals = new Map<DcsiMonth, number>();
+    for (const r of asdRows || []) {
+      const m = asdYmToMonth[Number(r.finYearMonth)];
+      if (m) asdMonthTotals.set(m, (asdMonthTotals.get(m) || 0) + Number(r.saleQty || 0));
+    }
+    const useAsdForMonth = new Set<DcsiMonth>();
+    for (const m of Object.values(asdYmToMonth)) {
+      if ((asdMonthTotals.get(m) || 0) > (asmMonthTotals.get(m) || 0)) {
+        useAsdForMonth.add(m);
+      }
+    }
+
+    for (const r of asmRows || []) {
+      const m = asmYmToMonth[Number(r.finYearMonth)];
+      if (!m || useAsdForMonth.has(m)) continue;
       const row = getOrCreateRow(r);
       row[m].saleQty = Math.round((row[m].saleQty + Number(r.saleQty || 0)) * 100) / 100;
       row[m].saleVal = Math.round((row[m].saleVal + Number(r.saleVal || 0)) * 100) / 100;
@@ -450,7 +473,7 @@ export async function refreshMonthlyDcsiAsonSummary(): Promise<number> {
 
     for (const r of asdRows || []) {
       const m = asdYmToMonth[Number(r.finYearMonth)];
-      if (!m) continue;
+      if (!m || !useAsdForMonth.has(m)) continue;
       const row = getOrCreateRow(r);
       row[m].saleQty = Math.round((row[m].saleQty + Number(r.saleQty || 0)) * 100) / 100;
       row[m].saleVal = Math.round((row[m].saleVal + Number(r.saleVal || 0)) * 100) / 100;
@@ -515,23 +538,6 @@ export async function refreshMonthlyDcsiAsonSummary(): Promise<number> {
       }
     }
 
-    const monthColNames = DCSI_MONTHS.flatMap((m) => {
-      const p = m.toLowerCase();
-      return [
-        `${p}_osq`,
-        `${p}_osv`,
-        `${p}_stock_contb_pct`,
-        `${p}_dept_osv_contb_pct`,
-        `${p}_stiq`,
-        `${p}_stiv`,
-        `${p}_sale_qty`,
-        `${p}_sale_val`,
-        `${p}_sale_val_contb_pct`,
-        `${p}_dept_sale_val_contb_pct`,
-      ];
-    }).join(", ");
-
-    const numOrNull = (v: number | null) => (v == null ? null : Number(v));
     const stagingTable = "monthly_dcsi_ason_summary_staging";
 
     await prisma.$executeRaw(
@@ -544,49 +550,119 @@ export async function refreshMonthlyDcsiAsonSummary(): Promise<number> {
     `)
     );
 
+    const bulkPool = new sql.ConnectionPool(buildMssqlConfig());
     try {
-      // Each row binds 12 base params + 8 params * 12 months = 108 params; 15 rows = 1,620 params (< SQL Server 2,100 limit)
-      const chunkSize = 15;
-      const totalChunks = Math.ceil(allRows.length / chunkSize);
-      console.log(`[MonthlyDcsiAson] Inserting ${allRows.length} summary rows into staging in ${totalChunks} sequential chunks...`);
+      const insertStartMs = Date.now();
+      await bulkPool.connect();
 
-      const stagingTableSql = Prisma.raw(stagingTable);
-      const monthColNamesSql = Prisma.raw(monthColNames);
+      const buildBulkTable = (slice: MonthlyDcsiAsonRow[]) => {
+        const table = new sql.Table(stagingTable);
+        table.create = false;
+        table.columns.add("row_key", sql.NVarChar(500), { nullable: false });
+        table.columns.add("branch_code", sql.Int, { nullable: false });
+        table.columns.add("branch_name", sql.NVarChar(255), { nullable: true });
+        table.columns.add("city", sql.NVarChar(150), { nullable: true });
+        table.columns.add("state", sql.NVarChar(150), { nullable: true });
+        table.columns.add("department", sql.NVarChar(150), { nullable: false });
+        table.columns.add("category", sql.NVarChar(150), { nullable: false });
+        table.columns.add("sub_category", sql.NVarChar(200), { nullable: false });
+        table.columns.add("imp_local", sql.NVarChar(50), { nullable: false });
+        table.columns.add("total_sale_qty", sql.Float, { nullable: false });
+        table.columns.add("total_sale_val", sql.Float, { nullable: false });
+        table.columns.add("total_sale_val_contb_pct", sql.Float, { nullable: false });
 
-      for (let i = 0; i < allRows.length; i += chunkSize) {
-        const slice = allRows.slice(i, i + chunkSize);
-        const rowTuples = slice.map((r) => {
-          const monthValueParts = DCSI_MONTHS.map((m) => {
+        for (const m of DCSI_MONTHS) {
+          const p = m.toLowerCase();
+          table.columns.add(`${p}_osq`, sql.Float, { nullable: true });
+          table.columns.add(`${p}_osv`, sql.Float, { nullable: true });
+          table.columns.add(`${p}_stock_contb_pct`, sql.Float, { nullable: true });
+          table.columns.add(`${p}_dept_osv_contb_pct`, sql.Float, { nullable: true });
+          table.columns.add(`${p}_stiq`, sql.Float, { nullable: true });
+          table.columns.add(`${p}_stiv`, sql.Float, { nullable: true });
+          table.columns.add(`${p}_sale_qty`, sql.Float, { nullable: false });
+          table.columns.add(`${p}_sale_val`, sql.Float, { nullable: false });
+          table.columns.add(`${p}_sale_val_contb_pct`, sql.Float, { nullable: false });
+          table.columns.add(`${p}_dept_sale_val_contb_pct`, sql.Float, { nullable: false });
+        }
+
+        const numOrNull = (v: number | null) =>
+          v == null || !Number.isFinite(Number(v)) ? null : Number(v);
+
+        for (const r of slice) {
+          const monthVals = DCSI_MONTHS.flatMap((m) => {
             const mm = r[m];
-            return Prisma.sql`${numOrNull(mm.osq)}, ${numOrNull(mm.osv)}, ${numOrNull(mm.stockContbPct)}, ${numOrNull(mm.deptOsvContbPct)}, NULL, NULL, ${mm.saleQty}, ${mm.saleVal}, ${mm.saleValContbPct}, ${mm.deptSaleValContbPct}`;
+            return [
+              numOrNull(mm.osq),
+              numOrNull(mm.osv),
+              numOrNull(mm.stockContbPct),
+              numOrNull(mm.deptOsvContbPct),
+              null,
+              null,
+              toFiniteNumber(mm.saleQty),
+              toFiniteNumber(mm.saleVal),
+              toFiniteNumber(mm.saleValContbPct),
+              toFiniteNumber(mm.deptSaleValContbPct),
+            ];
           });
 
-          return Prisma.sql`(${r.id}, ${Number(r.branchCode)}, ${r.branchName}, ${r.city}, ${r.state}, ${r.department}, ${r.category}, ${r.subCategory}, ${r.impLocal}, ${r.totalSaleQty}, ${r.totalSaleVal}, ${r.totalSaleValContbPct}, ${Prisma.join(monthValueParts, ", ")})`;
-        });
+          table.rows.add(
+            String(r.id).slice(0, 500),
+            toFiniteNumber(r.branchCode),
+            String(r.branchName || "").slice(0, 255),
+            String(r.city || "").slice(0, 150),
+            String(r.state || "").slice(0, 150),
+            String(r.department || "UNASSIGNED").slice(0, 150),
+            String(r.category || "UNASSIGNED").slice(0, 150),
+            String(r.subCategory || "UNASSIGNED").slice(0, 200),
+            String(r.impLocal || "LOCAL").slice(0, 50),
+            toFiniteNumber(r.totalSaleQty),
+            toFiniteNumber(r.totalSaleVal),
+            toFiniteNumber(r.totalSaleValContbPct),
+            ...monthVals
+          );
+        }
 
-        await prisma.$executeRaw(
-          Prisma.sql`
-          INSERT INTO ${stagingTableSql} (
-            row_key, branch_code, branch_name, city, state, department, category, sub_category, imp_local,
-            total_sale_qty, total_sale_val, total_sale_val_contb_pct, ${monthColNamesSql}
-          ) VALUES
-          ${Prisma.join(rowTuples, ",\n")};
-        `
+        return table;
+      };
+
+      const bulkChunkSize = 25000;
+      const totalChunks = Math.ceil(allRows.length / bulkChunkSize);
+      console.log(
+        `[MonthlyDcsiAson] Bulk-loading ${allRows.length} summary rows into staging in ${totalChunks} chunks (query+build ${insertStartMs - startMs}ms)...`
+      );
+
+      for (let i = 0; i < allRows.length; i += bulkChunkSize) {
+        const slice = allRows.slice(i, i + bulkChunkSize);
+        const chunkIdx = Math.floor(i / bulkChunkSize) + 1;
+        await withDbRetry(
+          () => bulkPool.request().bulk(buildBulkTable(slice)),
+          `monthly_dcsi_ason_summary_staging bulk ${chunkIdx}/${totalChunks}`
         );
       }
 
+      console.log(
+        `[MonthlyDcsiAson] Bulk-loaded ${allRows.length} rows into staging in ${Date.now() - insertStartMs}ms. Building indexes and swapping...`
+      );
+
       // Build indexes on staging before swap so readers never hit an unindexed table
-      await prisma.$executeRaw(Prisma.raw(getDcsiSummaryIndexesSql(stagingTable)));
+      await withDbRetry(
+        () => prisma.$executeRaw(Prisma.raw(getDcsiSummaryIndexesSql(stagingTable))),
+        "monthly_dcsi_ason_summary_staging indexes"
+      );
 
       // Atomic swap: drop live table and rename staging -> live in one transaction
-      await prisma.$executeRaw(
-        Prisma.raw(`
-        BEGIN TRAN;
-        IF OBJECT_ID('monthly_dcsi_ason_summary', 'U') IS NOT NULL
-          DROP TABLE monthly_dcsi_ason_summary;
-        EXEC sp_rename '${stagingTable}', 'monthly_dcsi_ason_summary';
-        COMMIT TRAN;
-      `)
+      await withDbRetry(
+        () =>
+          prisma.$executeRaw(
+            Prisma.raw(`
+            BEGIN TRAN;
+            IF OBJECT_ID('monthly_dcsi_ason_summary', 'U') IS NOT NULL
+              DROP TABLE monthly_dcsi_ason_summary;
+            EXEC sp_rename '${stagingTable}', 'monthly_dcsi_ason_summary';
+            COMMIT TRAN;
+          `)
+          ),
+        "monthly_dcsi_ason_summary swap"
       );
     } catch (err) {
       await prisma
@@ -598,6 +674,8 @@ export async function refreshMonthlyDcsiAsonSummary(): Promise<number> {
         )
         .catch(() => {});
       throw err;
+    } finally {
+      await bulkPool.close().catch(() => {});
     }
 
     summaryPopulated = true;
