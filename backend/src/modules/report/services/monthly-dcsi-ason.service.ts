@@ -104,15 +104,33 @@ export function getDynamicDcsiFiscalContext(now: Date = new Date()) {
   const activeMonths = DCSI_MONTHS.slice(0, activeCount) as DcsiMonth[];
 
   const closingToOpeningMonth: Record<string, DcsiMonth> = {};
-  const saleYmToMonth: Record<number, DcsiMonth> = {};
+  const asmYmToMonth: Record<number, DcsiMonth> = {};
+  const asdYmToMonth: Record<number, DcsiMonth> = {};
   const closingMonthYears: string[] = [];
+
+  // Use agg_sale_day for the current month + previous month (always <= 62 days, safely inside 90-day retention)
+  // and agg_sale_month for all earlier FY months.
+  const asdStartDateObj = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const fyStartDateObj = new Date(fyStartYear, 3, 1);
+  const effectiveAsdStart = asdStartDateObj > fyStartDateObj ? asdStartDateObj : fyStartDateObj;
+  const asdStartDate = formatDateLocal(effectiveAsdStart);
+  const asdEndDate = formatDateLocal(now);
+  const asdStartYm = effectiveAsdStart.getFullYear() * 100 + (effectiveAsdStart.getMonth() + 1);
+  const asmYearMonths: number[] = [];
 
   for (let i = 0; i < activeMonths.length; i++) {
     const mName = activeMonths[i];
     const calIdx = (3 + i) % 12; // 3=Apr .. 11=Dec, 0=Jan .. 2=Mar
     const year = calIdx >= 3 ? fyStartYear : fyStartYear + 1;
-    const ymNum = year * 100 + (calIdx + 1);
-    saleYmToMonth[ymNum] = mName;
+    const calYmNum = year * 100 + (calIdx + 1);
+    const finYmNum = fyStartYear * 100 + (i + 1); // agg_sale_month stores fiscal year-month (Apr=01 .. Mar=12)
+
+    if (calYmNum < asdStartYm) {
+      asmYmToMonth[finYmNum] = mName;
+      asmYearMonths.push(finYmNum);
+    } else {
+      asdYmToMonth[calYmNum] = mName;
+    }
 
     if (i > 0) {
       const prevCalIdx = (3 + i - 1) % 12;
@@ -123,24 +141,12 @@ export function getDynamicDcsiFiscalContext(now: Date = new Date()) {
     }
   }
 
-  // Use agg_sale_day for the current month + previous month (always <= 62 days, safely inside 90-day retention)
-  // and agg_sale_month for all earlier FY months.
-  const asdStartDateObj = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const fyStartDateObj = new Date(fyStartYear, 3, 1);
-  const effectiveAsdStart = asdStartDateObj > fyStartDateObj ? asdStartDateObj : fyStartDateObj;
-  const asdStartDate = formatDateLocal(effectiveAsdStart);
-  const asdEndDate = formatDateLocal(now);
-  const asdStartYm = effectiveAsdStart.getFullYear() * 100 + (effectiveAsdStart.getMonth() + 1);
-
-  const asmYearMonths = Object.keys(saleYmToMonth)
-    .map(Number)
-    .filter((ym) => ym < asdStartYm);
-
   return {
     fyStartYear,
     activeMonths,
     closingToOpeningMonth,
-    saleYmToMonth,
+    asmYmToMonth,
+    asdYmToMonth,
     closingMonthYears,
     asmYearMonths,
     asdStartDate,
@@ -285,7 +291,8 @@ export async function refreshMonthlyDcsiAsonSummary(): Promise<number> {
     const {
       activeMonths,
       closingToOpeningMonth,
-      saleYmToMonth,
+      asmYmToMonth,
+      asdYmToMonth,
       closingMonthYears,
       asmYearMonths,
       asdStartDate,
@@ -433,8 +440,16 @@ export async function refreshMonthlyDcsiAsonSummary(): Promise<number> {
       row[m].osv = Math.round((Number(row[m].osv || 0) + Number(r.csValSp || 0)) * 100) / 100;
     }
 
-    for (const r of [...(asmRows || []), ...(asdRows || [])]) {
-      const m = saleYmToMonth[Number(r.finYearMonth)];
+    for (const r of asmRows || []) {
+      const m = asmYmToMonth[Number(r.finYearMonth)];
+      if (!m) continue;
+      const row = getOrCreateRow(r);
+      row[m].saleQty = Math.round((row[m].saleQty + Number(r.saleQty || 0)) * 100) / 100;
+      row[m].saleVal = Math.round((row[m].saleVal + Number(r.saleVal || 0)) * 100) / 100;
+    }
+
+    for (const r of asdRows || []) {
+      const m = asdYmToMonth[Number(r.finYearMonth)];
       if (!m) continue;
       const row = getOrCreateRow(r);
       row[m].saleQty = Math.round((row[m].saleQty + Number(r.saleQty || 0)) * 100) / 100;
