@@ -542,90 +542,110 @@ export const getDayWiseStoreSaleReport = async (query: {
   const hasItemFilters =
     deptFilter.length > 0 || catFilter.length > 0 || subcatFilter.length > 0;
 
-  // If custom range extends beyond stored period days OR item filters are active, fetch daily store sales from agg_sale_day
+  // Always overlay daily store sales from agg_sale_day (net_sale_value) for dates present in agg_sale_day
+  // so numbers match Monthly DCSI Ason; fall back to stored day_wise_store_sales for older dates beyond retention.
   const aggSalesByStoreName = new Map<string, Map<string, number>>();
-  if (extendsBeyondPeriod || hasItemFilters) {
-    try {
-      const itemConditions: Prisma.Sql[] = [
-        Prisma.sql`a.sale_date >= ${effectiveStartDate}`,
-        Prisma.sql`a.sale_date <= ${effectiveEndDate}`,
-      ];
-      if (deptFilter.length > 0) {
-        itemConditions.push(Prisma.sql`i.department IN (${Prisma.join(deptFilter)})`);
-      }
-      if (catFilter.length > 0) {
-        itemConditions.push(Prisma.sql`i.category IN (${Prisma.join(catFilter)})`);
-      }
-      if (subcatFilter.length > 0) {
-        itemConditions.push(Prisma.sql`i.sub_category IN (${Prisma.join(subcatFilter)})`);
-      }
-      const whereClause = Prisma.join(itemConditions, " AND ");
-
-      const [aggRows, branchMasters, targetRows] = await Promise.all([
-        hasItemFilters
-          ? prisma.$queryRaw<
-              Array<{ storeCode: number; saleDate: string; daySale: number }>
-            >(Prisma.sql`
-              SELECT
-                a.store_code AS storeCode,
-                CONVERT(varchar(10), a.sale_date, 120) AS saleDate,
-                SUM(a.net_sale_value) AS daySale
-              FROM agg_sale_day a WITH (NOLOCK)
-              INNER JOIN items i WITH (NOLOCK) ON a.item_code = i.item_code
-              WHERE ${whereClause}
-              GROUP BY a.store_code, a.sale_date
-            `)
-          : prisma.$queryRaw<
-              Array<{ storeCode: number; saleDate: string; daySale: number }>
-            >(Prisma.sql`
-              SELECT
-                a.store_code AS storeCode,
-                CONVERT(varchar(10), a.sale_date, 120) AS saleDate,
-                SUM(a.net_sale_value) AS daySale
-              FROM agg_sale_day a WITH (NOLOCK)
-              WHERE a.sale_date >= ${effectiveStartDate}
-                AND a.sale_date <= ${effectiveEndDate}
-              GROUP BY a.store_code, a.sale_date
-            `),
-        prisma.branchMaster.findMany({
-          select: { branchCode: true, branchName: true },
-        }),
-        prisma.storeTarget.findMany({
-          where: { monthYear: { in: [norm.textFormat, norm.dashFormat, "OCT-2026"] } },
-          select: { branchCode: true, storeName: true },
-        }),
-      ]);
-
-      const codeToNames = new Map<number, string[]>();
-      for (const b of branchMasters) {
-        if (b.branchName) {
-          const list = codeToNames.get(b.branchCode) || [];
-          list.push(b.branchName.trim().toUpperCase());
-          codeToNames.set(b.branchCode, list);
-        }
-      }
-      for (const t of targetRows) {
-        if (t.storeName) {
-          const list = codeToNames.get(t.branchCode) || [];
-          const upper = t.storeName.trim().toUpperCase();
-          if (!list.includes(upper)) list.push(upper);
-          codeToNames.set(t.branchCode, list);
-        }
-      }
-
-      for (const r of aggRows) {
-        const names = codeToNames.get(Number(r.storeCode)) || [];
-        const val = Math.round(Number(r.daySale || 0));
-        for (const nm of names) {
-          if (!aggSalesByStoreName.has(nm)) {
-            aggSalesByStoreName.set(nm, new Map());
-          }
-          aggSalesByStoreName.get(nm)!.set(r.saleDate, val);
-        }
-      }
-    } catch (aggErr: any) {
-      console.warn("[DayWiseStoreSale] agg_sale_day extended range fallback notice:", aggErr?.message);
+  const aggSalesByStoreCode = new Map<number, Map<string, number>>();
+  const aggDatesPresent = new Set<string>();
+  const branchMasterByCode = new Map<number, { branchName: string; state: string }>();
+  const matchedStoreNamesInAgg = new Set<string>();
+  const matchedStoreCodesInAgg = new Set<number>();
+  const nameToCode = new Map<string, number>();
+  try {
+    const itemConditions: Prisma.Sql[] = [
+      Prisma.sql`a.sale_date >= ${effectiveStartDate}`,
+      Prisma.sql`a.sale_date <= ${effectiveEndDate}`,
+    ];
+    if (deptFilter.length > 0) {
+      itemConditions.push(Prisma.sql`i.department IN (${Prisma.join(deptFilter)})`);
     }
+    if (catFilter.length > 0) {
+      itemConditions.push(Prisma.sql`i.category IN (${Prisma.join(catFilter)})`);
+    }
+    if (subcatFilter.length > 0) {
+      itemConditions.push(Prisma.sql`i.sub_category IN (${Prisma.join(subcatFilter)})`);
+    }
+    const whereClause = Prisma.join(itemConditions, " AND ");
+
+    const [aggRows, branchMasters, targetRows] = await Promise.all([
+      hasItemFilters
+        ? prisma.$queryRaw<
+            Array<{ storeCode: number; saleDate: string; daySale: number }>
+          >(Prisma.sql`
+            SELECT
+              a.store_code AS storeCode,
+              CONVERT(varchar(10), a.sale_date, 120) AS saleDate,
+              SUM(a.net_sale_value) AS daySale
+            FROM agg_sale_day a WITH (NOLOCK)
+            INNER JOIN items i WITH (NOLOCK) ON a.item_code = i.item_code
+            WHERE ${whereClause}
+            GROUP BY a.store_code, a.sale_date
+          `)
+        : prisma.$queryRaw<
+            Array<{ storeCode: number; saleDate: string; daySale: number }>
+          >(Prisma.sql`
+            SELECT
+              a.store_code AS storeCode,
+              CONVERT(varchar(10), a.sale_date, 120) AS saleDate,
+              SUM(a.net_sale_value) AS daySale
+            FROM agg_sale_day a WITH (NOLOCK)
+            WHERE a.sale_date >= ${effectiveStartDate}
+              AND a.sale_date <= ${effectiveEndDate}
+            GROUP BY a.store_code, a.sale_date
+          `),
+      prisma.branchMaster.findMany({
+        select: { branchCode: true, branchName: true, state: true },
+      }),
+      prisma.storeTarget.findMany({
+        where: { monthYear: { in: [norm.textFormat, norm.dashFormat, "OCT-2026"] } },
+        select: { branchCode: true, storeName: true },
+      }),
+    ]);
+
+    const codeToNames = new Map<number, string[]>();
+    for (const b of branchMasters) {
+      branchMasterByCode.set(b.branchCode, {
+        branchName: b.branchName || `Branch ${b.branchCode}`,
+        state: b.state || "GENERAL",
+      });
+      if (b.branchName) {
+        const list = codeToNames.get(b.branchCode) || [];
+        const upper = b.branchName.trim().toUpperCase();
+        list.push(upper);
+        codeToNames.set(b.branchCode, list);
+        nameToCode.set(upper, b.branchCode);
+      }
+    }
+    for (const t of targetRows) {
+      if (t.storeName) {
+        const list = codeToNames.get(t.branchCode) || [];
+        const upper = t.storeName.trim().toUpperCase();
+        if (!list.includes(upper)) list.push(upper);
+        codeToNames.set(t.branchCode, list);
+        if (!nameToCode.has(upper)) nameToCode.set(upper, t.branchCode);
+      }
+    }
+
+    for (const r of aggRows) {
+      const code = Number(r.storeCode);
+      const val = Math.round(Number(r.daySale || 0) * 100) / 100;
+      aggDatesPresent.add(r.saleDate);
+
+      if (!aggSalesByStoreCode.has(code)) {
+        aggSalesByStoreCode.set(code, new Map());
+      }
+      aggSalesByStoreCode.get(code)!.set(r.saleDate, val);
+
+      const names = codeToNames.get(code) || [`BRANCH ${code}`];
+      for (const nm of names) {
+        if (!aggSalesByStoreName.has(nm)) {
+          aggSalesByStoreName.set(nm, new Map());
+        }
+        aggSalesByStoreName.get(nm)!.set(r.saleDate, val);
+      }
+    }
+  } catch (aggErr: any) {
+    console.warn("[DayWiseStoreSale] agg_sale_day overlay notice:", aggErr?.message);
   }
 
   // 5. Apply optional branch & region filters
@@ -694,10 +714,13 @@ export const getDayWiseStoreSaleReport = async (query: {
   const rowData = filteredStores.map((s: any) => {
     const salesMap: Record<string, number> = {};
     let filteredTotalSale = 0;
+    const storeKey = String(s.storeName || "").trim().toUpperCase();
+    matchedStoreNamesInAgg.add(storeKey);
+    const resolvedCode = nameToCode.get(storeKey);
+    if (resolvedCode !== undefined) matchedStoreCodesInAgg.add(resolvedCode);
+    const extraMap = aggSalesByStoreName.get(storeKey);
 
     if (hasItemFilters) {
-      const storeKey = String(s.storeName || "").trim().toUpperCase();
-      const extraMap = aggSalesByStoreName.get(storeKey);
       if (extraMap) {
         for (const day of filteredDays) {
           if (extraMap.has(day.dateStr)) {
@@ -708,31 +731,29 @@ export const getDayWiseStoreSaleReport = async (query: {
         }
       }
     } else {
+      const storedMap: Record<string, number> = {};
       for (const d of s.dailySales) {
         const dateStr = d.date.toISOString().split("T")[0];
-        if (!isCustomDateRange || activeDateSet.has(dateStr)) {
-          salesMap[dateStr] = d.saleValue;
-          filteredTotalSale += Number(d.saleValue || 0);
-        }
+        storedMap[dateStr] = Number(d.saleValue || 0);
       }
 
-      if (extendsBeyondPeriod) {
-        const storeKey = String(s.storeName || "").trim().toUpperCase();
-        const extraMap = aggSalesByStoreName.get(storeKey);
-        if (extraMap) {
-          for (const day of filteredDays) {
-            if (salesMap[day.dateStr] === undefined && extraMap.has(day.dateStr)) {
-              const val = extraMap.get(day.dateStr)!;
-              salesMap[day.dateStr] = val;
-              filteredTotalSale += val;
-            }
-          }
+      for (const day of filteredDays) {
+        if (aggDatesPresent.has(day.dateStr)) {
+          const val = extraMap?.get(day.dateStr) ?? 0;
+          salesMap[day.dateStr] = val;
+          filteredTotalSale += val;
+        } else if (storedMap[day.dateStr] !== undefined) {
+          const val = storedMap[day.dateStr];
+          salesMap[day.dateStr] = val;
+          filteredTotalSale += val;
         }
       }
     }
 
-    const totalSale = isCustomDateRange || hasItemFilters ? filteredTotalSale : s.totalSale;
-    const storeKey = String(s.storeName || "").trim().toUpperCase();
+    const totalSale =
+      aggDatesPresent.size > 0 || isCustomDateRange || hasItemFilters
+        ? Math.round(filteredTotalSale * 100) / 100
+        : s.totalSale;
     let resolvedTarget = Number(s.target || 0);
     if (resolvedTarget <= 0) {
       const directByName = targetByStoreName.get(storeKey);
@@ -767,6 +788,40 @@ export const getDayWiseStoreSaleReport = async (query: {
       sales: salesMap,
     };
   });
+
+  // Include any branch present in agg_sale_day that was not in day_wise_store_sales
+  for (const [code, codeMap] of aggSalesByStoreCode.entries()) {
+    if (branchCodesFilter.length > 0 && !branchCodesFilter.includes(code)) continue;
+    const bm = branchMasterByCode.get(code);
+    const storeName = bm?.branchName || `Branch ${code}`;
+    const upperName = storeName.trim().toUpperCase();
+    if (matchedStoreCodesInAgg.has(code) || matchedStoreNamesInAgg.has(upperName)) continue;
+    const region = (bm?.state || "GENERAL").trim();
+    if (regionsFilter.size > 0 && !regionsFilter.has(region.toUpperCase())) continue;
+
+    const salesMap: Record<string, number> = {};
+    let totalSale = 0;
+    for (const day of filteredDays) {
+      if (codeMap.has(day.dateStr)) {
+        const val = codeMap.get(day.dateStr)!;
+        salesMap[day.dateStr] = val;
+        totalSale += val;
+      }
+    }
+    if (totalSale === 0 && Object.keys(salesMap).length === 0) continue;
+
+    rowData.push({
+      id: -code,
+      srNo: rowData.length + 1,
+      storeName,
+      region,
+      prevYearSale: 0,
+      target: 0,
+      totalSale: Math.round(totalSale * 100) / 100,
+      achievePercent: 0,
+      sales: salesMap,
+    });
+  }
 
   return {
     success: true,

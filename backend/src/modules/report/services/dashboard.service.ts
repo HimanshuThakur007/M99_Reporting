@@ -75,7 +75,7 @@ export const getDashboardSummaryData = async (query: {
           SUM(a.sale_qty) AS totalSaleQty,
           SUM(a.gross_sale_value) AS totalGrossSale,
           SUM(a.discount_value) AS totalDiscount,
-          SUM(a.net_sale_incl_coupon) AS totalSaleValue,
+          SUM(a.net_sale_value) AS totalSaleValue,
           SUM(a.cogs_value) AS totalCogs,
           SUM(a.margin_value_incl_coupon) AS totalMarginValue,
           COUNT(DISTINCT a.store_code) AS activeStores,
@@ -90,7 +90,7 @@ export const getDashboardSummaryData = async (query: {
           SUM(a.sale_qty) AS totalSaleQty,
           SUM(a.gross_sale_value) AS totalGrossSale,
           SUM(a.discount_value) AS totalDiscount,
-          SUM(a.net_sale_incl_coupon) AS totalSaleValue,
+          SUM(a.net_sale_value) AS totalSaleValue,
           SUM(a.cogs_value) AS totalCogs,
           SUM(a.margin_value_incl_coupon) AS totalMarginValue,
           COUNT(DISTINCT a.store_code) AS activeStores,
@@ -121,7 +121,7 @@ export const getDashboardSummaryData = async (query: {
             a.store_code,
             a.item_code,
             SUM(a.sale_qty) AS saleQty,
-            SUM(a.net_sale_incl_coupon) AS salesValue,
+            SUM(a.net_sale_value) AS salesValue,
             SUM(a.margin_value_incl_coupon) AS marginValue
           FROM agg_sale_day a WITH (NOLOCK)
           WHERE ${saleWhereSql}
@@ -145,7 +145,7 @@ export const getDashboardSummaryData = async (query: {
           SELECT
             a.store_code,
             SUM(a.sale_qty) AS saleQty,
-            SUM(a.net_sale_incl_coupon) AS salesValue,
+            SUM(a.net_sale_value) AS salesValue,
             SUM(a.margin_value_incl_coupon) AS marginValue
           FROM agg_sale_day a WITH (NOLOCK)
           WHERE ${saleWhereSql}
@@ -166,7 +166,7 @@ export const getDashboardSummaryData = async (query: {
         FROM (
           SELECT
             a.item_code,
-            SUM(a.net_sale_incl_coupon) AS salesValue,
+            SUM(a.net_sale_value) AS salesValue,
             SUM(a.margin_value_incl_coupon) AS marginValue
           FROM agg_sale_day a WITH (NOLOCK)
           WHERE ${saleWhereSql}
@@ -186,7 +186,7 @@ export const getDashboardSummaryData = async (query: {
         FROM (
           SELECT
             a.item_code,
-            SUM(a.net_sale_incl_coupon) AS salesValue,
+            SUM(a.net_sale_value) AS salesValue,
             SUM(a.margin_value_incl_coupon) AS marginValue
           FROM agg_sale_day a WITH (NOLOCK)
           WHERE ${saleWhereSql}
@@ -210,7 +210,7 @@ export const getDashboardSummaryData = async (query: {
           SELECT
             a.item_code,
             SUM(a.sale_qty) AS saleQty,
-            SUM(a.net_sale_incl_coupon) AS salesValue,
+            SUM(a.net_sale_value) AS salesValue,
             SUM(a.margin_value_incl_coupon) AS marginValue
           FROM agg_sale_day a WITH (NOLOCK)
           WHERE ${saleWhereSql}
@@ -232,7 +232,7 @@ export const getDashboardSummaryData = async (query: {
           SELECT
             a.item_code,
             SUM(a.sale_qty) AS saleQty,
-            SUM(a.net_sale_incl_coupon) AS salesValue,
+            SUM(a.net_sale_value) AS salesValue,
             SUM(a.margin_value_incl_coupon) AS marginValue
           FROM agg_sale_day a WITH (NOLOCK)
           WHERE ${saleWhereSql}
@@ -256,7 +256,7 @@ export const getDashboardSummaryData = async (query: {
           SELECT
             a.item_code,
             SUM(a.sale_qty) AS saleQty,
-            SUM(a.net_sale_incl_coupon) AS salesValue,
+            SUM(a.net_sale_value) AS salesValue,
             SUM(a.margin_value_incl_coupon) AS marginValue
           FROM agg_sale_day a WITH (NOLOCK)
           WHERE ${saleWhereSql}
@@ -277,7 +277,7 @@ export const getDashboardSummaryData = async (query: {
           SELECT
             a.item_code,
             SUM(a.sale_qty) AS saleQty,
-            SUM(a.net_sale_incl_coupon) AS salesValue,
+            SUM(a.net_sale_value) AS salesValue,
             SUM(a.margin_value_incl_coupon) AS marginValue
           FROM agg_sale_day a WITH (NOLOCK)
           WHERE ${saleWhereSql}
@@ -302,7 +302,7 @@ export const getDashboardSummaryData = async (query: {
           SELECT
             a.item_code,
             SUM(a.sale_qty) AS saleQty,
-            SUM(a.net_sale_incl_coupon) AS salesValue,
+            SUM(a.net_sale_value) AS salesValue,
             SUM(a.margin_value_incl_coupon) AS marginValue
           FROM agg_sale_day a WITH (NOLOCK)
           WHERE ${saleWhereSql}
@@ -325,7 +325,7 @@ export const getDashboardSummaryData = async (query: {
           SELECT
             a.item_code,
             SUM(a.sale_qty) AS saleQty,
-            SUM(a.net_sale_incl_coupon) AS salesValue,
+            SUM(a.net_sale_value) AS salesValue,
             SUM(a.margin_value_incl_coupon) AS marginValue
           FROM agg_sale_day a WITH (NOLOCK)
           WHERE ${saleWhereSql}
@@ -348,7 +348,7 @@ export const getDashboardSummaryData = async (query: {
           SELECT
             CONVERT(VARCHAR(10), a.sale_date, 120) AS statusDate,
             a.item_code,
-            SUM(a.net_sale_incl_coupon) AS salesValue,
+            SUM(a.net_sale_value) AS salesValue,
             SUM(a.margin_value_incl_coupon) AS marginValue,
             SUM(a.sale_qty) AS saleQty
           FROM agg_sale_day a WITH (NOLOCK)
@@ -364,7 +364,7 @@ export const getDashboardSummaryData = async (query: {
     : Prisma.sql`
         SELECT
           CONVERT(VARCHAR(10), a.sale_date, 120) AS statusDate,
-          SUM(a.net_sale_incl_coupon) AS salesValue,
+          SUM(a.net_sale_value) AS salesValue,
           SUM(a.margin_value_incl_coupon) AS marginValue,
           SUM(a.sale_qty) AS saleQty
         FROM agg_sale_day a WITH (NOLOCK)

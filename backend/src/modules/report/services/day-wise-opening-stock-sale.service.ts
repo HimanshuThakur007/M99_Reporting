@@ -207,7 +207,7 @@ export async function getDayWiseOpeningStockSaleData(
       SELECT
         a.item_code,
         SUM(a.sale_qty) AS totalSaleQty,
-        SUM(a.net_sale_incl_coupon) AS totalSaleVal,
+        SUM(a.net_sale_value) AS totalSaleVal,
         SUM(a.discount_value) AS totalDiscount
       FROM agg_sale_day a WITH (NOLOCK)
       WHERE a.sale_date >= ${startDateObj}
@@ -321,7 +321,7 @@ export async function getDayWiseOpeningStockSaleData(
           a.item_code,
           CONVERT(VARCHAR(10), a.sale_date, 120) AS iso_date,
           SUM(a.sale_qty) AS sale_qty,
-          SUM(a.net_sale_incl_coupon) AS sale_val,
+          SUM(a.net_sale_value) AS sale_val,
           SUM(a.discount_value) AS discount_val
         FROM agg_sale_day a WITH (NOLOCK)
         WHERE a.item_code IN (${Prisma.join(chunk)})

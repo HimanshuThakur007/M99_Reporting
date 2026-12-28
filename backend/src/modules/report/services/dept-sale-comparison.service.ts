@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../../database/prisma";
+import { resolveSaleSourceForMonth } from "./branch-monthly-sale.service";
 import { summaryCache } from "../../../utils/cache";
 import {
   buildIntInSql,
@@ -80,6 +81,73 @@ function calendarMonthToFinMonthNo(calendarMonth: number): number {
   return calendarMonth >= 4 ? calendarMonth - 3 : calendarMonth + 9;
 }
 
+export async function fetchAvailableComparisonPeriods(): Promise<
+  Array<{ finYear: number; finMonthNo: number; finYearMonth: number }>
+> {
+  const [asmPeriods, asdPeriods] = await Promise.all([
+    prisma.$queryRaw<
+      Array<{ finYear: number; finMonthNo: number; finYearMonth: number }>
+    >(Prisma.sql`
+      SELECT DISTINCT
+        fin_year AS finYear,
+        fin_month_no AS finMonthNo,
+        fin_year_month AS finYearMonth
+      FROM agg_sale_month WITH (NOLOCK)
+      WHERE fin_month_no BETWEEN 1 AND 12
+    `),
+    prisma.$queryRaw<
+      Array<{ finYear: number; finMonthNo: number; finYearMonth: number }>
+    >(Prisma.sql`
+      SELECT DISTINCT
+        fin_year AS finYear,
+        fin_month_no AS finMonthNo,
+        fin_year_month AS finYearMonth
+      FROM agg_sale_day WITH (NOLOCK)
+      WHERE fin_month_no BETWEEN 1 AND 12
+    `),
+  ]);
+
+  const byYm = new Map<
+    number,
+    { finYear: number; finMonthNo: number; finYearMonth: number }
+  >();
+  for (const row of [...(asmPeriods || []), ...(asdPeriods || [])]) {
+    const ym = Number(row.finYearMonth);
+    if (!ym || Number.isNaN(ym)) continue;
+    if (!byYm.has(ym)) {
+      byYm.set(ym, {
+        finYear: Number(row.finYear),
+        finMonthNo: Number(row.finMonthNo),
+        finYearMonth: ym,
+      });
+    }
+  }
+  return Array.from(byYm.values()).sort(
+    (a, b) => a.finYearMonth - b.finYearMonth
+  );
+}
+
+export async function partitionComparisonMonthsBySource(
+  ymList: number[]
+): Promise<{ asmYms: number[]; asdYms: number[] }> {
+  const sources = await Promise.all(
+    ymList.map(async (ym) => ({
+      ym,
+      source: await resolveSaleSourceForMonth(ym),
+    }))
+  );
+  const asmYms: number[] = [];
+  const asdYms: number[] = [];
+  for (const item of sources) {
+    if (item.source === "agg_sale_day") {
+      asdYms.push(item.ym);
+    } else {
+      asmYms.push(item.ym);
+    }
+  }
+  return { asmYms, asdYms };
+}
+
 export async function getDeptSaleComparisonData(
   query: DeptSaleComparisonQuery = {},
 ): Promise<DeptSaleComparisonResponse> {
@@ -109,17 +177,7 @@ export async function getDeptSaleComparisonData(
   if (cached) return cached;
 
   // 1. Discover available (fin_year, fin_month_no, fin_year_month) periods
-  const allPeriodRows = await prisma.$queryRaw<
-    Array<{ finYear: number; finMonthNo: number; finYearMonth: number }>
-  >(Prisma.sql`
-    SELECT DISTINCT
-      fin_year AS finYear,
-      fin_month_no AS finMonthNo,
-      fin_year_month AS finYearMonth
-    FROM agg_sale_month WITH (NOLOCK)
-    WHERE fin_month_no BETWEEN 1 AND 12
-    ORDER BY fin_year_month ASC
-  `);
+  const allPeriodRows = await fetchAvailableComparisonPeriods();
 
   const monthYearsMap = new Map<
     number,
@@ -202,67 +260,88 @@ export async function getDeptSaleComparisonData(
   }
 
   const ymList = targetPeriods.map((p) => p.finYearMonth);
+  const { asmYms, asdYms } = await partitionComparisonMonthsBySource(ymList);
 
-  // 2. Build filter clauses
-  const storeClauses: Prisma.Sql[] = [
-    Prisma.sql`a.fin_year_month IN (${Prisma.join(ymList)})`,
-    Prisma.sql`a.net_sale_incl_coupon <> 0`,
-  ];
   const branchSql = buildIntInSql("a.store_code", query.branches);
-  if (branchSql) storeClauses.push(branchSql);
-
   const deptSql = buildStringInSql("i.department", query.departments);
-  const aggWhereClauses: Prisma.Sql[] = [
-    Prisma.sql`a.fin_year_month IN (${Prisma.join(ymList)})`,
-  ];
-  if (branchSql) aggWhereClauses.push(branchSql);
-  if (deptSql) aggWhereClauses.push(deptSql);
 
-  if (sourcingList.length > 0) {
-    aggWhereClauses.push(
-      Prisma.sql`CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(i.exp_imp_sur, '')))) = 'IMPORT' THEN 'IMPORT' ELSE 'LOCAL' END IN (${Prisma.join(sourcingList)})`,
-    );
-  }
+  const buildStoreWhere = (yms: number[]) => {
+    const clauses: Prisma.Sql[] = [
+      Prisma.sql`a.fin_year_month IN (${Prisma.join(yms)})`,
+      Prisma.sql`a.net_sale_value <> 0`,
+    ];
+    if (branchSql) clauses.push(branchSql);
+    return joinSqlAnd(clauses);
+  };
 
-  const [storeCountRows, salesRows] = await Promise.all([
-    prisma.$queryRaw<Array<{ finYearMonth: number; storeCount: number }>>(
-      Prisma.sql`
-        SELECT
-          a.fin_year_month AS finYearMonth,
-          COUNT(DISTINCT a.store_code) AS storeCount
-        FROM agg_sale_month a WITH (NOLOCK)
-        WHERE ${joinSqlAnd(storeClauses)}
-        GROUP BY a.fin_year_month
-      `,
-    ),
-    prisma.$queryRaw<
-      Array<{
-        finYearMonth: number;
-        department: string;
-        localImport: string;
-        netSale: number;
-      }>
-    >(Prisma.sql`
-      SELECT
-        a.fin_year_month AS finYearMonth,
-        COALESCE(NULLIF(LTRIM(RTRIM(i.department)), ''), 'UNASSIGNED') AS department,
-        CASE
-          WHEN UPPER(LTRIM(RTRIM(ISNULL(i.exp_imp_sur, '')))) = 'IMPORT' THEN 'IMPORT'
-          ELSE 'LOCAL'
-        END AS localImport,
-        SUM(a.net_sale_incl_coupon) AS netSale
-      FROM agg_sale_month a WITH (NOLOCK)
-      INNER JOIN items i WITH (NOLOCK) ON i.item_code = a.item_code
-      WHERE ${joinSqlAnd(aggWhereClauses)}
-      GROUP BY
-        a.fin_year_month,
-        COALESCE(NULLIF(LTRIM(RTRIM(i.department)), ''), 'UNASSIGNED'),
-        CASE
-          WHEN UPPER(LTRIM(RTRIM(ISNULL(i.exp_imp_sur, '')))) = 'IMPORT' THEN 'IMPORT'
-          ELSE 'LOCAL'
-        END
-    `),
+  const buildAggWhere = (yms: number[]) => {
+    const clauses: Prisma.Sql[] = [
+      Prisma.sql`a.fin_year_month IN (${Prisma.join(yms)})`,
+    ];
+    if (branchSql) clauses.push(branchSql);
+    if (deptSql) clauses.push(deptSql);
+    if (sourcingList.length > 0) {
+      clauses.push(
+        Prisma.sql`CASE WHEN UPPER(LTRIM(RTRIM(ISNULL(i.exp_imp_sur, '')))) = 'IMPORT' THEN 'IMPORT' ELSE 'LOCAL' END IN (${Prisma.join(sourcingList)})`,
+      );
+    }
+    return joinSqlAnd(clauses);
+  };
+
+  const queryStoreCounts = (table: "agg_sale_month" | "agg_sale_day", yms: number[]) =>
+    yms.length > 0
+      ? prisma.$queryRaw<Array<{ finYearMonth: number; storeCount: number }>>(
+          Prisma.sql`
+            SELECT
+              a.fin_year_month AS finYearMonth,
+              COUNT(DISTINCT a.store_code) AS storeCount
+            FROM ${Prisma.raw(table)} a WITH (NOLOCK)
+            WHERE ${buildStoreWhere(yms)}
+            GROUP BY a.fin_year_month
+          `,
+        )
+      : Promise.resolve([]);
+
+  const querySales = (table: "agg_sale_month" | "agg_sale_day", yms: number[]) =>
+    yms.length > 0
+      ? prisma.$queryRaw<
+          Array<{
+            finYearMonth: number;
+            department: string;
+            localImport: string;
+            netSale: number;
+          }>
+        >(Prisma.sql`
+          SELECT
+            a.fin_year_month AS finYearMonth,
+            COALESCE(NULLIF(LTRIM(RTRIM(i.department)), ''), 'UNASSIGNED') AS department,
+            CASE
+              WHEN UPPER(LTRIM(RTRIM(ISNULL(i.exp_imp_sur, '')))) = 'IMPORT' THEN 'IMPORT'
+              ELSE 'LOCAL'
+            END AS localImport,
+            SUM(a.net_sale_value) AS netSale
+          FROM ${Prisma.raw(table)} a WITH (NOLOCK)
+          LEFT JOIN items i WITH (NOLOCK) ON i.item_code = a.item_code
+          WHERE ${buildAggWhere(yms)}
+          GROUP BY
+            a.fin_year_month,
+            COALESCE(NULLIF(LTRIM(RTRIM(i.department)), ''), 'UNASSIGNED'),
+            CASE
+              WHEN UPPER(LTRIM(RTRIM(ISNULL(i.exp_imp_sur, '')))) = 'IMPORT' THEN 'IMPORT'
+              ELSE 'LOCAL'
+            END
+        `)
+      : Promise.resolve([]);
+
+  const [asmStoreCounts, asdStoreCounts, asmSalesRows, asdSalesRows] = await Promise.all([
+    queryStoreCounts("agg_sale_month", asmYms),
+    queryStoreCounts("agg_sale_day", asdYms),
+    querySales("agg_sale_month", asmYms),
+    querySales("agg_sale_day", asdYms),
   ]);
+
+  const storeCountRows = [...asmStoreCounts, ...asdStoreCounts];
+  const salesRows = [...asmSalesRows, ...asdSalesRows];
 
   const storeCountMap = new Map<number, number>();
   for (const sc of storeCountRows) {

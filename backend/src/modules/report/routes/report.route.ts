@@ -33,6 +33,7 @@ import {
   exportItemMarginComparisonExcelHandler,
 } from "../controllers/item-margin-comparison.controller";
 import { getDailyMarginReportHandler } from "../controllers/daily-margin.controller";
+import { getSupplierPerformanceHandler } from "../controllers/supplier-performance.controller";
 import { getDailyImportLocalSaleContHandler } from "../controllers/daily-import-local-sale-cont.controller";
 import {
   getDayWiseStockSaleHandler,
@@ -213,6 +214,7 @@ router.get(
 router.get("/price-range/department-summary", getPriceRangeDepartmentSummaryHandler);
 router.get("/sales/dept-comparison", getDeptSaleComparisonHandler);
 router.get("/sales/subcat-comparison", getSubcatSaleComparisonHandler);
+router.get("/supplier-performance", getSupplierPerformanceHandler);
 router.get("/sales/vendor-comparison", getVendorSaleComparisonHandler);
 router.get("/sales/vendor-subcat-sale/export-excel", exportVendorSubcatSaleExcelHandler);
 router.get("/sales/vendor-subcat-sale", getVendorSubcatSaleHandler);

@@ -21,8 +21,8 @@ export function buildMssqlConfig(): sql.config {
     requestTimeout: 300000,
     connectionTimeout: 60000,
     pool: {
-      min: 0,
-      max: 20,
+      min: 5,
+      max: 50,
       idleTimeoutMillis: 30000,
       acquireTimeoutMillis: 60000,
     },

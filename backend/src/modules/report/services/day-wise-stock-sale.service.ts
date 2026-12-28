@@ -365,7 +365,7 @@ export async function getDayWiseStockSaleData(
   const { startDate, endDate, days } = resolveDateRange(query);
 
   // 2. Build filter clauses
-  const { salesWhereSql, hasItemFilter, hasBranchJoinNeeded } = buildFilterClauses(
+  const { salesWhereSql, stockWhereSql, hasItemFilter, hasBranchJoinNeeded } = buildFilterClauses(
     query,
     startDate,
     endDate
@@ -396,19 +396,55 @@ export async function getDayWiseStockSaleData(
     `OPTION (HASH GROUP${hasItemFilter ? ", HASH JOIN" : ""})`
   );
 
-  // 4. Concurrently fetch totalRecords (cached per filter) and PagedPairs (only store_code, item_code, total_qty, branch_name)
-  const countCacheKey = `day-wise-stock-sale-count::${startDate}::${endDate}::${JSON.stringify(salesWhereSql)}`;
-  const cachedCount = summaryCache.get(countCacheKey) as number | null;
+  // 4. Concurrently fetch overall totals (cached per filter, 0ms on scroll) and PagedPairs
+  const totalsCacheKey = `day-wise-stock-sale-totals::${startDate}::${endDate}::${JSON.stringify(salesWhereSql)}`;
+  type CachedOverallTotals = {
+    totalRecords: number;
+    totalStores: number;
+    totalSKUs: number;
+    totalSaleQty: number;
+    totalClosingStock: number;
+    daySales: Record<string, number>;
+    dayStocks: Record<string, number>;
+  };
+  const cachedTotals = summaryCache.get(totalsCacheKey) as CachedOverallTotals | null;
 
-  const countPromise: Promise<number> =
-    cachedCount !== null
-      ? Promise.resolve(cachedCount)
-      : prisma
-          .$queryRaw<any[]>(
+  const daySalesInnerSql = Prisma.raw(
+    days
+      .map((d, idx) => `SUM(CASE WHEN a.sale_date = '${d.isoDate}' THEN a.sale_qty ELSE 0 END) AS s_${idx}`)
+      .join(",\n        ")
+  );
+  const daySalesOuterSql = Prisma.raw(
+    days.map((_, idx) => `ISNULL(SUM(s_${idx}), 0) AS s_${idx}`).join(",\n      ")
+  );
+  const dayStockTotalsSql = Prisma.raw(
+    days
+      .map((d, idx) => `SUM(CASE WHEN c.report_date = '${d.isoDate}' THEN c.cs_qty ELSE 0 END) AS c_${idx}`)
+      .join(",\n      ")
+  );
+  const stockItemJoinSql = Prisma.raw(
+    hasItemFilter ? "INNER HASH JOIN items i WITH (NOLOCK) ON i.item_code = c.user_code" : ""
+  );
+  const stockOptionHintSql = Prisma.raw(hasItemFilter ? "OPTION (HASH JOIN)" : "");
+
+  const totalsPromise: Promise<CachedOverallTotals> =
+    cachedTotals !== null
+      ? Promise.resolve(cachedTotals)
+      : Promise.all([
+          prisma.$queryRaw<any[]>(
             Prisma.sql`
-            SELECT COUNT(*) AS totalRecords
+            SELECT
+              COUNT(*) AS totalRecords,
+              COUNT(DISTINCT store_code) AS totalStores,
+              COUNT(DISTINCT item_code) AS totalSKUs,
+              ISNULL(SUM(total_qty), 0) AS totalSaleQty,
+              ${daySalesOuterSql}
             FROM (
-              SELECT a.store_code, a.item_code
+              SELECT
+                a.store_code,
+                a.item_code,
+                SUM(a.sale_qty) AS total_qty,
+                ${daySalesInnerSql}
               FROM agg_sale_day a WITH (NOLOCK)
               ${itemJoinSql}
               ${branchFilterJoinSql}
@@ -417,12 +453,50 @@ export async function getDayWiseStockSaleData(
             ) t
             ${optionHintSql};
           `
-          )
-          .then((res) => {
-            const total = Number(res?.[0]?.totalRecords || 0);
-            summaryCache.set(countCacheKey, total);
-            return total;
+          ),
+          prisma.$queryRaw<any[]>(
+            Prisma.sql`
+            SELECT
+              ${dayStockTotalsSql}
+            FROM closing_stock c WITH (NOLOCK)
+            ${stockItemJoinSql}
+            WHERE ${stockWhereSql}
+            ${stockOptionHintSql};
+          `
+          ),
+        ]).then(([salesTotRows, stockTotRows]) => {
+          const sRow = salesTotRows?.[0] || {};
+          const cRow = stockTotRows?.[0] || {};
+          const daySales: Record<string, number> = {};
+          const dayStocks: Record<string, number> = {};
+          let latestClosingStock = 0;
+
+          days.forEach((d, idx) => {
+            daySales[d.dateStr] = Number(sRow[`s_${idx}`] || 0);
+            const cVal = cRow[`c_${idx}`] != null ? Number(cRow[`c_${idx}`]) : 0;
+            dayStocks[d.dateStr] = cVal;
           });
+
+          for (let i = days.length - 1; i >= 0; i--) {
+            const cVal = dayStocks[days[i].dateStr];
+            if (cVal > 0) {
+              latestClosingStock = cVal;
+              break;
+            }
+          }
+
+          const computed: CachedOverallTotals = {
+            totalRecords: Number(sRow.totalRecords || 0),
+            totalStores: Number(sRow.totalStores || 0),
+            totalSKUs: Number(sRow.totalSKUs || 0),
+            totalSaleQty: Number(sRow.totalSaleQty || 0),
+            totalClosingStock: latestClosingStock,
+            daySales,
+            dayStocks,
+          };
+          summaryCache.set(totalsCacheKey, computed);
+          return computed;
+        });
 
   const pagedPairsPromise = prisma.$queryRaw<
     Array<{ store_code: number; item_code: string; total_qty: number; branch_name: string }>
@@ -453,7 +527,8 @@ export async function getDayWiseStockSaleData(
   `
   );
 
-  const [totalRecords, pagedPairs] = await Promise.all([countPromise, pagedPairsPromise]);
+  const [overallTotals, pagedPairs] = await Promise.all([totalsPromise, pagedPairsPromise]);
+  const totalRecords = overallTotals.totalRecords;
   const totalPages = Math.max(Math.ceil(totalRecords / limit), 1);
 
   // Build lookup map from isoDate -> dateStr ("dd/MM/yyyy") without slow SQL FORMAT()
@@ -629,31 +704,7 @@ export async function getDayWiseStockSaleData(
 
   const rows = Array.from(itemMap.values());
 
-  // 6. Pinned Bottom Row (Totals for Sales and Closing Stock)
-  const uniqueStores = new Set(rows.map((r) => r.storeName)).size;
-  const uniqueSkus = new Set(rows.map((r) => r.sku)).size;
-  const dayStockTotals = new Map<string, number>();
-
-  for (const d of days) {
-    dayStockTotals.set(d.dateStr, 0);
-  }
-
-  let totalSaleQtyAll = 0;
-  let totalClosingStockAll = 0;
-
-  rows.forEach((r) => {
-    totalSaleQtyAll += r.totalSaleQty;
-    if (r.closingStock != null) {
-      totalClosingStockAll += r.closingStock;
-    }
-    for (const d of days) {
-      const cVal = r[`c_${d.dateStr}`];
-      if (cVal != null) {
-        dayStockTotals.set(d.dateStr, (dayStockTotals.get(d.dateStr) || 0) + cVal);
-      }
-    }
-  });
-
+  // 6. Pinned Bottom Row (Overall Totals across all matching rows, constant while scrolling)
   const pinnedBottomRow: any = {
     _isPinnedTotal: true,
     sno: "",
@@ -664,16 +715,16 @@ export async function getDayWiseStockSaleData(
     subCategory: "",
     newCompanyName: "",
     sku: "",
-    productName: `${rows.length.toLocaleString()} Items`,
-    totalSaleQty: totalSaleQtyAll,
-    closingStock: totalClosingStockAll > 0 ? totalClosingStockAll : null,
+    productName: `${totalRecords.toLocaleString()} Items`,
+    totalSaleQty: overallTotals.totalSaleQty,
+    closingStock: overallTotals.totalClosingStock > 0 ? overallTotals.totalClosingStock : null,
     purchaseRate: "",
     saleRate: "",
   };
 
   for (const d of days) {
-    const cTotal = dayStockTotals.get(d.dateStr);
-    const sTotal = daySalesTotals.get(d.dateStr);
+    const cTotal = overallTotals.dayStocks[d.dateStr];
+    const sTotal = overallTotals.daySales[d.dateStr];
     pinnedBottomRow[`c_${d.dateStr}`] = cTotal && cTotal > 0 ? cTotal : null;
     pinnedBottomRow[`s_${d.dateStr}`] = sTotal && sTotal > 0 ? sTotal : null;
   }
@@ -684,11 +735,11 @@ export async function getDayWiseStockSaleData(
     pinnedBottomRow,
     summaryMetrics: {
       totalRecords,
-      totalStores: uniqueStores,
-      totalSKUs: uniqueSkus,
+      totalStores: overallTotals.totalStores,
+      totalSKUs: overallTotals.totalSKUs,
       totalDays: days.length,
-      totalSaleQty: totalSaleQtyAll,
-      totalClosingStock: totalClosingStockAll,
+      totalSaleQty: overallTotals.totalSaleQty,
+      totalClosingStock: overallTotals.totalClosingStock,
       currentPage: page,
       totalPages,
       hasMore: page < totalPages,

@@ -11,6 +11,7 @@ import {
   buildSaleWhereSql,
   getAvailableSaleMonths,
   parseMonthYearToInt,
+  resolveSaleSourceForMonth,
   type BranchMonthlySaleFilters,
 } from "./branch-monthly-sale.service";
 
@@ -52,7 +53,17 @@ export async function getMonthlySaleQtyValueData(filters: BranchMonthlySaleFilte
   const cached = summaryCache.get(cacheKey);
   if (cached) return cached;
 
-  const whereSql = buildSaleWhereSql(selectedMonthObj.finYearMonth, filters);
+  const source = await resolveSaleSourceForMonth(selectedMonthObj.finYearMonth);
+  const whereSql = buildSaleWhereSql(
+    selectedMonthObj.finYearMonth,
+    filters,
+    undefined,
+    source
+  );
+  const countExpr =
+    source === "agg_sale_day"
+      ? Prisma.raw(`COUNT(DISTINCT CONCAT(CAST(a.store_code AS VARCHAR(20)), '|', a.item_code))`)
+      : Prisma.raw(`COUNT(*)`);
 
   const [totalsRows, pagedRows] = await Promise.all([
     prisma.$queryRaw<
@@ -67,14 +78,14 @@ export async function getMonthlySaleQtyValueData(filters: BranchMonthlySaleFilte
       }>
     >(Prisma.sql`
       SELECT
-        COUNT(*) AS totalRecords,
+        ${countExpr} AS totalRecords,
         SUM(a.sale_qty) AS totalQty,
         SUM(a.gross_sale_value) AS totalGrossSale,
         SUM(a.discount_value) AS totalDiscount,
-        SUM(a.net_sale_incl_coupon) AS totalNetSale,
+        SUM(a.net_sale_value) AS totalNetSale,
         SUM(a.cogs_value) AS totalCogs,
         SUM(a.margin_value_incl_coupon) AS totalMargin
-      FROM agg_sale_month a WITH (NOLOCK)
+      FROM ${Prisma.raw(source)} a WITH (NOLOCK)
       LEFT JOIN branch_master b WITH (NOLOCK) ON a.store_code = b.branch_code
       LEFT JOIN items i WITH (NOLOCK) ON a.item_code = i.item_code
       WHERE ${whereSql}
@@ -101,26 +112,27 @@ export async function getMonthlySaleQtyValueData(filters: BranchMonthlySaleFilte
     >(Prisma.sql`
       SELECT
         a.store_code AS branchCode,
-        COALESCE(b.branch_name, CONCAT('Branch ', a.store_code)) AS branchName,
+        MAX(COALESCE(b.branch_name, CONCAT('Branch ', a.store_code))) AS branchName,
         a.item_code AS itemCode,
-        COALESCE(i.item_name, '') AS itemName,
-        COALESCE(i.department, '') AS department,
-        COALESCE(i.category, '') AS category,
-        COALESCE(i.sub_category, '') AS subCategory,
-        COALESCE(i.brand, '') AS brand,
-        COALESCE(i.exp_imp_sur, '') AS sourcing,
-        COALESCE(i.active_inactive, '') AS status,
-        a.sale_qty AS saleQty,
-        a.gross_sale_value AS grossSaleValue,
-        a.discount_value AS discountValue,
-        a.net_sale_incl_coupon AS netSaleInclCoupon,
-        a.cogs_value AS cogsValue,
-        a.margin_value_incl_coupon AS marginValueInclCoupon
-      FROM agg_sale_month a WITH (NOLOCK)
+        MAX(COALESCE(i.item_name, '')) AS itemName,
+        MAX(COALESCE(i.department, '')) AS department,
+        MAX(COALESCE(i.category, '')) AS category,
+        MAX(COALESCE(i.sub_category, '')) AS subCategory,
+        MAX(COALESCE(i.brand, '')) AS brand,
+        MAX(COALESCE(i.exp_imp_sur, '')) AS sourcing,
+        MAX(COALESCE(i.active_inactive, '')) AS status,
+        SUM(a.sale_qty) AS saleQty,
+        SUM(a.gross_sale_value) AS grossSaleValue,
+        SUM(a.discount_value) AS discountValue,
+        SUM(a.net_sale_value) AS netSaleInclCoupon,
+        SUM(a.cogs_value) AS cogsValue,
+        SUM(a.margin_value_incl_coupon) AS marginValueInclCoupon
+      FROM ${Prisma.raw(source)} a WITH (NOLOCK)
       LEFT JOIN branch_master b WITH (NOLOCK) ON a.store_code = b.branch_code
       LEFT JOIN items i WITH (NOLOCK) ON a.item_code = i.item_code
       WHERE ${whereSql}
-      ORDER BY a.net_sale_incl_coupon DESC
+      GROUP BY a.store_code, a.item_code
+      ORDER BY SUM(a.net_sale_value) DESC
       OFFSET ${offset} ROWS FETCH NEXT ${limit} ROWS ONLY
     `),
   ]);

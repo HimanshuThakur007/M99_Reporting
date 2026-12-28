@@ -1,28 +1,43 @@
 import { stripHiddenColumnsFromWorkbook } from "../../../utils/excelHiddenColumns";
 import { formatActiveFiltersSummary } from "../../../utils/excelActiveFilters";
 import { useState, useMemo, useCallback } from "react";
+import { useQuery } from "@tanstack/react-query";
 import type ExcelJS from "exceljs";
 import { saveAs } from "file-saver";
+import { api } from "../../../services/api";
 import type {
   SupplierPerformanceRow,
   SupplierPerformanceSummary,
 } from "../types/supplierPerformance.types";
-import {
-  initialSupplierPerformanceRows,
-  pinnedBottomSupplierTotal,
-  supplierPerformanceSummary,
-} from "../data/supplierPerformanceData";
+
+interface SupplierPerformanceApiResponse {
+  success: boolean;
+  data: {
+    fyStartYear: number;
+    rows: SupplierPerformanceRow[];
+    summary: SupplierPerformanceSummary;
+  };
+}
 
 export function useSupplierPerformance() {
-  const [rows, setRows] = useState<SupplierPerformanceRow[]>(
-    initialSupplierPerformanceRows
-  );
   const [searchQuery, setSearchQuery] = useState("");
   const [sourcingFilter, setSourcingFilter] = useState<"ALL" | "IMPORT" | "LOCAL">(
     "ALL"
   );
   const [viewMode, setViewMode] = useState<"aggrid" | "excel">("aggrid");
-  const [isLoading, setIsLoading] = useState(false);
+
+  const { data, isFetching, refetch } = useQuery({
+    queryKey: ["supplier-performance"],
+    queryFn: () => api.get<SupplierPerformanceApiResponse>("/reports/supplier-performance"),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  const rows: SupplierPerformanceRow[] = useMemo(
+    () => data?.data?.rows || [],
+    [data]
+  );
+  const isLoading = isFetching;
 
   // Filtered rows
   const filteredData = useMemo(() => {
@@ -50,10 +65,10 @@ export function useSupplierPerformance() {
     });
   }, [rows, sourcingFilter, searchQuery]);
 
-  // Dynamically compute summary from filtered data (or use standard total if unfiltered)
+  // Dynamically compute summary from filtered data (or use backend summary if unfiltered)
   const currentSummary: SupplierPerformanceSummary = useMemo(() => {
-    if (filteredData.length === rows.length) {
-      return supplierPerformanceSummary;
+    if (filteredData.length === rows.length && data?.data?.summary) {
+      return data.data.summary;
     }
 
     const aSku = filteredData.reduce((acc, r) => acc + r.activeSkuCount, 0);
@@ -103,9 +118,6 @@ export function useSupplierPerformance() {
 
   // Pinned bottom row for AG Grid and Excel Table View (Always displayed at pinned bottom!)
   const pinnedBottomRowData: SupplierPerformanceRow[] = useMemo(() => {
-    if (filteredData.length === rows.length) {
-      return [pinnedBottomSupplierTotal];
-    }
     return [
       {
         vendorRank: "TOTAL",
@@ -125,16 +137,12 @@ export function useSupplierPerformance() {
         totalSaleValue: currentSummary.totalSaleValue,
       },
     ];
-  }, [filteredData.length, rows.length, currentSummary]);
+  }, [filteredData.length, currentSummary]);
 
   // Refresh handler
   const refreshData = useCallback(() => {
-    setIsLoading(true);
-    setTimeout(() => {
-      setRows([...initialSupplierPerformanceRows]);
-      setIsLoading(false);
-    }, 400);
-  }, []);
+    void refetch();
+  }, [refetch]);
 
   // Export to Excel matching the exact headers, styling and pinned bottom totals
   const exportToExcel = useCallback(async () => {

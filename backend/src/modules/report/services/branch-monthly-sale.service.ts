@@ -77,6 +77,42 @@ function parseArrayParam(val?: string | string[]): string[] {
     .filter(Boolean);
 }
 
+function getFinMonthCalendarRange(finYearMonth: number): {
+  startDate: string;
+  nextDay: string;
+} {
+  const finYear = Math.floor(finYearMonth / 100);
+  const finMonthNo = finYearMonth % 100;
+  const { calendarYear, calendarMonth } = finToCalendar(finYear, finMonthNo);
+  const startDate = `${calendarYear}-${String(calendarMonth).padStart(2, "0")}-01`;
+  const nextMonthYear = calendarMonth === 12 ? calendarYear + 1 : calendarYear;
+  const nextMonth = calendarMonth === 12 ? 1 : calendarMonth + 1;
+  const nextDay = `${nextMonthYear}-${String(nextMonth).padStart(2, "0")}-01`;
+  return { startDate, nextDay };
+}
+
+export async function resolveSaleSourceForMonth(
+  finYearMonth: number
+): Promise<"agg_sale_day" | "agg_sale_month"> {
+  const { startDate, nextDay } = getFinMonthCalendarRange(finYearMonth);
+  const [asmRows, asdRows] = await Promise.all([
+    prisma.$queryRaw<Array<{ totalQty: number }>>(Prisma.sql`
+      SELECT COALESCE(SUM(sale_qty), 0) AS totalQty
+      FROM agg_sale_month WITH (NOLOCK)
+      WHERE fin_year_month = ${finYearMonth}
+    `),
+    prisma.$queryRaw<Array<{ totalQty: number }>>(Prisma.sql`
+      SELECT COALESCE(SUM(sale_qty), 0) AS totalQty
+      FROM agg_sale_day WITH (NOLOCK)
+      WHERE sale_date >= ${startDate} AND sale_date < ${nextDay}
+    `),
+  ]);
+
+  const asmQty = Number(asmRows[0]?.totalQty || 0);
+  const asdQty = Number(asdRows[0]?.totalQty || 0);
+  return asdQty > asmQty ? "agg_sale_day" : "agg_sale_month";
+}
+
 export async function getAvailableSaleMonths() {
   const cacheKey = "branch_monthly_sale:months";
   const cached = summaryCache.get(cacheKey) as
@@ -84,17 +120,30 @@ export async function getAvailableSaleMonths() {
     | undefined;
   if (cached) return cached;
 
-  const rows = await prisma.$queryRaw<Array<{ finYearMonth: number }>>(Prisma.sql`
-    SELECT DISTINCT fin_year_month AS finYearMonth
-    FROM agg_sale_month WITH (NOLOCK)
-    WHERE fin_month_no BETWEEN 1 AND 12
-    ORDER BY fin_year_month DESC
-  `);
+  const [asmRows, asdRows] = await Promise.all([
+    prisma.$queryRaw<Array<{ finYearMonth: number }>>(Prisma.sql`
+      SELECT DISTINCT fin_year_month AS finYearMonth
+      FROM agg_sale_month WITH (NOLOCK)
+      WHERE fin_month_no BETWEEN 1 AND 12
+    `),
+    prisma.$queryRaw<Array<{ finYearMonth: number }>>(Prisma.sql`
+      SELECT DISTINCT fin_year_month AS finYearMonth
+      FROM agg_sale_day WITH (NOLOCK)
+      WHERE fin_month_no BETWEEN 1 AND 12
+    `),
+  ]);
 
-  const months = rows.map((r) => ({
-    finYearMonth: Number(r.finYearMonth),
-    monthYear: formatFinYearMonth(Number(r.finYearMonth)),
-  }));
+  const uniqueMonths = new Set<number>();
+  for (const r of asmRows || []) uniqueMonths.add(Number(r.finYearMonth));
+  for (const r of asdRows || []) uniqueMonths.add(Number(r.finYearMonth));
+
+  const months = Array.from(uniqueMonths)
+    .filter((ym) => !Number.isNaN(ym) && ym > 0)
+    .sort((a, b) => b - a)
+    .map((finYearMonth) => ({
+      finYearMonth,
+      monthYear: formatFinYearMonth(finYearMonth),
+    }));
   summaryCache.set(cacheKey, months);
   return months;
 }
@@ -102,9 +151,16 @@ export async function getAvailableSaleMonths() {
 export function buildSaleWhereSql(
   finYearMonth: number,
   filters: BranchMonthlySaleFilters,
-  branchCodeOverride?: number
+  branchCodeOverride?: number,
+  source: "agg_sale_month" | "agg_sale_day" = "agg_sale_month"
 ): Prisma.Sql {
-  const conditions: Prisma.Sql[] = [Prisma.sql`a.fin_year_month = ${finYearMonth}`];
+  const conditions: Prisma.Sql[] = [];
+  if (source === "agg_sale_day") {
+    const { startDate, nextDay } = getFinMonthCalendarRange(finYearMonth);
+    conditions.push(Prisma.sql`a.sale_date >= ${startDate} AND a.sale_date < ${nextDay}`);
+  } else {
+    conditions.push(Prisma.sql`a.fin_year_month = ${finYearMonth}`);
+  }
 
   if (branchCodeOverride !== undefined) {
     conditions.push(Prisma.sql`a.store_code = ${branchCodeOverride}`);
@@ -197,7 +253,13 @@ export async function getBranchWiseMonthlySaleData(filters: BranchMonthlySaleFil
   const cached = summaryCache.get(cacheKey);
   if (cached) return cached;
 
-  const whereSql = buildSaleWhereSql(selectedMonthObj.finYearMonth, filters);
+  const source = await resolveSaleSourceForMonth(selectedMonthObj.finYearMonth);
+  const whereSql = buildSaleWhereSql(
+    selectedMonthObj.finYearMonth,
+    filters,
+    undefined,
+    source
+  );
 
   const rawRows = await prisma.$queryRaw<
     Array<{
@@ -227,15 +289,15 @@ export async function getBranchWiseMonthlySaleData(filters: BranchMonthlySaleFil
       SUM(a.sale_qty) AS saleQty,
       SUM(a.gross_sale_value) AS grossSaleValue,
       SUM(a.discount_value) AS discountValue,
-      SUM(a.net_sale_incl_coupon) AS netSaleInclCoupon,
+      SUM(a.net_sale_value) AS netSaleInclCoupon,
       SUM(a.cogs_value) AS cogsValue,
       SUM(a.margin_value_incl_coupon) AS marginValueInclCoupon
-    FROM agg_sale_month a WITH (NOLOCK)
+    FROM ${Prisma.raw(source)} a WITH (NOLOCK)
     LEFT JOIN branch_master b WITH (NOLOCK) ON a.store_code = b.branch_code
     LEFT JOIN items i WITH (NOLOCK) ON a.item_code = i.item_code
     WHERE ${whereSql}
     GROUP BY a.store_code
-    ORDER BY SUM(a.net_sale_incl_coupon) DESC
+    ORDER BY SUM(a.net_sale_value) DESC
   `);
 
   let totalUniqueItems = 0;
@@ -362,7 +424,13 @@ export async function getBranchItemWiseMonthlySaleData(
   const limit = Math.min(2000, Math.max(1, Number(filters.limit) || 100));
   const offset = (page - 1) * limit;
 
-  const whereSql = buildSaleWhereSql(selectedMonthObj.finYearMonth, filters, branchCode);
+  const source = await resolveSaleSourceForMonth(selectedMonthObj.finYearMonth);
+  const whereSql = buildSaleWhereSql(
+    selectedMonthObj.finYearMonth,
+    filters,
+    branchCode,
+    source
+  );
 
   const [branchInfo, totalsRow, pagedRows] = await Promise.all([
     prisma.branchMaster.findUnique({
@@ -388,14 +456,14 @@ export async function getBranchItemWiseMonthlySaleData(
       }>
     >(Prisma.sql`
       SELECT
-        COUNT(*) AS totalRecords,
+        COUNT(DISTINCT a.item_code) AS totalRecords,
         SUM(a.sale_qty) AS totalQty,
         SUM(a.gross_sale_value) AS totalGrossSale,
         SUM(a.discount_value) AS totalDiscount,
-        SUM(a.net_sale_incl_coupon) AS totalNetSale,
+        SUM(a.net_sale_value) AS totalNetSale,
         SUM(a.cogs_value) AS totalCogs,
         SUM(a.margin_value_incl_coupon) AS totalMargin
-      FROM agg_sale_month a WITH (NOLOCK)
+      FROM ${Prisma.raw(source)} a WITH (NOLOCK)
       LEFT JOIN branch_master b WITH (NOLOCK) ON a.store_code = b.branch_code
       LEFT JOIN items i WITH (NOLOCK) ON a.item_code = i.item_code
       WHERE ${whereSql}
@@ -424,28 +492,29 @@ export async function getBranchItemWiseMonthlySaleData(
     >(Prisma.sql`
       SELECT
         a.item_code AS userCode,
-        COALESCE(i.item_name, '') AS itemName,
-        COALESCE(i.item_desc, '') AS itemDesc,
-        COALESCE(i.department, '') AS department,
-        COALESCE(i.category, '') AS category,
-        COALESCE(i.sub_category, '') AS subCategory,
-        COALESCE(i.brand, '') AS brand,
-        COALESCE(i.size, '') AS size,
-        COALESCE(i.packing, '') AS packing,
-        COALESCE(i.supplier_name, '') AS supplierName,
-        COALESCE(i.exp_imp_sur, '') AS itemType,
-        COALESCE(i.active_inactive, '') AS activeInactive,
-        a.sale_qty AS saleQty,
-        a.gross_sale_value AS grossSaleValue,
-        a.discount_value AS discountValue,
-        a.net_sale_incl_coupon AS netSaleInclCoupon,
-        a.cogs_value AS cogsValue,
-        a.margin_value_incl_coupon AS marginValueInclCoupon
-      FROM agg_sale_month a WITH (NOLOCK)
+        MAX(COALESCE(i.item_name, '')) AS itemName,
+        MAX(COALESCE(i.item_desc, '')) AS itemDesc,
+        MAX(COALESCE(i.department, '')) AS department,
+        MAX(COALESCE(i.category, '')) AS category,
+        MAX(COALESCE(i.sub_category, '')) AS subCategory,
+        MAX(COALESCE(i.brand, '')) AS brand,
+        MAX(COALESCE(i.size, '')) AS size,
+        MAX(COALESCE(i.packing, '')) AS packing,
+        MAX(COALESCE(i.supplier_name, '')) AS supplierName,
+        MAX(COALESCE(i.exp_imp_sur, '')) AS itemType,
+        MAX(COALESCE(i.active_inactive, '')) AS activeInactive,
+        SUM(a.sale_qty) AS saleQty,
+        SUM(a.gross_sale_value) AS grossSaleValue,
+        SUM(a.discount_value) AS discountValue,
+        SUM(a.net_sale_value) AS netSaleInclCoupon,
+        SUM(a.cogs_value) AS cogsValue,
+        SUM(a.margin_value_incl_coupon) AS marginValueInclCoupon
+      FROM ${Prisma.raw(source)} a WITH (NOLOCK)
       LEFT JOIN branch_master b WITH (NOLOCK) ON a.store_code = b.branch_code
       LEFT JOIN items i WITH (NOLOCK) ON a.item_code = i.item_code
       WHERE ${whereSql}
-      ORDER BY a.net_sale_incl_coupon DESC
+      GROUP BY a.item_code
+      ORDER BY SUM(a.net_sale_value) DESC
       OFFSET ${offset} ROWS FETCH NEXT ${limit} ROWS ONLY
     `),
   ]);

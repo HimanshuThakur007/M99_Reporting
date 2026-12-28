@@ -35,7 +35,11 @@ function buildWhereClause(
   filters: BranchClosingStockFilters,
   options: { includeBranchSearch?: boolean; includeItemSearch?: boolean; branchCodeOverride?: number } = {}
 ): Prisma.Sql {
-  const conditions: Prisma.Sql[] = [Prisma.sql`mcs.month_year = ${monthYear}`];
+  const conditions: Prisma.Sql[] = [
+    Prisma.sql`mcs.month_year = ${monthYear}`,
+    Prisma.sql`mcs.godown_code <> 28`,
+    Prisma.sql`UPPER(ISNULL(it.department, '')) NOT LIKE 'ASSETS%'`,
+  ];
 
   if (options.branchCodeOverride != null) {
     conditions.push(Prisma.sql`mcs.branch_code = ${Number(options.branchCodeOverride)}`);

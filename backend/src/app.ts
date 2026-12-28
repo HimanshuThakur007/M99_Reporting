@@ -20,14 +20,15 @@ import {
 
 const app = express();
 app.disable("x-powered-by");
+app.set("trust proxy", 1);
 
 app.use(securityHeadersMiddleware);
 app.use(cors());
 app.use(express.json({ limit: "2mb" }));
 app.use(gzipJsonMiddleware);
 
-const authLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 60 });
-const apiLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 600 });
+const authLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 300 });
+const apiLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 2000 });
 
 app.use("/api/auth", authLimiter, authRoutes);
 app.use("/api/users", apiLimiter, userRoutes);

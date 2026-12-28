@@ -2,6 +2,8 @@ import { Prisma } from "@prisma/client";
 import type { Response } from "express";
 import ExcelJS from "exceljs";
 import prisma from "../../../database/prisma";
+import { getDynamicDcsiFiscalContext } from "./monthly-dcsi-ason.service";
+import { resolveSaleSourceForMonth } from "./branch-monthly-sale.service";
 import { sanitizeDateStr } from "../../../utils/sqlHelpers";
 import {
   addActiveFiltersRow,
@@ -283,7 +285,7 @@ async function fetchJoinedPriceRangeItems(params: PriceRangeItemDetailsParams = 
     return { stockSource: "none", stockAsOn: null, rows: [] };
   })();
 
-  const salesPromise = (() => {
+  const salesPromise = (async () => {
     if (hasDateFilter) {
       const dateConds: Prisma.Sql[] = [
         Prisma.sql`item_code IS NOT NULL`,
@@ -296,23 +298,73 @@ async function fetchJoinedPriceRangeItems(params: PriceRangeItemDetailsParams = 
         SELECT
           LTRIM(RTRIM(item_code)) AS itemCode,
           SUM(sale_qty) AS saleQty,
-          SUM(net_sale_incl_coupon) AS saleValue
+          SUM(net_sale_value) AS saleValue
         FROM agg_sale_day WITH (NOLOCK)
         WHERE ${Prisma.join(dateConds, " AND ")}
         GROUP BY LTRIM(RTRIM(item_code))
       `);
     }
 
-    return prisma.$queryRaw<any[]>(Prisma.sql`
-      SELECT
-        LTRIM(RTRIM(item_code)) AS itemCode,
-        SUM(sale_qty) AS saleQty,
-        SUM(net_sale_incl_coupon) AS saleValue
-      FROM agg_sale_month WITH (NOLOCK)
-      WHERE item_code IS NOT NULL
-        AND LTRIM(RTRIM(item_code)) <> ''
-      GROUP BY LTRIM(RTRIM(item_code))
-    `);
+    // For unfiltered view, check current & previous FY months in agg_sale_day vs agg_sale_month
+    // and use whichever source has higher total sale_qty (matching Monthly DCSI Ason).
+    const { asmYearMonths } = getDynamicDcsiFiscalContext();
+    const recentFinYms = asmYearMonths.slice(-2);
+    const asdYms: number[] = [];
+    for (const ym of recentFinYms) {
+      if ((await resolveSaleSourceForMonth(ym)) === "agg_sale_day") {
+        asdYms.push(ym);
+      }
+    }
+
+    const asmExcludeSql =
+      asdYms.length > 0
+        ? Prisma.sql`AND fin_year_month NOT IN (${Prisma.join(asdYms)})`
+        : Prisma.empty;
+
+    const [asmRows, asdRows] = await Promise.all([
+      prisma.$queryRaw<any[]>(Prisma.sql`
+        SELECT
+          LTRIM(RTRIM(item_code)) AS itemCode,
+          SUM(sale_qty) AS saleQty,
+          SUM(net_sale_value) AS saleValue
+        FROM agg_sale_month WITH (NOLOCK)
+        WHERE item_code IS NOT NULL
+          AND LTRIM(RTRIM(item_code)) <> ''
+          ${asmExcludeSql}
+        GROUP BY LTRIM(RTRIM(item_code))
+      `),
+      asdYms.length > 0
+        ? prisma.$queryRaw<any[]>(Prisma.sql`
+            SELECT
+              LTRIM(RTRIM(item_code)) AS itemCode,
+              SUM(sale_qty) AS saleQty,
+              SUM(net_sale_value) AS saleValue
+            FROM agg_sale_day WITH (NOLOCK)
+            WHERE item_code IS NOT NULL
+              AND LTRIM(RTRIM(item_code)) <> ''
+              AND fin_year_month IN (${Prisma.join(asdYms)})
+            GROUP BY LTRIM(RTRIM(item_code))
+          `)
+        : Promise.resolve([]),
+    ]);
+
+    if (asdRows.length === 0) return asmRows;
+    const merged = new Map<string, { itemCode: string; saleQty: number; saleValue: number }>();
+    for (const r of [...asmRows, ...asdRows]) {
+      const code = String(r.itemCode || "");
+      const existing = merged.get(code);
+      if (existing) {
+        existing.saleQty += Number(r.saleQty || 0);
+        existing.saleValue += Number(r.saleValue || 0);
+      } else {
+        merged.set(code, {
+          itemCode: code,
+          saleQty: Number(r.saleQty || 0),
+          saleValue: Number(r.saleValue || 0),
+        });
+      }
+    }
+    return Array.from(merged.values());
   })();
 
   const [itemRows, salesRows, stockResult] = await Promise.all([

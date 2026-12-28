@@ -125,11 +125,11 @@ export async function getVendorSubcatSaleData(query: VendorSubcatSaleQuery) {
           COALESCE(NULLIF(LTRIM(RTRIM(i.department)), ''), 'UNASSIGNED') AS department,
           COALESCE(NULLIF(LTRIM(RTRIM(i.sub_category)), ''), 'UNASSIGNED') AS subCategory,
           SUM(CASE WHEN UPPER(LTRIM(RTRIM(COALESCE(i.exp_imp_sur, '')))) <> 'IMPORT' THEN a.sale_qty ELSE 0 END) AS localQty,
-          SUM(CASE WHEN UPPER(LTRIM(RTRIM(COALESCE(i.exp_imp_sur, '')))) <> 'IMPORT' THEN a.net_sale_incl_coupon ELSE 0 END) AS localSaleValue,
+          SUM(CASE WHEN UPPER(LTRIM(RTRIM(COALESCE(i.exp_imp_sur, '')))) <> 'IMPORT' THEN a.net_sale_value ELSE 0 END) AS localSaleValue,
           SUM(CASE WHEN UPPER(LTRIM(RTRIM(COALESCE(i.exp_imp_sur, '')))) = 'IMPORT' THEN a.sale_qty ELSE 0 END) AS importQty,
-          SUM(CASE WHEN UPPER(LTRIM(RTRIM(COALESCE(i.exp_imp_sur, '')))) = 'IMPORT' THEN a.net_sale_incl_coupon ELSE 0 END) AS importSaleValue,
+          SUM(CASE WHEN UPPER(LTRIM(RTRIM(COALESCE(i.exp_imp_sur, '')))) = 'IMPORT' THEN a.net_sale_value ELSE 0 END) AS importSaleValue,
           SUM(a.sale_qty) AS totalQty,
-          SUM(a.net_sale_incl_coupon) AS totalSaleValue
+          SUM(a.net_sale_value) AS totalSaleValue
         FROM agg_sale_day a WITH (NOLOCK)
         INNER JOIN items i WITH (NOLOCK) ON a.item_code = i.item_code
         WHERE ${whereSql}
@@ -168,11 +168,11 @@ export async function getVendorSubcatSaleData(query: VendorSubcatSaleQuery) {
         COALESCE(NULLIF(LTRIM(RTRIM(i.department)), ''), 'UNASSIGNED') AS department,
         COALESCE(NULLIF(LTRIM(RTRIM(i.sub_category)), ''), 'UNASSIGNED') AS subCategory,
         SUM(CASE WHEN UPPER(LTRIM(RTRIM(COALESCE(i.exp_imp_sur, '')))) <> 'IMPORT' THEN a.sale_qty ELSE 0 END) AS localQty,
-        SUM(CASE WHEN UPPER(LTRIM(RTRIM(COALESCE(i.exp_imp_sur, '')))) <> 'IMPORT' THEN a.net_sale_incl_coupon ELSE 0 END) AS localSaleValue,
+        SUM(CASE WHEN UPPER(LTRIM(RTRIM(COALESCE(i.exp_imp_sur, '')))) <> 'IMPORT' THEN a.net_sale_value ELSE 0 END) AS localSaleValue,
         SUM(CASE WHEN UPPER(LTRIM(RTRIM(COALESCE(i.exp_imp_sur, '')))) = 'IMPORT' THEN a.sale_qty ELSE 0 END) AS importQty,
-        SUM(CASE WHEN UPPER(LTRIM(RTRIM(COALESCE(i.exp_imp_sur, '')))) = 'IMPORT' THEN a.net_sale_incl_coupon ELSE 0 END) AS importSaleValue,
+        SUM(CASE WHEN UPPER(LTRIM(RTRIM(COALESCE(i.exp_imp_sur, '')))) = 'IMPORT' THEN a.net_sale_value ELSE 0 END) AS importSaleValue,
         SUM(a.sale_qty) AS totalQty,
-        SUM(a.net_sale_incl_coupon) AS totalSaleValue
+        SUM(a.net_sale_value) AS totalSaleValue
       FROM agg_sale_day a WITH (NOLOCK)
       INNER JOIN items i WITH (NOLOCK) ON a.item_code = i.item_code
       WHERE ${whereSql}
@@ -180,7 +180,7 @@ export async function getVendorSubcatSaleData(query: VendorSubcatSaleQuery) {
         COALESCE(NULLIF(LTRIM(RTRIM(i.supplier_name)), ''), 'UNASSIGNED'),
         COALESCE(NULLIF(LTRIM(RTRIM(i.department)), ''), 'UNASSIGNED'),
         COALESCE(NULLIF(LTRIM(RTRIM(i.sub_category)), ''), 'UNASSIGNED')
-      ORDER BY SUM(a.net_sale_incl_coupon) DESC
+      ORDER BY SUM(a.net_sale_value) DESC
       OFFSET ${offset} ROWS FETCH NEXT ${limit} ROWS ONLY
     `),
   ]);

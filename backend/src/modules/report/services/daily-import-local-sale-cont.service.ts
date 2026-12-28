@@ -129,7 +129,9 @@ export async function getDailyImportLocalSaleContData(
   aggClauses.push(Prisma.sql`a.sale_date <= ${effectiveEndDate}`);
 
   const hasItemFilters = itemClauses.length > 0;
-  const useSummary = isAggSaleDaySummaryReady();
+  // Query agg_sale_day directly so Daily Import - Local Sale Cont% uses net_sale_value (matching Monthly DCSI Ason),
+  // while agg_sale_day_dept_summary remains on net_sale_incl_coupon for Daily Margin Report.
+  const useSummary = false && isAggSaleDaySummaryReady();
 
   let rawRows: Array<{ saleDate: string; sourcing: string; netSale: number }>;
 
@@ -173,7 +175,7 @@ export async function getDailyImportLocalSaleContData(
           WHEN UPPER(LTRIM(RTRIM(ISNULL(i.exp_imp_sur, '')))) = 'IMPORT' THEN 'IMPORT' 
           ELSE 'LOCAL' 
         END AS sourcing,
-        SUM(a.net_sale_incl_coupon) AS netSale
+        SUM(a.net_sale_value) AS netSale
       FROM agg_sale_day a WITH (NOLOCK)
       ${joinSql} items i WITH (NOLOCK) ON i.item_code = a.item_code
       WHERE ${allWhereSql}

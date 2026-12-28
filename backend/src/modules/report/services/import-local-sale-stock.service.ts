@@ -201,7 +201,7 @@ export async function getImportLocalSaleStockData(
       SELECT
         LTRIM(RTRIM(item_code)) AS itemCode,
         SUM(COALESCE(sale_qty, 0)) AS saleQty,
-        SUM(COALESCE(net_sale_incl_coupon, 0)) AS saleValue
+        SUM(COALESCE(net_sale_value, 0)) AS saleValue
       FROM agg_sale_day WITH (NOLOCK)
       WHERE ${Prisma.join(salesWhere, " AND ")}
       GROUP BY LTRIM(RTRIM(item_code))
