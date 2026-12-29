@@ -484,12 +484,13 @@ export const exportBranchDayDateSaleExcel = async (
 
   const columnDefs = [
     { key: "A", width: 9 },
-    { key: "B", width: 38 },
-    { key: "C", width: 16 },
-    { key: "D", width: 22 },
+    { key: "B", width: 14 },
+    { key: "C", width: 38 },
+    { key: "D", width: 16 },
+    { key: "E", width: 22 },
   ];
   days.forEach((_day: any, idx: number) => {
-    columnDefs.push({ key: getExcelColumnLetter(5 + idx), width: 14 });
+    columnDefs.push({ key: getExcelColumnLetter(6 + idx), width: 14 });
   });
   worksheet.columns = columnDefs;
 
@@ -566,13 +567,13 @@ export const exportBranchDayDateSaleExcel = async (
 
   const row2 = worksheet.getRow(2);
   row2.height = 24;
-  for (let c = 1; c <= 4; c++) {
+  for (let c = 1; c <= 5; c++) {
     const cell = row2.getCell(c);
     cell.fill = headerBlueFill;
     cell.border = thinBorder;
   }
   days.forEach((day: any, idx: number) => {
-    const cell = row2.getCell(5 + idx);
+    const cell = row2.getCell(6 + idx);
     cell.value = day.dayName.toUpperCase();
     cell.font = { name: "Calibri", size: 11, bold: true, color: { argb: "FF1F4E78" } };
     cell.fill = day.isWeekend ? headerPeachFill : headerBlueFill;
@@ -582,7 +583,7 @@ export const exportBranchDayDateSaleExcel = async (
 
   const row3 = worksheet.getRow(3);
   row3.height = 30;
-  ["S.No.", "BRANCH / STORE", "REGION", "TOTAL SALE"].forEach((label, idx) => {
+  ["S.No.", "BRANCH CODE", "BRANCH / STORE", "REGION", "TOTAL SALE"].forEach((label, idx) => {
     const cell = row3.getCell(idx + 1);
     cell.value = label;
     cell.font = { name: "Calibri", size: 11, bold: true, color: { argb: "FF1F4E78" } };
@@ -594,7 +595,7 @@ export const exportBranchDayDateSaleExcel = async (
   const monthsShort = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   days.forEach((day: any, idx: number) => {
     const dateObj = new Date(day.dateStr);
-    const cell = row3.getCell(5 + idx);
+    const cell = row3.getCell(6 + idx);
     cell.value = `${dateObj.getDate()}-${monthsShort[dateObj.getMonth()]}`;
     cell.font = { name: "Calibri", size: 11, bold: true, color: { argb: "FF1F4E78" } };
     cell.fill = day.isWeekend ? headerPeachFill : headerBlueFill;
@@ -624,31 +625,38 @@ export const exportBranchDayDateSaleExcel = async (
     c1.border = thinBorder;
 
     const c2 = row.getCell(2);
-    c2.value = item.storeName || "";
-    c2.alignment = { horizontal: "left", vertical: "middle" };
+    c2.value = item.branchCode ?? "";
+    c2.alignment = { horizontal: "center", vertical: "middle" };
     c2.font = { name: "Calibri", size: 10, bold: true };
     c2.fill = cellGrayFill;
     c2.border = thinBorder;
 
     const c3 = row.getCell(3);
-    c3.value = item.region || "";
-    c3.alignment = { horizontal: "center", vertical: "middle" };
-    c3.font = { name: "Calibri", size: 10 };
+    c3.value = item.storeName || "";
+    c3.alignment = { horizontal: "left", vertical: "middle" };
+    c3.font = { name: "Calibri", size: 10, bold: true };
     c3.fill = cellGrayFill;
     c3.border = thinBorder;
 
     const c4 = row.getCell(4);
-    c4.value = totalSale;
-    c4.numFmt = "#,##0";
-    c4.alignment = { horizontal: "right", vertical: "middle" };
-    c4.font = { name: "Calibri", size: 10, bold: true };
-    c4.fill = cellGreenFill;
+    c4.value = item.region || "";
+    c4.alignment = { horizontal: "center", vertical: "middle" };
+    c4.font = { name: "Calibri", size: 10 };
+    c4.fill = cellGrayFill;
     c4.border = thinBorder;
+
+    const c5 = row.getCell(5);
+    c5.value = totalSale;
+    c5.numFmt = "#,##0";
+    c5.alignment = { horizontal: "right", vertical: "middle" };
+    c5.font = { name: "Calibri", size: 10, bold: true };
+    c5.fill = cellGreenFill;
+    c5.border = thinBorder;
 
     days.forEach((day: any, dIdx: number) => {
       const val = Number(item.sales?.[day.dateStr] || 0);
       dailyTotals[day.dateStr] += val;
-      const cell = row.getCell(5 + dIdx);
+      const cell = row.getCell(6 + dIdx);
       cell.value = val;
       cell.numFmt = "#,##0";
       cell.alignment = { horizontal: "right", vertical: "middle" };
@@ -661,18 +669,18 @@ export const exportBranchDayDateSaleExcel = async (
   const totalRowIdx = 4 + rowData.length;
   const totalRow = worksheet.getRow(totalRowIdx);
   totalRow.height = 24;
-  totalRow.getCell(2).value = `TOTAL (${rowData.length} BRANCHES):`;
-  totalRow.getCell(4).value = totalSaleSum;
-  totalRow.getCell(4).numFmt = "#,##0";
-  for (let c = 1; c <= 4; c++) {
+  totalRow.getCell(3).value = `TOTAL (${rowData.length} BRANCHES):`;
+  totalRow.getCell(5).value = totalSaleSum;
+  totalRow.getCell(5).numFmt = "#,##0";
+  for (let c = 1; c <= 5; c++) {
     const cell = totalRow.getCell(c);
     cell.font = { name: "Calibri", size: 11, bold: true };
     cell.fill = totalRowGreenFill;
     cell.border = doubleBottomBorder;
-    if (c === 2 || c === 4) cell.alignment = { horizontal: "right", vertical: "middle" };
+    if (c === 3 || c === 5) cell.alignment = { horizontal: "right", vertical: "middle" };
   }
   days.forEach((day: any, dIdx: number) => {
-    const cell = totalRow.getCell(5 + dIdx);
+    const cell = totalRow.getCell(6 + dIdx);
     cell.value = dailyTotals[day.dateStr] || 0;
     cell.numFmt = "#,##0";
     cell.font = { name: "Calibri", size: 11, bold: true };
@@ -684,22 +692,22 @@ export const exportBranchDayDateSaleExcel = async (
   const grandTotalRowIdx = totalRowIdx + 1;
   const grandTotalRow = worksheet.getRow(grandTotalRowIdx);
   grandTotalRow.height = 24;
-  grandTotalRow.getCell(3).value = "GRAND TOTAL";
-  grandTotalRow.getCell(3).font = { name: "Calibri", size: 11, bold: true, color: { argb: "FF1F4E78" } };
-  grandTotalRow.getCell(3).fill = headerBlueFill;
-  grandTotalRow.getCell(3).alignment = { horizontal: "center", vertical: "middle" };
-  grandTotalRow.getCell(3).border = doubleBottomBorder;
-
-  grandTotalRow.getCell(4).value = totalSaleSum;
-  grandTotalRow.getCell(4).numFmt = "#,##0";
-  grandTotalRow.getCell(4).font = { name: "Calibri", size: 11, bold: true };
+  grandTotalRow.getCell(4).value = "GRAND TOTAL";
+  grandTotalRow.getCell(4).font = { name: "Calibri", size: 11, bold: true, color: { argb: "FF1F4E78" } };
   grandTotalRow.getCell(4).fill = headerBlueFill;
-  grandTotalRow.getCell(4).alignment = { horizontal: "right", vertical: "middle" };
+  grandTotalRow.getCell(4).alignment = { horizontal: "center", vertical: "middle" };
   grandTotalRow.getCell(4).border = doubleBottomBorder;
+
+  grandTotalRow.getCell(5).value = totalSaleSum;
+  grandTotalRow.getCell(5).numFmt = "#,##0";
+  grandTotalRow.getCell(5).font = { name: "Calibri", size: 11, bold: true };
+  grandTotalRow.getCell(5).fill = headerBlueFill;
+  grandTotalRow.getCell(5).alignment = { horizontal: "right", vertical: "middle" };
+  grandTotalRow.getCell(5).border = doubleBottomBorder;
 
   for (let i = 0; i < days.length; i++) {
     const day = days[i];
-    const colIdx = 5 + i;
+    const colIdx = 6 + i;
     if (day.dayName.toUpperCase() === "SAT") {
       const cell = grandTotalRow.getCell(colIdx);
       cell.value = "WEEKEND TOTAL";
@@ -721,7 +729,7 @@ export const exportBranchDayDateSaleExcel = async (
     }
   }
 
-  worksheet.views = [{ state: "frozen", xSplit: 4, ySplit: 3, showGridLines: true }];
+  worksheet.views = [{ state: "frozen", xSplit: 5, ySplit: 3, showGridLines: true }];
 
   await workbook.xlsx.write(res);
   res.end();

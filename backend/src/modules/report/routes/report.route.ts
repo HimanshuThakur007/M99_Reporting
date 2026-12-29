@@ -1,5 +1,6 @@
 import { Router } from "express";
-import multer from "multer";
+import { authenticate, authorizeRoles } from "../../../middleware/auth.middleware";
+import { createSpreadsheetUpload } from "../../../middleware/upload.middleware";
 import {
   getBranchMaster,
   getSchemeReport,
@@ -85,7 +86,9 @@ import {
 import { getImportLocalSaleStockHandler } from "../controllers/import-local-sale-stock.controller";
 
 const router = Router();
-const upload = multer({ dest: "uploads/" });
+const upload = createSpreadsheetUpload(25 * 1024 * 1024);
+
+router.use(authenticate);
 
 router.get("/branch-master", getBranchMaster);
 router.get("/scheme-report", getSchemeReport);
@@ -95,25 +98,26 @@ router.get("/dashboard-summary", getDashboardSummary);
 router.get("/export-excel", exportReportExcel);
 router.post("/chatbot", queryChatbot);
 router.get("/column-visibility", getColumnVisibility);
-router.post("/column-visibility", saveColumnVisibility);
+router.post("/column-visibility", authorizeRoles("ADMIN"), saveColumnVisibility);
 router.get("/target-achievement", getTargetAchievement);
-router.post("/target-config", saveTargetConfigController);
+router.post("/target-config", authorizeRoles("ADMIN", "MANAGER"), saveTargetConfigController);
 router.get("/day-wise-store-sale", getDayWiseStoreSale);
-router.post("/day-wise-store-sale/sync", syncDayWiseStoreSale);
+router.post("/day-wise-store-sale/sync", authorizeRoles("ADMIN"), syncDayWiseStoreSale);
 
 // Store Targets & Store Achievements routes
 router.get("/store-targets", getStoreTargetsHandler);
-router.post("/store-achievements/sync", syncStoreAchievementsHandler);
+router.post("/store-achievements/sync", authorizeRoles("ADMIN"), syncStoreAchievementsHandler);
 router.get("/store-achievements", getStoreAchievementsListHandler);
 router.get("/store-target-vs-ach-data", getTargetVsAchievementJoinedHandler);
-router.get("/debug-raw-logic-query", debugRawLogicQueryHandler);
-router.post("/store-targets", saveStoreTargetHandler);
+router.get("/debug-raw-logic-query", authorizeRoles("ADMIN"), debugRawLogicQueryHandler);
+router.post("/store-targets", authorizeRoles("ADMIN", "MANAGER"), saveStoreTargetHandler);
 router.post(
   "/upload-store-targets",
+  authorizeRoles("ADMIN", "MANAGER"),
   upload.single("file"),
   uploadStoreTargetsHandler,
 );
-router.delete("/store-targets/:id", deleteStoreTargetHandler);
+router.delete("/store-targets/:id", authorizeRoles("ADMIN", "MANAGER"), deleteStoreTargetHandler);
 router.get("/store-targets/branches", getStoreBranchesHandler);
 router.get("/store-targets/template", downloadStoreTargetTemplateHandler);
 

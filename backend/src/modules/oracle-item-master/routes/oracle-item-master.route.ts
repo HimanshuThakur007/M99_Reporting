@@ -2,7 +2,6 @@ import { Router } from "express";
 import {
   authenticate,
   authorizeRoles,
-  optionalAuthenticate,
 } from "../../../middleware/auth.middleware";
 import {
   getOracleItemMasterHandler,
@@ -15,14 +14,15 @@ import {
 
 const router = Router();
 
-router.get("/", optionalAuthenticate, getOracleItemMasterHandler);
+router.use(authenticate);
+
+router.get("/", getOracleItemMasterHandler);
 router.get("/status", getOracleItemMasterStatusHandler);
-router.post("/sync", syncOracleItemMasterHandler);
-router.get("/export", optionalAuthenticate, exportOracleItemMasterExcelHandler);
-router.get("/column-access", authenticate, getOracleItemMasterColumnAccessHandler);
+router.post("/sync", authorizeRoles("ADMIN"), syncOracleItemMasterHandler);
+router.get("/export", exportOracleItemMasterExcelHandler);
+router.get("/column-access", getOracleItemMasterColumnAccessHandler);
 router.put(
   "/column-access",
-  authenticate,
   authorizeRoles("ADMIN"),
   saveOracleItemMasterColumnAccessHandler
 );

@@ -1,5 +1,6 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { getStoredAuthToken } from "../../../services/api";
 import {
   fetchClosingStockDimensionSummary,
   fetchClosingStockDimensionItems,
@@ -174,7 +175,7 @@ export const useClosingStockDimension = (dimension: ClosingStockDimension) => {
         apiFilterParams,
         selectedGroup?.groupKey
       );
-      const token = localStorage.getItem("token") || sessionStorage.getItem("token");
+      const token = getStoredAuthToken();
       const headers: Record<string, string> = {};
       if (token) headers["Authorization"] = `Bearer ${token}`;
 

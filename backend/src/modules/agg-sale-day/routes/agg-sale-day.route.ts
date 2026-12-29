@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { authenticate, authorizeRoles } from "../../../middleware/auth.middleware";
 import {
   getAggSaleDay,
   exportAggSaleDayExcel,
@@ -9,10 +10,12 @@ import {
 
 const router = Router();
 
+router.use(authenticate);
+
 router.get("/", getAggSaleDay);
 router.get("/export", exportAggSaleDayExcel);
-router.post("/sync", syncAggSaleDayHandler);
+router.post("/sync", authorizeRoles("ADMIN"), syncAggSaleDayHandler);
 router.get("/status", getAggSaleDayStatusHandler);
-router.post("/cleanup", cleanupAggSaleDayHandler);
+router.post("/cleanup", authorizeRoles("ADMIN"), cleanupAggSaleDayHandler);
 
 export default router;

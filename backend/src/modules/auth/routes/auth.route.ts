@@ -7,11 +7,11 @@ import {
   me,
   register,
 } from "../controllers/auth.controller";
-import { authenticate } from "../../../middleware/auth.middleware";
+import { authenticate, authorizeRoles } from "../../../middleware/auth.middleware";
 
 const router = Router();
 
-router.post("/register", register);
+router.post("/register", authenticate, authorizeRoles("ADMIN"), register);
 router.post("/login", login);
 router.get("/roles", getRoles);
 

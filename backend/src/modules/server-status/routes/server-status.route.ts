@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { authenticate, authorizeRoles } from "../../../middleware/auth.middleware";
 import {
   getServerStatus,
   getDatabaseTables,
@@ -7,6 +8,8 @@ import {
 } from "../controllers/server-status.controller";
 
 const router = Router();
+
+router.use(authenticate, authorizeRoles("ADMIN"));
 
 // Connection health check & server status
 router.get("/status", getServerStatus);

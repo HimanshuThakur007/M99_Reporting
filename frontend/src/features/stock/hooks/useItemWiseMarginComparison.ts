@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { getStoredAuthToken } from "../../../services/api";
 import { useLocalReportFilters } from "../../../hooks/useLocalReportFilters";
 import { getDefaultLast3MonthsRange } from "../../../utils/dateRangeHelpers";
 import {
@@ -158,7 +159,10 @@ export const useItemWiseMarginComparison = (active = true) => {
     try {
       setIsExporting(true);
       const url = getItemMarginComparisonExportUrl(queryParams);
-      const response = await fetch(url);
+      const token = getStoredAuthToken();
+      const response = await fetch(url, {
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      });
       if (!response.ok) {
         throw new Error(`Export failed with status ${response.status}`);
       }

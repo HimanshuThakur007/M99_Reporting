@@ -1,5 +1,4 @@
 import dotenv from "dotenv";
-import crypto from "crypto";
 import path from "path";
 import fs from "fs";
 
@@ -56,21 +55,32 @@ function resolveDatabaseUrl(): string {
 }
 const resolvedDatabaseUrl = resolveDatabaseUrl();
 
+const nodeEnv = cleanEnvString(process.env.NODE_ENV) || "development";
+const jwtSecret = cleanEnvString(process.env.JWT_SECRET);
+if (!jwtSecret) {
+  throw new Error("JWT_SECRET environment variable is required.");
+}
+
 export const env = {
   PORT: Number(process.env.PORT) || 5000,
-  NODE_ENV: cleanEnvString(process.env.NODE_ENV) || "development",
+  NODE_ENV: nodeEnv,
+  CORS_ORIGINS: (
+    cleanEnvString(process.env.CORS_ORIGINS) ||
+    "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000"
+  )
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean),
   DB_HOST: rawDbHost,
   DB_PORT: rawDbPort,
   DB_USER: rawDbUser,
   DB_PASSWORD: rawDbPass,
   DB_NAME: rawDbName,
   DATABASE_URL: resolvedDatabaseUrl,
-  JWT_SECRET:
-    cleanEnvString(process.env.JWT_SECRET) ??
-    crypto.randomBytes(64).toString("hex"),
-  FTP_HOST: cleanEnvString(process.env.FTP_HOST) ?? "20.235.75.118",
-  FTP_USER: cleanEnvString(process.env.FTP_USER) ?? "Azureuser",
-  FTP_PASS: cleanEnvString(process.env.FTP_PASS) ?? "Wind0wsAzuredb",
+  JWT_SECRET: jwtSecret,
+  FTP_HOST: cleanEnvString(process.env.FTP_HOST) ?? "",
+  FTP_USER: cleanEnvString(process.env.FTP_USER) ?? "",
+  FTP_PASS: cleanEnvString(process.env.FTP_PASS) ?? "",
   BRANCH_SYNC_API_URL:
     cleanEnvString(process.env.BRANCH_SYNC_API_URL) ||
     "https://www.market99.tech/api/branchmaster",
@@ -83,10 +93,10 @@ export const env = {
   LOADED_ENV_PATH: loadedEnvPath,
 
   // External Remote MSSQL Server Configuration
-  MSSQL_HOST: cleanEnvString(process.env.MSSQL_HOST) || "10.1.50.5",
+  MSSQL_HOST: cleanEnvString(process.env.MSSQL_HOST) || "",
   MSSQL_PORT: Number(process.env.MSSQL_PORT) || 1433,
-  MSSQL_USERNAME: cleanEnvString(process.env.MSSQL_USERNAME) || "sa",
-  MSSQL_PASSWORD: cleanEnvString(process.env.MSSQL_PASSWORD) || "Market@99",
+  MSSQL_USERNAME: cleanEnvString(process.env.MSSQL_USERNAME) || "",
+  MSSQL_PASSWORD: cleanEnvString(process.env.MSSQL_PASSWORD) || "",
   MSSQL_DATABASE: cleanEnvString(process.env.MSSQL_DATABASE) || "cpdb",
   MSSQL_DATABASE2: cleanEnvString(process.env.MSSQL_DATABASE2) || "LOGICDBS99",
   MSSQL_ENCRYPT:

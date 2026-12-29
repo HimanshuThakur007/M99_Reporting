@@ -594,13 +594,15 @@ export const getDayWiseStoreSaleReport = async (query: {
             GROUP BY a.store_code, a.sale_date
           `),
       prisma.branchMaster.findMany({
-        select: { branchCode: true, branchName: true, state: true },
+        select: { branchCode: true, branchName: true, shortName: true, state: true },
       }),
       prisma.storeTarget.findMany({
-        where: { monthYear: { in: [norm.textFormat, norm.dashFormat, "OCT-2026"] } },
         select: { branchCode: true, storeName: true },
       }),
     ]);
+
+    const normalizeStoreKey = (name: string) =>
+      String(name || "").trim().toUpperCase().replace(/\s+/g, " ");
 
     const codeToNames = new Map<number, string[]>();
     for (const b of branchMasters) {
@@ -608,21 +610,22 @@ export const getDayWiseStoreSaleReport = async (query: {
         branchName: b.branchName || `Branch ${b.branchCode}`,
         state: b.state || "GENERAL",
       });
-      if (b.branchName) {
-        const list = codeToNames.get(b.branchCode) || [];
-        const upper = b.branchName.trim().toUpperCase();
-        list.push(upper);
-        codeToNames.set(b.branchCode, list);
-        nameToCode.set(upper, b.branchCode);
+      const list = codeToNames.get(b.branchCode) || [];
+      for (const rawName of [b.branchName, b.shortName]) {
+        if (!rawName) continue;
+        const upper = normalizeStoreKey(rawName);
+        if (upper && !list.includes(upper)) list.push(upper);
+        if (upper) nameToCode.set(upper, b.branchCode);
       }
+      codeToNames.set(b.branchCode, list);
     }
     for (const t of targetRows) {
       if (t.storeName) {
         const list = codeToNames.get(t.branchCode) || [];
-        const upper = t.storeName.trim().toUpperCase();
-        if (!list.includes(upper)) list.push(upper);
+        const upper = normalizeStoreKey(t.storeName);
+        if (upper && !list.includes(upper)) list.push(upper);
         codeToNames.set(t.branchCode, list);
-        if (!nameToCode.has(upper)) nameToCode.set(upper, t.branchCode);
+        if (upper && !nameToCode.has(upper)) nameToCode.set(upper, t.branchCode);
       }
     }
 
@@ -711,14 +714,24 @@ export const getDayWiseStoreSaleReport = async (query: {
     }
   }
 
-  const rowData = filteredStores.map((s: any) => {
+  const seenBranchCodes = new Set<number>();
+  const seenStoreKeys = new Set<string>();
+  const rowData: any[] = [];
+
+  for (const s of filteredStores as any[]) {
     const salesMap: Record<string, number> = {};
     let filteredTotalSale = 0;
-    const storeKey = String(s.storeName || "").trim().toUpperCase();
+    const storeKey = String(s.storeName || "").trim().toUpperCase().replace(/\s+/g, " ");
     matchedStoreNamesInAgg.add(storeKey);
-    const resolvedCode = nameToCode.get(storeKey);
+    let resolvedCode = nameToCode.get(storeKey);
+    if (resolvedCode === undefined) {
+      const branchNumMatch = /^BRANCH\s+(\d+)$/.exec(storeKey);
+      if (branchNumMatch) resolvedCode = Number(branchNumMatch[1]);
+    }
     if (resolvedCode !== undefined) matchedStoreCodesInAgg.add(resolvedCode);
-    const extraMap = aggSalesByStoreName.get(storeKey);
+    const extraMap =
+      (resolvedCode !== undefined ? aggSalesByStoreCode.get(resolvedCode) : undefined) ||
+      aggSalesByStoreName.get(storeKey);
 
     if (hasItemFilters) {
       if (extraMap) {
@@ -776,9 +789,15 @@ export const getDayWiseStoreSaleReport = async (query: {
     }
     const achievePercent = resolvedTarget > 0 ? totalSale / resolvedTarget : 0;
 
-    return {
+    if (resolvedCode !== undefined && seenBranchCodes.has(resolvedCode)) continue;
+    if (seenStoreKeys.has(storeKey)) continue;
+    if (resolvedCode !== undefined) seenBranchCodes.add(resolvedCode);
+    seenStoreKeys.add(storeKey);
+
+    rowData.push({
       id: s.id,
-      srNo: s.srNo,
+      srNo: rowData.length + 1,
+      branchCode: resolvedCode ?? null,
       storeName: s.storeName,
       region: s.region,
       prevYearSale: s.prevYearSale,
@@ -786,16 +805,17 @@ export const getDayWiseStoreSaleReport = async (query: {
       totalSale,
       achievePercent,
       sales: salesMap,
-    };
-  });
+    });
+  }
 
   // Include any branch present in agg_sale_day that was not in day_wise_store_sales
   for (const [code, codeMap] of aggSalesByStoreCode.entries()) {
     if (branchCodesFilter.length > 0 && !branchCodesFilter.includes(code)) continue;
+    if (seenBranchCodes.has(code) || matchedStoreCodesInAgg.has(code)) continue;
     const bm = branchMasterByCode.get(code);
     const storeName = bm?.branchName || `Branch ${code}`;
-    const upperName = storeName.trim().toUpperCase();
-    if (matchedStoreCodesInAgg.has(code) || matchedStoreNamesInAgg.has(upperName)) continue;
+    const upperName = storeName.trim().toUpperCase().replace(/\s+/g, " ");
+    if (seenStoreKeys.has(upperName) || matchedStoreNamesInAgg.has(upperName)) continue;
     const region = (bm?.state || "GENERAL").trim();
     if (regionsFilter.size > 0 && !regionsFilter.has(region.toUpperCase())) continue;
 
@@ -810,9 +830,12 @@ export const getDayWiseStoreSaleReport = async (query: {
     }
     if (totalSale === 0 && Object.keys(salesMap).length === 0) continue;
 
+    seenBranchCodes.add(code);
+    seenStoreKeys.add(upperName);
     rowData.push({
       id: -code,
       srNo: rowData.length + 1,
+      branchCode: code,
       storeName,
       region,
       prevYearSale: 0,

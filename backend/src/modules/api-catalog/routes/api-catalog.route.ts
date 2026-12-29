@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { authenticate, authorizeRoles } from "../../../middleware/auth.middleware";
 import {
   getApiCatalogHandler,
   syncApiCatalogHandler,
@@ -6,7 +7,9 @@ import {
 
 const router = Router();
 
+router.use(authenticate);
+
 router.get("/", getApiCatalogHandler);
-router.post("/sync", syncApiCatalogHandler);
+router.post("/sync", authorizeRoles("ADMIN"), syncApiCatalogHandler);
 
 export default router;

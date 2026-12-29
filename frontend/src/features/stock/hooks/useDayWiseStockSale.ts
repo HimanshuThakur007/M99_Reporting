@@ -1,5 +1,6 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { getStoredAuthToken } from "../../../services/api";
 import type { OptionType } from "../../../context/FilterContext";
 import {
   fetchDayWiseStockSaleReport,
@@ -184,7 +185,10 @@ export const useDayWiseStockSale = () => {
       };
 
       const url = getDayWiseStockSaleExportUrl(exportParams);
-      const response = await fetch(url);
+      const token = getStoredAuthToken();
+      const response = await fetch(url, {
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      });
       if (!response.ok) {
         throw new Error(`Export failed with status ${response.status}`);
       }

@@ -22,7 +22,7 @@ import {
   type ApiCatalogItem,
   type ApiCatalogStats,
 } from "../services/apiCatalog.api";
-import { API_BASE_URL } from "../../../services/api";
+import { API_BASE_URL, getStoredAuthToken } from "../../../services/api";
 import { useTheme } from "../../../context/ThemeContext";
 import ErpLoader from "../../../components/ui/ErpLoader";
 
@@ -201,10 +201,12 @@ export default function ApiCatalogPage() {
         .replace(":tableName", "Branch_Mst")
         .replace(":id", "1");
 
+      const token = getStoredAuthToken();
       const options: RequestInit = {
         method: apiItem.method,
         headers: {
           "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
           ...(apiItem.headers || {}),
         },
       };

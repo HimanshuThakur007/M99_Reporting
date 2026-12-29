@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { api, API_BASE_URL } from "../../../services/api";
+import { api, API_BASE_URL, getStoredAuthToken } from "../../../services/api";
 import { useLocalReportFilters } from "../../../hooks/useLocalReportFilters";
 
 export interface DayConfig {
@@ -174,7 +174,7 @@ export function useDayWiseOpeningStockSale() {
       if (hiddenColumns && hiddenColumns.size > 0) {
         params.set("hiddenColumns", Array.from(hiddenColumns).join(","));
       }
-      const token = localStorage.getItem("token");
+      const token = getStoredAuthToken();
       const url = `${API_BASE_URL}/reports/day-wise-opening-stock-sale/export-excel?${params.toString()}`;
       const response = await fetch(url, {
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
