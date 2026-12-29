@@ -5,3 +5,4 @@ dist/
 *.local
 backend/uploads/
 backend/con.txt
+*.apk

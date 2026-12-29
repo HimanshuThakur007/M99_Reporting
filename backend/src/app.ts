@@ -11,7 +11,9 @@ import aggSaleMonthRoutes from "./modules/agg-sale-month/routes/agg-sale-month.r
 import aggSaleDayRoutes from "./modules/agg-sale-day/routes/agg-sale-day.route";
 import apiCatalogRoutes from "./modules/api-catalog/routes/api-catalog.route";
 import oracleItemMasterRoutes from "./modules/oracle-item-master/routes/oracle-item-master.route";
+import downloadRoutes from "./modules/download/download.route";
 import { errorMiddleware } from "./middleware/error.middleware";
+import { env } from "./config/env";
 import {
   securityHeadersMiddleware,
   gzipJsonMiddleware,
@@ -23,34 +25,54 @@ app.disable("x-powered-by");
 app.set("trust proxy", 1);
 
 app.use(securityHeadersMiddleware);
-app.use(cors());
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Allow non-browser / same-origin requests without an Origin header
+      if (!origin) {
+        callback(null, true);
+        return;
+      }
+      if (env.CORS_ORIGINS.includes("*") || env.CORS_ORIGINS.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+      callback(new Error(`Origin ${origin} not allowed by CORS`));
+    },
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+  }),
+);
 app.use(express.json({ limit: "2mb" }));
 app.use(gzipJsonMiddleware);
 
-const authLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 300 });
+const authLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 120 });
 const apiLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 2000 });
 
 app.use("/api/auth", authLimiter, authRoutes);
 app.use("/api/users", apiLimiter, userRoutes);
 app.use("/api/roles", apiLimiter, roleRoutes);
 app.use("/api/reports", apiLimiter, reportRoutes);
-app.use("/api/sync", syncRoutes);
-app.use("/api/stock", stockRoutes);
-app.use("/api/external-server", serverStatusRoutes);
-app.use("/api/agg-sale-month", aggSaleMonthRoutes);
-app.use("/api/agg-sale-day", aggSaleDayRoutes);
-app.use("/api/oracle-item-master", oracleItemMasterRoutes);
-app.use("/api/api-catalog", apiCatalogRoutes);
-app.use("/api-catalog", apiCatalogRoutes);
+app.use("/api/sync", apiLimiter, syncRoutes);
+app.use("/api/stock", apiLimiter, stockRoutes);
+app.use("/api/external-server", apiLimiter, serverStatusRoutes);
+app.use("/api/agg-sale-month", apiLimiter, aggSaleMonthRoutes);
+app.use("/api/agg-sale-day", apiLimiter, aggSaleDayRoutes);
+app.use("/api/oracle-item-master", apiLimiter, oracleItemMasterRoutes);
+app.use("/api/api-catalog", apiLimiter, apiCatalogRoutes);
+app.use("/api-catalog", apiLimiter, apiCatalogRoutes);
+app.use("/api/download", apiLimiter, downloadRoutes);
+app.use("/download", apiLimiter, downloadRoutes);
 
 // Direct mounts for backward compatibility
-app.use("/agg-sale-month", aggSaleMonthRoutes);
-app.use("/agg-sale-day", aggSaleDayRoutes);
-app.use("/oracle-item-master", oracleItemMasterRoutes);
-app.use("/stock", stockRoutes);
-app.use("/reports", reportRoutes);
-app.use("/api", reportRoutes);
-app.use("/", reportRoutes);
+app.use("/agg-sale-month", apiLimiter, aggSaleMonthRoutes);
+app.use("/agg-sale-day", apiLimiter, aggSaleDayRoutes);
+app.use("/oracle-item-master", apiLimiter, oracleItemMasterRoutes);
+app.use("/stock", apiLimiter, stockRoutes);
+app.use("/reports", apiLimiter, reportRoutes);
+app.use("/api", apiLimiter, reportRoutes);
+app.use("/", apiLimiter, reportRoutes);
 
 app.use(errorMiddleware);
 
