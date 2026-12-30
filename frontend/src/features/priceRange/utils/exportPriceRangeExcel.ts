@@ -54,6 +54,7 @@ export async function downloadPriceRangeExcel(
   const queryStr = params.toString();
   const url = `${API_BASE_URL}${endpointPath}${queryStr ? `?${queryStr}` : ""}`;
   const response = await fetch(url, {
+    credentials: "include",
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
   });
 

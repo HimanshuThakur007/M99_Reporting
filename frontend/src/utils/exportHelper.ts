@@ -56,7 +56,7 @@ export const triggerExcelExport = async (
     headers["Authorization"] = `Bearer ${token}`;
   }
 
-  const response = await fetch(url, { headers });
+  const response = await fetch(url, { headers, credentials: "include" });
   if (!response.ok) {
     let errMsg = `Export failed with status ${response.status}`;
     try {

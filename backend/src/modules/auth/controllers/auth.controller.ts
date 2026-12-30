@@ -7,8 +7,9 @@ import {
   loginSchema,
   registerSchema,
 } from "../schemas/auth.schema";
-import { AuthenticatedRequest } from "../../../middleware/auth.middleware";
+import { AuthenticatedRequest, extractAuthToken } from "../../../middleware/auth.middleware";
 import { revokeToken } from "../utils/tokenBlacklist";
+import { clearAuthCookie, setAuthCookie } from "../utils/authCookie";
 
 export const register = async (req: Request, res: Response) => {
   try {
@@ -54,7 +55,21 @@ export const login = async (req: Request, res: Response) => {
       return;
     }
 
-    res.status(200).json(result);
+    if (result.data?.token) {
+      setAuthCookie(req, res, result.data.token);
+    }
+
+    res.status(200).json({
+      success: result.success,
+      message: result.message,
+      data: result.data
+        ? {
+            user: result.data.user,
+            permissions: result.data.permissions,
+            expiresIn: result.data.expiresIn,
+          }
+        : undefined,
+    });
   } catch (error: any) {
     if (error instanceof ZodError) {
       res.status(400).json({
@@ -134,14 +149,12 @@ export const changePassword = async (
 };
 
 export const logout = async (req: AuthenticatedRequest, res: Response) => {
-  const authHeader = req.headers.authorization;
-  if (authHeader && authHeader.startsWith("Bearer ")) {
-    const token = authHeader.slice(7).trim();
-    if (token) {
-      const decoded = jwt.decode(token) as { exp?: number } | null;
-      revokeToken(token, decoded?.exp);
-    }
+  const token = extractAuthToken(req);
+  if (token) {
+    const decoded = jwt.decode(token) as { exp?: number } | null;
+    await revokeToken(token, decoded?.exp);
   }
+  clearAuthCookie(req, res);
 
   res.status(200).json({
     success: true,

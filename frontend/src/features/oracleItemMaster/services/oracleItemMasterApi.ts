@@ -52,6 +52,7 @@ export async function downloadOracleItemMasterExcel(
   const url = `${API_BASE_URL}/oracle-item-master/export?${qs}`;
   const token = getStoredAuthToken();
   const res = await fetch(url, {
+    credentials: "include",
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
   });
   if (!res.ok) {

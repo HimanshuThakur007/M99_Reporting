@@ -18,6 +18,7 @@ import {
   securityHeadersMiddleware,
   gzipJsonMiddleware,
   createRateLimiter,
+  createPersistentRateLimiter,
 } from "./middleware/security.middleware";
 
 const app = express();
@@ -25,6 +26,12 @@ app.disable("x-powered-by");
 app.set("trust proxy", 1);
 
 app.use(securityHeadersMiddleware);
+if (env.NODE_ENV === "production" && env.CORS_ORIGINS.includes("*")) {
+  console.warn(
+    "[Security] CORS_ORIGINS includes '*' in production. Set explicit origin URLs in backend/.env.",
+  );
+}
+
 app.use(
   cors({
     origin: (origin, callback) => {
@@ -33,7 +40,11 @@ app.use(
         callback(null, true);
         return;
       }
-      if (env.CORS_ORIGINS.includes("*") || env.CORS_ORIGINS.includes(origin)) {
+      if (env.CORS_ORIGINS.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+      if (env.NODE_ENV !== "production" && env.CORS_ORIGINS.includes("*")) {
         callback(null, true);
         return;
       }
@@ -47,7 +58,11 @@ app.use(
 app.use(express.json({ limit: "2mb" }));
 app.use(gzipJsonMiddleware);
 
-const authLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 120 });
+const authLimiter = createPersistentRateLimiter({
+  prefix: "auth",
+  windowMs: 60_000,
+  maxRequests: 120,
+});
 const apiLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 2000 });
 
 app.use("/api/auth", authLimiter, authRoutes);

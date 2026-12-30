@@ -161,6 +161,7 @@ export const useItemWiseMarginComparison = (active = true) => {
       const url = getItemMarginComparisonExportUrl(queryParams);
       const token = getStoredAuthToken();
       const response = await fetch(url, {
+        credentials: "include",
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
       if (!response.ok) {

@@ -31,6 +31,27 @@ export async function ensureAllTablesExist() {
       END
     `);
 
+    // 0b. Persistent revoked JWT tokens & shared auth rate limits
+    await prisma.$executeRawUnsafe(`
+      IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'revoked_tokens')
+      BEGIN
+        CREATE TABLE revoked_tokens (
+          token_hash NVARCHAR(64) PRIMARY KEY,
+          expires_at DATETIME2 NOT NULL
+        );
+        CREATE INDEX idx_revoked_tokens_expires_at ON revoked_tokens (expires_at);
+      END
+
+      IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'rate_limit_buckets')
+      BEGIN
+        CREATE TABLE rate_limit_buckets (
+          bucket_key NVARCHAR(255) PRIMARY KEY,
+          hit_count INT NOT NULL,
+          reset_at_ms BIGINT NOT NULL
+        );
+      END
+    `);
+
     const roleCount = await prisma.role.count();
     if (roleCount === 0) {
       await prisma.role.createMany({

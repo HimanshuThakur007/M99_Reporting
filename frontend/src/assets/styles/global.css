@@ -11,6 +11,9 @@
   --color-accent-hover: var(--color-accent-hover, #1c3570);
   --color-accent-light: var(--color-accent-light, #eef2fa);
   --color-accent-border: var(--color-accent-border, #dce3f5);
+  --color-slate-250: #d7e0eb;
+  --color-slate-750: #283548;
+  --color-slate-850: #162032;
 }
 
 /* Tailwind v4 Theme Configuration */

@@ -187,6 +187,7 @@ export const useDayWiseStockSale = () => {
       const url = getDayWiseStockSaleExportUrl(exportParams);
       const token = getStoredAuthToken();
       const response = await fetch(url, {
+        credentials: "include",
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
       if (!response.ok) {

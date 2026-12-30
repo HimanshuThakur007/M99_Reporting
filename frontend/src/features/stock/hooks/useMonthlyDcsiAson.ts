@@ -141,7 +141,7 @@ export const useMonthlyDcsiAson = () => {
       const headers: Record<string, string> = {};
       if (token) headers["Authorization"] = `Bearer ${token}`;
 
-      const response = await fetch(url, { headers });
+      const response = await fetch(url, { headers, credentials: "include" });
       if (!response.ok) throw new Error(`Export failed (${response.status})`);
 
       const blob = await response.blob();

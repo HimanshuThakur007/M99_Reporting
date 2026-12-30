@@ -177,6 +177,7 @@ export function useDayWiseOpeningStockSale() {
       const token = getStoredAuthToken();
       const url = `${API_BASE_URL}/reports/day-wise-opening-stock-sale/export-excel?${params.toString()}`;
       const response = await fetch(url, {
+        credentials: "include",
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
       if (!response.ok) {

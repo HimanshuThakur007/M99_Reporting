@@ -64,15 +64,11 @@ function readCachedUser(): AuthUser | null {
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
-  const [token, setToken] = useState<string | null>(() =>
-    localStorage.getItem(AUTH_TOKEN_STORAGE_KEY),
-  );
+  const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<AuthUser | null>(() => readCachedUser());
   const [permissions, setPermissions] = useState<string[]>([]);
   const [roles, setRoles] = useState<RoleDefinition[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(() =>
-    Boolean(localStorage.getItem(AUTH_TOKEN_STORAGE_KEY)),
-  );
+  const [isLoading, setIsLoading] = useState<boolean>(true);
 
   const clearSession = useCallback(() => {
     localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
@@ -85,10 +81,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   const persistSession = useCallback(
-    (nextToken: string, nextUser: AuthUser, nextPermissions: string[]) => {
-      localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, nextToken);
+    (nextUser: AuthUser, nextPermissions: string[]) => {
+      localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
       localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(nextUser));
-      setToken(nextToken);
+      setToken(null);
       setUser(nextUser);
       setPermissions(nextPermissions);
     },
@@ -107,17 +103,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   const refreshSession = useCallback(async () => {
-    const storedToken = localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
-    if (!storedToken) {
-      clearSession();
-      setIsLoading(false);
-      return;
-    }
+    // Purge any legacy JWT stored in localStorage from older builds
+    localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
 
     try {
       const res = await authApi.me();
       if (res.success && res.data?.user) {
-        setToken(storedToken);
         setUser(res.data.user);
         setPermissions(res.data.permissions || []);
         localStorage.setItem(
@@ -154,11 +145,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     password: string,
   ): Promise<{ user: AuthUser; permissions: string[] }> => {
     const res = await authApi.login({ email, password });
-    if (!res.success || !res.data?.token || !res.data?.user) {
+    if (!res.success || !res.data?.user) {
       throw new Error(res.message || "Invalid username/email or password");
     }
     const nextPermissions = res.data.permissions || [];
-    persistSession(res.data.token, res.data.user, nextPermissions);
+    persistSession(res.data.user, nextPermissions);
     await refreshRoles();
     return { user: res.data.user, permissions: nextPermissions };
   };
@@ -169,11 +160,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     password: string;
   }): Promise<AuthUser> => {
     const res = await authApi.register(payload);
-    if (!res.success || !res.data?.token || !res.data?.user) {
+    if (!res.success || !res.data?.user) {
       throw new Error(res.message || "Registration failed");
     }
     persistSession(
-      res.data.token,
       res.data.user,
       res.data.permissions || [],
     );
@@ -182,9 +172,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const logout = async () => {
     try {
-      if (token) {
-        await authApi.logout();
-      }
+      await authApi.logout();
     } catch {
       // Ignore network errors on logout
     } finally {
@@ -228,7 +216,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         token,
         permissions,
         roles,
-        isAuthenticated: Boolean(token && user),
+        isAuthenticated: Boolean(user),
         isLoading,
         login,
         register,

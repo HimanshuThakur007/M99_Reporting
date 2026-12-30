@@ -7,6 +7,7 @@ import {
   UserRole,
 } from "../modules/auth/types/auth.types";
 import { isTokenRevoked } from "../modules/auth/utils/tokenBlacklist";
+import { getAuthCookie } from "../modules/auth/utils/authCookie";
 
 export interface AuthenticatedRequest extends Request {
   user?: {
@@ -19,13 +20,13 @@ export interface AuthenticatedRequest extends Request {
   };
 }
 
-function extractBearerToken(req: Request): string | null {
+export function extractAuthToken(req: Request): string | null {
   const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
-    return null;
+  if (authHeader && authHeader.startsWith("Bearer ")) {
+    const token = authHeader.slice(7).trim();
+    if (token.length > 0) return token;
   }
-  const token = authHeader.slice(7).trim();
-  return token.length > 0 ? token : null;
+  return getAuthCookie(req);
 }
 
 export const authenticate = async (
@@ -34,7 +35,7 @@ export const authenticate = async (
   next: NextFunction,
 ) => {
   try {
-    const token = extractBearerToken(req);
+    const token = extractAuthToken(req);
     if (!token) {
       res.status(401).json({
         success: false,
@@ -43,7 +44,7 @@ export const authenticate = async (
       return;
     }
 
-    if (isTokenRevoked(token)) {
+    if (await isTokenRevoked(token)) {
       res.status(401).json({
         success: false,
         message: "Session has been signed out. Please sign in again.",
@@ -104,8 +105,8 @@ export const optionalAuthenticate = async (
   next: NextFunction,
 ) => {
   try {
-    const token = extractBearerToken(req);
-    if (!token || isTokenRevoked(token)) {
+    const token = extractAuthToken(req);
+    if (!token || (await isTokenRevoked(token))) {
       next();
       return;
     }

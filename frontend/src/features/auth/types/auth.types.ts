@@ -33,7 +33,7 @@ export interface AuthUser {
 
 export interface AuthResponseData {
   user: AuthUser;
-  token: string;
+  token?: string;
   expiresIn: string;
   permissions: string[];
 }

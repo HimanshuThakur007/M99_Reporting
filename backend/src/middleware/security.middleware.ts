@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
 import zlib from "zlib";
+import prisma from "../database/prisma";
 
 const SERVER_BUILD_ID = Date.now().toString(36);
 
@@ -104,5 +105,54 @@ export function createRateLimiter(options: { windowMs: number; maxRequests: numb
     }
 
     next();
+  };
+}
+
+/**
+ * Persistent DB-backed fixed-window rate limiter for auth endpoints so limits
+ * survive restarts and are shared across multiple server/PM2 instances.
+ * Falls back to the in-memory limiter if the DB is temporarily unreachable.
+ */
+export function createPersistentRateLimiter(options: {
+  prefix: string;
+  windowMs: number;
+  maxRequests: number;
+}) {
+  const fallbackLimiter = createRateLimiter(options);
+
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const ip = req.ip || req.socket.remoteAddress || "unknown";
+    const bucketKey = `${options.prefix}:${ip}`;
+    const now = Date.now();
+    const nextResetAt = now + options.windowMs;
+
+    try {
+      const rows = await prisma.$queryRaw<Array<{ hit_count: number }>>`
+        MERGE rate_limit_buckets AS target
+        USING (SELECT ${bucketKey} AS bucket_key) AS source
+        ON target.bucket_key = source.bucket_key
+        WHEN MATCHED AND target.reset_at_ms <= ${now} THEN
+          UPDATE SET hit_count = 1, reset_at_ms = ${nextResetAt}
+        WHEN MATCHED THEN
+          UPDATE SET hit_count = target.hit_count + 1
+        WHEN NOT MATCHED THEN
+          INSERT (bucket_key, hit_count, reset_at_ms)
+          VALUES (${bucketKey}, 1, ${nextResetAt})
+        OUTPUT INSERTED.hit_count;
+      `;
+
+      const hitCount = Array.isArray(rows) && rows.length > 0 ? Number(rows[0].hit_count) : 1;
+      if (hitCount > options.maxRequests) {
+        res.status(429).json({
+          success: false,
+          message: "Too many requests. Please slow down and try again shortly.",
+        });
+        return;
+      }
+
+      next();
+    } catch {
+      fallbackLimiter(req, res, next);
+    }
   };
 }

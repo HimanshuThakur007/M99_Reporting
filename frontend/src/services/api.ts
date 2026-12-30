@@ -3,9 +3,16 @@ export const API_BASE_URL =
 
 export const AUTH_TOKEN_STORAGE_KEY = "erp_auth_token";
 
+// Auth uses HttpOnly cookies; never read JWTs from localStorage
 export function getStoredAuthToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+  return null;
+}
+
+export function authFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  return fetch(input, {
+    ...init,
+    credentials: "include",
+  });
 }
 
 let activeRequests = 0;
@@ -35,14 +42,9 @@ export async function apiRequest<T = any>(
       headers.set("Content-Type", "application/json");
     }
 
-    // Attach Bearer token if available
-    const token = getStoredAuthToken();
-    if (token && !headers.has("Authorization")) {
-      headers.set("Authorization", `Bearer ${token}`);
-    }
-
     const res = await fetch(url, {
       ...options,
+      credentials: "include",
       cache: "no-store",
       headers,
     });
@@ -92,10 +94,7 @@ export function uploadFileWithProgress<T = any>(
     const url = `${API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
 
     xhr.open("POST", url, true);
-    const token = getStoredAuthToken();
-    if (token) {
-      xhr.setRequestHeader("Authorization", `Bearer ${token}`);
-    }
+    xhr.withCredentials = true;
 
     if (xhr.upload && onProgress) {
       xhr.upload.onprogress = (e) => {
