@@ -49,7 +49,7 @@ export const sidebarSections: SidebarSectionType[] = [
         title: "Item-Wise Daily Stock & Sale",
         tooltip: "1. ITEM WISE DAY WISE CONSOLIDATED SALE REPORT",
         icon: CalendarDays,
-        path: "/stock/day-wise-opening-stock-sale",
+        path: "/stock-sales/day-wise-opening-stock-sale",
       },
       {
         id: 52,
@@ -57,7 +57,7 @@ export const sidebarSections: SidebarSectionType[] = [
         title: "Branch Day & Date Sale",
         tooltip: "2. BRANCH WISE DAY & DATE WISE SALE REPORT",
         icon: CalendarDays,
-        path: "/stock/branch-day-date-sale",
+        path: "/sales/branch-day-date-sale",
       },
       {
         id: 45,
@@ -95,7 +95,7 @@ export const sidebarSections: SidebarSectionType[] = [
         title: "Daily Import-Local Cont%",
         tooltip: "4. DAILY IMPORT - LOCAL SALE CONT%",
         icon: Percent,
-        path: "/stock/daily-import-local-sale-cont",
+        path: "/sales/daily-import-local-sale-cont",
       },
       {
         id: 54,
@@ -111,7 +111,7 @@ export const sidebarSections: SidebarSectionType[] = [
         title: "Daily Stock & Sale",
         tooltip: "6. DAY-WISE STOCK AND SALE REPORT STORE WISE",
         icon: CalendarDays,
-        path: "/stock/day-wise-stock-sale",
+        path: "/stock-sales/day-wise-stock-sale",
       },
       {
         id: 28,
@@ -119,7 +119,7 @@ export const sidebarSections: SidebarSectionType[] = [
         title: "Item Margin Comparison",
         tooltip: "7. ITEM WISE MONTHLY MARGIN REPORT COMPARISION",
         icon: Percent,
-        path: "/stock/margin-comparison",
+        path: "/margin/item-comparison",
       },
       {
         id: 34,
@@ -135,7 +135,7 @@ export const sidebarSections: SidebarSectionType[] = [
         title: "Import/Local Sale & Stock",
         tooltip: "9. LOCAL IMPORT- MTD SALE & CLOSING STK",
         icon: Layers,
-        path: "/stock/import-local-sale-stock",
+        path: "/stock-sales/import-local-sale-stock",
       },
       {
         id: 30,
@@ -211,7 +211,7 @@ export const sidebarSections: SidebarSectionType[] = [
         title: "Monthly DCSI Ason",
         tooltip: "16. ITEM WISE MONTH WISE SALE & STOCK (Monthly DCSI Ason)",
         icon: BarChart3,
-        path: "/stock/monthly-dcsi-ason",
+        path: "/stock-sales/monthly-dcsi-ason",
       },
       {
         id: 57,
@@ -219,7 +219,7 @@ export const sidebarSections: SidebarSectionType[] = [
         title: "Monthly Sale Report",
         tooltip: "17. MONTHLY SALE REPORT WITH QTY & VALUE",
         icon: BarChart3,
-        path: "/stock/monthly-sale",
+        path: "/sales/monthly-sale",
       },
       {
         id: 41,
@@ -227,7 +227,7 @@ export const sidebarSections: SidebarSectionType[] = [
         title: "New Launch Performance",
         tooltip: "18. NEW LAUNCH ITEM REPORT SALE PERFORMENCE",
         icon: Sparkles,
-        path: "/stock/new-launch-item-performance",
+        path: "/sales/new-launch-item-performance",
       },
       {
         id: 42,
@@ -235,7 +235,7 @@ export const sidebarSections: SidebarSectionType[] = [
         title: "OTB Format Local",
         tooltip: "19. OTB FORMAT LOCAL",
         icon: ShoppingCart,
-        path: "/stock/otb-format-local",
+        path: "/purchase/otb-format-local",
       },
       {
         id: 37,
@@ -243,7 +243,7 @@ export const sidebarSections: SidebarSectionType[] = [
         title: "PO Tracking",
         tooltip: "20. PO TRACKING REPORT",
         icon: Truck,
-        path: "/stock/po-tracking",
+        path: "/purchase/po-tracking",
       },
       {
         id: 23,
@@ -251,7 +251,7 @@ export const sidebarSections: SidebarSectionType[] = [
         title: "Scheme Report",
         tooltip: "22. SCHEME CAMPAIGN REPORT ITEM WISE (reg_offer)",
         icon: Tag,
-        path: "/stock/scheme-report",
+        path: "/schemes/campaign-report",
       },
       {
         id: 51,
@@ -259,7 +259,7 @@ export const sidebarSections: SidebarSectionType[] = [
         title: "Oracle Item Master",
         tooltip: "23. ITEM DIRECTORY FORMAT (Oracle Item Master synced from Market99 API)",
         icon: Boxes,
-        path: "/stock/oracle-item-master",
+        path: "/masters/oracle-item-master",
       },
       {
         id: 38,
@@ -283,7 +283,7 @@ export const sidebarSections: SidebarSectionType[] = [
         title: "Purchase GRN Summary",
         tooltip: "26. PURCHASE (GRN) (SUMMARY) FROM DATE RANGE",
         icon: Receipt,
-        path: "/stock/purchase-grn-summary",
+        path: "/purchase/grn-summary",
       },
       {
         id: 39,
@@ -291,7 +291,7 @@ export const sidebarSections: SidebarSectionType[] = [
         title: "Last GRN",
         tooltip: "31. LAST GRN DATE",
         icon: PackageCheck,
-        path: "/stock/last-grn",
+        path: "/purchase/last-grn",
       },
       {
         id: 58,
@@ -326,20 +326,20 @@ export const sidebarSections: SidebarSectionType[] = [
         title: "Branch Monthly Sale",
         tooltip: "Branch Wise Monthly Sale (Drill-Down to Item Wise)",
         icon: TrendingUp,
-        path: "/stock/branch-monthly-sale",
+        path: "/sales/branch-monthly-sale",
       },
       {
         id: 22,
         title: "Branch Master",
         icon: GitBranch,
-        path: "/stock/branch-master",
+        path: "/masters/branch-master",
       },
       {
         id: 44,
         title: "Supplier Performance",
         tooltip: "Supplier Performance Report: SKU Catalog Status & Sales Velocity",
         icon: Building2,
-        path: "/stock/supplier-performance",
+        path: "/suppliers/performance",
       },
       {
         id: 43,
@@ -375,7 +375,7 @@ export const sidebarSections: SidebarSectionType[] = [
         id: 31,
         title: "Ingestion Engine",
         icon: FileSpreadsheet,
-        path: "/stock/ingestion",
+        path: "/operations/ingestion",
       },
       {
         id: 42,

@@ -511,17 +511,23 @@ export default function RoleMasterSection() {
                             return (
                               <label
                                 key={perm.key}
-                                className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200 cursor-pointer select-none py-0.5"
+                                className="flex items-start gap-2 text-xs text-slate-700 dark:text-slate-200 cursor-pointer select-none py-0.5"
+                                title={perm.reportName ? `${perm.label} — ${perm.reportName} (${perm.key})` : perm.key}
                               >
                                 <input
                                   type="checkbox"
                                   checked={checked}
                                   onChange={() => togglePermission(perm.key)}
-                                  className="rounded border-slate-300 text-[#0d6b8b] focus:ring-[#0d6b8b]"
+                                  className="mt-0.5 rounded border-slate-300 text-[#0d6b8b] focus:ring-[#0d6b8b] shrink-0"
                                 />
-                                <span className="truncate" title={perm.key}>
-                                  {perm.label}
-                                </span>
+                                <div className="min-w-0 flex-1 leading-tight">
+                                  <div className="font-medium truncate">{perm.label}</div>
+                                  {perm.reportName && (
+                                    <div className="text-[10px] text-slate-400 dark:text-slate-500 truncate">
+                                      {perm.reportName}
+                                    </div>
+                                  )}
+                                </div>
                               </label>
                             );
                           })}

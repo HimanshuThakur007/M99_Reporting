@@ -102,4 +102,65 @@ export type AppPrismaClient = PrismaClient & {
 
 const prisma: AppPrismaClient = new PrismaClient({ adapter }) as unknown as AppPrismaClient;
 
+let internalBulkPool: sql.ConnectionPool | null = null;
+let internalBulkConnecting: Promise<sql.ConnectionPool> | null = null;
+
+/**
+ * Returns a shared `mssql` ConnectionPool for native `request.bulk()` operations
+ * against the internal reporting SQL Server database.
+ */
+export async function getInternalMssqlPool(): Promise<sql.ConnectionPool> {
+  if (internalBulkPool && internalBulkPool.connected) {
+    return internalBulkPool;
+  }
+  if (internalBulkConnecting) {
+    return internalBulkConnecting;
+  }
+
+  const baseConfig = buildMssqlConfig();
+  const bulkConfig: sql.config = {
+    ...baseConfig,
+    pool: {
+      min: 0,
+      max: 10,
+      idleTimeoutMillis: 30000,
+      acquireTimeoutMillis: 60000,
+    },
+  };
+
+  internalBulkConnecting = (async () => {
+    const pool = new sql.ConnectionPool(bulkConfig);
+    pool.on("error", (err: any) => {
+      console.error("[Internal MSSQL Bulk] Pool error:", err?.message || err);
+      if (internalBulkPool === pool) {
+        internalBulkPool = null;
+      }
+    });
+    const connected = await pool.connect();
+    internalBulkPool = connected;
+    return connected;
+  })();
+
+  try {
+    return await internalBulkConnecting;
+  } finally {
+    internalBulkConnecting = null;
+  }
+}
+
+/**
+ * Gracefully closes the internal `mssql` bulk ConnectionPool during shutdown.
+ */
+export async function closeInternalMssqlPool(): Promise<void> {
+  if (internalBulkPool) {
+    try {
+      await internalBulkPool.close();
+    } catch {
+      // ignore close error on shutdown
+    } finally {
+      internalBulkPool = null;
+    }
+  }
+}
+
 export default prisma;

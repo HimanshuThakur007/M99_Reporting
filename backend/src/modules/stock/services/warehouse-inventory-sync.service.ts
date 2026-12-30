@@ -1,3 +1,4 @@
+import sql from "mssql";
 import { externalDb } from "../../../database/external";
 import prisma from "../../../database/prisma";
 import { ensureAllTablesExist } from "../../../database/init";
@@ -9,8 +10,54 @@ import {
 import {
   createAsyncMutex,
   withDbRetry,
-  buildSqlInsertBatches,
+  bulkReplaceTableRows,
+  parseUtcDateOnly,
+  BulkColumnDef,
 } from "../../../utils/syncDbHelpers";
+
+const WAREHOUSE_INVENTORY_BULK_COLUMNS: BulkColumnDef[] = [
+  { name: "closing_date", type: sql.Date },
+  { name: "branch_code", type: sql.Int },
+  { name: "godown_code", type: sql.Int },
+  { name: "item_det_code", type: sql.Int },
+  { name: "item_code", type: sql.NVarChar(1000), nullable: true },
+  { name: "lot_count", type: sql.Float },
+  { name: "lots_not_in_lot_mst", type: sql.Float },
+  { name: "wh_closing_stk_qty", type: sql.Float },
+  { name: "non_bin_reserve_qty", type: sql.Float },
+  { name: "non_bin_assigned_qty", type: sql.Float },
+  { name: "bin_stock", type: sql.Float },
+  { name: "balance_non_bin_stock", type: sql.Float },
+  { name: "bin_reserve_qty", type: sql.Float },
+  { name: "bin_assigned_qty", type: sql.Float },
+  { name: "balance_bin_stock", type: sql.Float },
+  { name: "wh_closing_stk_val_bcp", type: sql.Float },
+  { name: "non_bin_reserve_val_bcp", type: sql.Float },
+  { name: "non_bin_assigned_val_bcp", type: sql.Float },
+  { name: "bin_stock_val_bcp", type: sql.Float },
+  { name: "balance_non_bin_val_bcp", type: sql.Float },
+  { name: "bin_reserve_val_bcp", type: sql.Float },
+  { name: "bin_assigned_val_bcp", type: sql.Float },
+  { name: "balance_bin_val_bcp", type: sql.Float },
+  { name: "wh_closing_stk_val_cp", type: sql.Float },
+  { name: "non_bin_reserve_val_cp", type: sql.Float },
+  { name: "non_bin_assigned_val_cp", type: sql.Float },
+  { name: "bin_stock_val_cp", type: sql.Float },
+  { name: "balance_non_bin_val_cp", type: sql.Float },
+  { name: "bin_reserve_val_cp", type: sql.Float },
+  { name: "bin_assigned_val_cp", type: sql.Float },
+  { name: "balance_bin_val_cp", type: sql.Float },
+  { name: "wh_closing_stk_val_sp", type: sql.Float },
+  { name: "non_bin_reserve_val_sp", type: sql.Float },
+  { name: "non_bin_assigned_val_sp", type: sql.Float },
+  { name: "bin_stock_val_sp", type: sql.Float },
+  { name: "balance_non_bin_val_sp", type: sql.Float },
+  { name: "bin_reserve_val_sp", type: sql.Float },
+  { name: "bin_assigned_val_sp", type: sql.Float },
+  { name: "balance_bin_val_sp", type: sql.Float },
+  { name: "created_at", type: sql.DateTime2 },
+  { name: "updated_at", type: sql.DateTime2 },
+];
 
 const warehouseWriteMutex = createAsyncMutex();
 
@@ -308,172 +355,72 @@ export async function syncWarehouseInventoryToReportingDb(
   const uniqueBranches = new Set<number>();
   const uniqueItems = new Set<string>();
 
-  const insertBatches = buildSqlInsertBatches({
-    table: "daily_warehouse_inventory",
-    columns: [
-      "closing_date",
-      "branch_code",
-      "godown_code",
-      "item_det_code",
-      "item_code",
-      "lot_count",
-      "lots_not_in_lot_mst",
-      "wh_closing_stk_qty",
-      "non_bin_reserve_qty",
-      "non_bin_assigned_qty",
-      "bin_stock",
-      "balance_non_bin_stock",
-      "bin_reserve_qty",
-      "bin_assigned_qty",
-      "balance_bin_stock",
-      "wh_closing_stk_val_bcp",
-      "non_bin_reserve_val_bcp",
-      "non_bin_assigned_val_bcp",
-      "bin_stock_val_bcp",
-      "balance_non_bin_val_bcp",
-      "bin_reserve_val_bcp",
-      "bin_assigned_val_bcp",
-      "balance_bin_val_bcp",
-      "wh_closing_stk_val_cp",
-      "non_bin_reserve_val_cp",
-      "non_bin_assigned_val_cp",
-      "bin_stock_val_cp",
-      "balance_non_bin_val_cp",
-      "bin_reserve_val_cp",
-      "bin_assigned_val_cp",
-      "balance_bin_val_cp",
-      "wh_closing_stk_val_sp",
-      "non_bin_reserve_val_sp",
-      "non_bin_assigned_val_sp",
-      "bin_stock_val_sp",
-      "balance_non_bin_val_sp",
-      "bin_reserve_val_sp",
-      "bin_assigned_val_sp",
-      "balance_bin_val_sp",
-      "created_at",
-      "updated_at",
-    ],
-    rows,
-    formatRow: (r) => {
-      const branchCode = Number(r.Branch_Code || 0);
-      const godownCode = Number(r.Godown_Code || 0);
-      const itemDetCode = Number(r.Item_Det_Code || 0);
-      const itemCode = r.Item_Code ? `'${escapeSql(String(r.Item_Code).trim())}'` : "NULL";
-      const lotCount = cleanNum(r.Lot_Count);
-      const lotsNotInLotMst = cleanNum(r.Lots_Not_In_Lot_Mst);
+  const closingDateObj = parseUtcDateOnly(targetDateStr);
+  for (const r of rows) {
+    const branchCode = Number(r.Branch_Code || 0);
+    uniqueBranches.add(branchCode);
+    if (r.Item_Code) uniqueItems.add(String(r.Item_Code).trim());
+    totalWhClosingQty += cleanNum(r.WH_Closing_Stk_Qty);
+    totalBinStock += cleanNum(r.Bin_Stock);
+    totalBalanceBinStock += cleanNum(r.Balance_Bin_Stock);
+    totalValBcp += cleanNum(r.WH_Closing_Stk_Val_BCP);
+    totalValCp += cleanNum(r.WH_Closing_Stk_Val_CP);
+    totalValSp += cleanNum(r.WH_Closing_Stk_Val_SP);
+  }
 
-      const whClosingQty = cleanNum(r.WH_Closing_Stk_Qty);
-      const nonBinReserveQty = cleanNum(r.Non_Bin_Reserve_Qty);
-      const nonBinAssignedQty = cleanNum(r.Non_Bin_Assigned_Qty);
-      const binStock = cleanNum(r.Bin_Stock);
-      const balanceNonBinStock = cleanNum(r.Balance_Non_Bin_Stock);
-      const binReserveQty = cleanNum(r.BIN_Reserve_Qty);
-      const binAssignedQty = cleanNum(r.BIN_Assigned_Qty);
-      const balanceBinStock = cleanNum(r.Balance_Bin_Stock);
-
-      const whValBcp = cleanNum(r.WH_Closing_Stk_Val_BCP);
-      const nonBinReserveValBcp = cleanNum(r.Non_Bin_Reserve_Val_BCP);
-      const nonBinAssignedValBcp = cleanNum(r.Non_Bin_Assigned_Val_BCP);
-      const binStockValBcp = cleanNum(r.Bin_Stock_Val_BCP);
-      const balanceNonBinValBcp = cleanNum(r.Balance_Non_Bin_Val_BCP);
-      const binReserveValBcp = cleanNum(r.BIN_Reserve_Val_BCP);
-      const binAssignedValBcp = cleanNum(r.BIN_Assigned_Val_BCP);
-      const balanceBinValBcp = cleanNum(r.Balance_Bin_Val_BCP);
-
-      const whValCp = cleanNum(r.WH_Closing_Stk_Val_CP);
-      const nonBinReserveValCp = cleanNum(r.Non_Bin_Reserve_Val_CP);
-      const nonBinAssignedValCp = cleanNum(r.Non_Bin_Assigned_Val_CP);
-      const binStockValCp = cleanNum(r.Bin_Stock_Val_CP);
-      const balanceNonBinValCp = cleanNum(r.Balance_Non_Bin_Val_CP);
-      const binReserveValCp = cleanNum(r.BIN_Reserve_Val_CP);
-      const binAssignedValCp = cleanNum(r.BIN_Assigned_Val_CP);
-      const balanceBinValCp = cleanNum(r.Balance_Bin_Val_CP);
-
-      const whValSp = cleanNum(r.WH_Closing_Stk_Val_SP);
-      const nonBinReserveValSp = cleanNum(r.Non_Bin_Reserve_Val_SP);
-      const nonBinAssignedValSp = cleanNum(r.Non_Bin_Assigned_Val_SP);
-      const binStockValSp = cleanNum(r.Bin_Stock_Val_SP);
-      const balanceNonBinValSp = cleanNum(r.Balance_Non_Bin_Val_SP);
-      const binReserveValSp = cleanNum(r.BIN_Reserve_Val_SP);
-      const binAssignedValSp = cleanNum(r.BIN_Assigned_Val_SP);
-      const balanceBinValSp = cleanNum(r.Balance_Bin_Val_SP);
-
-      totalWhClosingQty += whClosingQty;
-      totalBinStock += binStock;
-      totalBalanceBinStock += balanceBinStock;
-      totalValBcp += whValBcp;
-      totalValCp += whValCp;
-      totalValSp += whValSp;
-      uniqueBranches.add(branchCode);
-      if (r.Item_Code) uniqueItems.add(String(r.Item_Code).trim());
-
-      return `(
-        '${escapeSql(targetDateStr)}',
-        ${branchCode},
-        ${godownCode},
-        ${itemDetCode},
-        ${itemCode},
-        ${lotCount},
-        ${lotsNotInLotMst},
-        ${whClosingQty},
-        ${nonBinReserveQty},
-        ${nonBinAssignedQty},
-        ${binStock},
-        ${balanceNonBinStock},
-        ${binReserveQty},
-        ${binAssignedQty},
-        ${balanceBinStock},
-        ${whValBcp},
-        ${nonBinReserveValBcp},
-        ${nonBinAssignedValBcp},
-        ${binStockValBcp},
-        ${balanceNonBinValBcp},
-        ${binReserveValBcp},
-        ${binAssignedValBcp},
-        ${balanceBinValBcp},
-        ${whValCp},
-        ${nonBinReserveValCp},
-        ${nonBinAssignedValCp},
-        ${binStockValCp},
-        ${balanceNonBinValCp},
-        ${binReserveValCp},
-        ${binAssignedValCp},
-        ${balanceBinValCp},
-        ${whValSp},
-        ${nonBinReserveValSp},
-        ${nonBinAssignedValSp},
-        ${binStockValSp},
-        ${balanceNonBinValSp},
-        ${binReserveValSp},
-        ${binAssignedValSp},
-        ${balanceBinValSp},
-        CURRENT_TIMESTAMP,
-        CURRENT_TIMESTAMP
-      )`;
-    },
-  });
-
-  if (insertBatches.length > 0) {
+  if (rows.length > 0) {
     await warehouseWriteMutex.runExclusive(() =>
       withDbRetry(
         () =>
-          prisma.$transaction(
-            async (tx) => {
-              await tx.$executeRawUnsafe(`
-                DECLARE @deleted INT = 1;
-                WHILE @deleted > 0
-                BEGIN
-                  DELETE TOP (10000) FROM daily_warehouse_inventory WHERE ${deleteFilter};
-                  SET @deleted = @@ROWCOUNT;
-                END
-              `);
-
-              for (const batchSql of insertBatches) {
-                await tx.$executeRawUnsafe(batchSql);
-              }
-            },
-            { timeout: 600000, maxWait: 60000 }
-          ),
+          bulkReplaceTableRows({
+            table: "daily_warehouse_inventory",
+            deleteWhere: deleteFilter,
+            columns: WAREHOUSE_INVENTORY_BULK_COLUMNS,
+            rows,
+            mapRow: (r, now) => [
+              closingDateObj,
+              Number(r.Branch_Code || 0),
+              Number(r.Godown_Code || 0),
+              Number(r.Item_Det_Code || 0),
+              r.Item_Code ? String(r.Item_Code).trim() : null,
+              cleanNum(r.Lot_Count),
+              cleanNum(r.Lots_Not_In_Lot_Mst),
+              cleanNum(r.WH_Closing_Stk_Qty),
+              cleanNum(r.Non_Bin_Reserve_Qty),
+              cleanNum(r.Non_Bin_Assigned_Qty),
+              cleanNum(r.Bin_Stock),
+              cleanNum(r.Balance_Non_Bin_Stock),
+              cleanNum(r.BIN_Reserve_Qty),
+              cleanNum(r.BIN_Assigned_Qty),
+              cleanNum(r.Balance_Bin_Stock),
+              cleanNum(r.WH_Closing_Stk_Val_BCP),
+              cleanNum(r.Non_Bin_Reserve_Val_BCP),
+              cleanNum(r.Non_Bin_Assigned_Val_BCP),
+              cleanNum(r.Bin_Stock_Val_BCP),
+              cleanNum(r.Balance_Non_Bin_Val_BCP),
+              cleanNum(r.BIN_Reserve_Val_BCP),
+              cleanNum(r.BIN_Assigned_Val_BCP),
+              cleanNum(r.Balance_Bin_Val_BCP),
+              cleanNum(r.WH_Closing_Stk_Val_CP),
+              cleanNum(r.Non_Bin_Reserve_Val_CP),
+              cleanNum(r.Non_Bin_Assigned_Val_CP),
+              cleanNum(r.Bin_Stock_Val_CP),
+              cleanNum(r.Balance_Non_Bin_Val_CP),
+              cleanNum(r.BIN_Reserve_Val_CP),
+              cleanNum(r.BIN_Assigned_Val_CP),
+              cleanNum(r.Balance_Bin_Val_CP),
+              cleanNum(r.WH_Closing_Stk_Val_SP),
+              cleanNum(r.Non_Bin_Reserve_Val_SP),
+              cleanNum(r.Non_Bin_Assigned_Val_SP),
+              cleanNum(r.Bin_Stock_Val_SP),
+              cleanNum(r.Balance_Non_Bin_Val_SP),
+              cleanNum(r.BIN_Reserve_Val_SP),
+              cleanNum(r.BIN_Assigned_Val_SP),
+              cleanNum(r.Balance_Bin_Val_SP),
+              now,
+              now,
+            ],
+          }),
         `[WarehouseInventorySync] ${targetDateStr}`
       )
     );

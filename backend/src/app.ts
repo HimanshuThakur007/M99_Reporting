@@ -76,18 +76,8 @@ app.use("/api/agg-sale-month", apiLimiter, aggSaleMonthRoutes);
 app.use("/api/agg-sale-day", apiLimiter, aggSaleDayRoutes);
 app.use("/api/oracle-item-master", apiLimiter, oracleItemMasterRoutes);
 app.use("/api/api-catalog", apiLimiter, apiCatalogRoutes);
-app.use("/api-catalog", apiLimiter, apiCatalogRoutes);
 app.use("/api/download", apiLimiter, downloadRoutes);
 app.use("/download", apiLimiter, downloadRoutes);
-
-// Direct mounts for backward compatibility
-app.use("/agg-sale-month", apiLimiter, aggSaleMonthRoutes);
-app.use("/agg-sale-day", apiLimiter, aggSaleDayRoutes);
-app.use("/oracle-item-master", apiLimiter, oracleItemMasterRoutes);
-app.use("/stock", apiLimiter, stockRoutes);
-app.use("/reports", apiLimiter, reportRoutes);
-app.use("/api", apiLimiter, reportRoutes);
-app.use("/", apiLimiter, reportRoutes);
 
 app.use(errorMiddleware);
 

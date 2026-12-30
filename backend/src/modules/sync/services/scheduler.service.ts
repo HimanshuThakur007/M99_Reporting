@@ -42,6 +42,10 @@ import {
   recordStageHeartbeat,
   recordStageFinish,
 } from "./sync-pipeline-monitor.service";
+import {
+  findMismatchedAggSaleDayDates,
+  findMismatchedAggSaleMonthCodes,
+} from "./sync-reconcile.service";
 
 let isSchedulerPipelineRunning = false;
 let schedulerTimer: NodeJS.Timeout | null = null;
@@ -49,6 +53,9 @@ let isSchedulerActive = false;
 let stockSyncAttemptCount = 0;
 let lastStockSyncAttemptDate = "";
 let lastStockSyncAttemptTime = 0;
+let lastAggSaleDayReconcileAt = 0;
+let lastAggSaleMonthReconcileAt = 0;
+const RECONCILE_INTERVAL_MS = 60 * 60 * 1000; // Hourly value/watermark reconciliation check
 const MAX_DAILY_STOCK_ATTEMPTS = 3;
 const RETRY_COOLDOWN_MS = 30 * 60 * 1000; // 30 minutes cooldown between failed retries
 const STARTUP_DELAY_MS = 30 * 1000; // 30 seconds warm-up delay before first run
@@ -526,16 +533,27 @@ async function runAggSaleMonthStage(now: Date): Promise<boolean> {
   }
 
   const aggMonthDoneToday = await hasSucceededToday("SUCCESS_AGG_SALE_MONTH");
-  if (missingPastMonths.length === 0 && aggMonthDoneToday) return true;
+  let reconciledMonths: number[] = [];
+  if (Date.now() - lastAggSaleMonthReconcileAt >= RECONCILE_INTERVAL_MS) {
+    lastAggSaleMonthReconcileAt = Date.now();
+    reconciledMonths = await findMismatchedAggSaleMonthCodes({
+      finYearMonths: expectedFinYearMonths.slice(-2),
+    });
+  }
+
+  if (missingPastMonths.length === 0 && aggMonthDoneToday && reconciledMonths.length === 0) {
+    return true;
+  }
 
   return runStageWithLock(
     "agg_sale_month",
     "AGG_SALE_MONTH daily sync",
     async () => {
-      const monthsToRun: number[] = [...missingPastMonths];
-      if (!aggMonthDoneToday && !monthsToRun.includes(currentFinYearMonth)) {
-        monthsToRun.push(currentFinYearMonth);
+      const monthsSet = new Set<number>([...missingPastMonths, ...reconciledMonths]);
+      if (!aggMonthDoneToday) {
+        monthsSet.add(currentFinYearMonth);
       }
+      const monthsToRun = Array.from(monthsSet).sort((a, b) => a - b);
 
       console.log(
         `⏰ Scheduler: Running AGG_SALE_MONTH automated sync from Logic ERP for finYearMonths: [${monthsToRun.join(", ")}]...`,
@@ -574,6 +592,7 @@ async function runRollingDateStage(options: {
   successSyncType: string;
   yesterdayStr: string;
   cutoffStr: string;
+  extraDates?: string[];
   syncOneDate: (targetDate: string) => Promise<{
     success: boolean;
     message?: string;
@@ -590,6 +609,7 @@ async function runRollingDateStage(options: {
     successSyncType,
     yesterdayStr,
     cutoffStr,
+    extraDates = [],
     syncOneDate,
     writeSuccessLog = false,
   } = options;
@@ -606,6 +626,11 @@ async function runRollingDateStage(options: {
   ]);
 
   const targetDates = [...missingDays];
+  for (const dt of extraDates) {
+    if (dt && !targetDates.includes(dt)) {
+      targetDates.push(dt);
+    }
+  }
   if (!doneToday && !targetDates.includes(yesterdayStr)) {
     targetDates.unshift(yesterdayStr);
   }
@@ -655,6 +680,15 @@ async function runAggSaleDayStage(
   yesterdayStr: string,
   cutoffStr: string,
 ): Promise<boolean> {
+  let reconciledDates: string[] = [];
+  if (Date.now() - lastAggSaleDayReconcileAt >= RECONCILE_INTERVAL_MS) {
+    lastAggSaleDayReconcileAt = Date.now();
+    reconciledDates = await findMismatchedAggSaleDayDates({
+      yesterdayStr,
+      lookbackDays: 14,
+    });
+  }
+
   return runRollingDateStage({
     lockKey: "agg_sale_day",
     label: "AGG_SALE_DAY sync",
@@ -664,6 +698,7 @@ async function runAggSaleDayStage(
     successSyncType: "SUCCESS_AGG_SALE_DAY",
     yesterdayStr,
     cutoffStr,
+    extraDates: reconciledDates,
     syncOneDate: async (targetDate) => {
       const res = await syncAggSaleDayToInternalDb({
         startDate: targetDate,

@@ -121,7 +121,7 @@ export default function PipelineMonitorPanel() {
 
   useEffect(() => {
     loadAll(false);
-    const pollMs = snapshot?.pipeline.isPipelineRunning ? 15000 : 30000;
+    const pollMs = snapshot?.pipeline.isPipelineRunning ? 4000 : 30000;
     const id = setInterval(() => {
       if (document.visibilityState === "visible") loadAll(true);
     }, pollMs);

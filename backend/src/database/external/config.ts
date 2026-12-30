@@ -19,7 +19,9 @@ export function getMssqlConfig(targetDb?: ExternalDbTarget): sql.config {
       trustServerCertificate: true, // Always true to match PHP TrustServerCertificate=true
       enableArithAbort: true,
       connectTimeout: env.MSSQL_CONNECT_TIMEOUT || 30000,
-      requestTimeout: env.MSSQL_TIMEOUT || 300000,
+      // Keep pool-level requestTimeout high enough for long sync queries (env.MSSQL_TIMEOUT defaults to 60s);
+      // per-query timeoutMs is enforced by ExternalMssqlExecutor via request.cancel().
+      requestTimeout: Math.max(env.MSSQL_TIMEOUT || 300000, 600000),
       appName: `reporting-app-${database}`,
       abortTransactionOnError: true,
       cryptoCredentialsDetails: {
@@ -32,7 +34,8 @@ export function getMssqlConfig(targetDb?: ExternalDbTarget): sql.config {
     pool: {
       min: env.MSSQL_POOL_MIN ?? 0,
       max: env.MSSQL_POOL_MAX || 10,
-      idleTimeoutMillis: 30000,
+      // Close idle connections quickly so firewalls/NATs don't drop them silently (prevents ECONNRESET)
+      idleTimeoutMillis: 15000,
       acquireTimeoutMillis: 30000,
       createRetryIntervalMillis: 500,
     },

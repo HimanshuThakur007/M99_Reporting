@@ -10,9 +10,9 @@ import {
 import {
   createAsyncMutex,
   withDbRetry,
-  buildSqlInsertBatches,
   toFiniteNumber,
-  escapeSqlLiteral,
+  bulkReplaceTableRows,
+  BulkColumnDef,
 } from "../../../utils/syncDbHelpers";
 
 export interface SyncAggSaleMonthOptions {
@@ -91,49 +91,25 @@ function deduplicateAggSaleMonthRows(rows: any[]): any[] {
   return Array.from(map.values());
 }
 
-function buildAggSaleMonthInsertBatches(rows: any[]): string[] {
-  return buildSqlInsertBatches({
-    table: "agg_sale_month",
-    statementsPerBatch: 2,
-    columns: [
-      "fin_year",
-      "fin_month_no",
-      "fin_year_month",
-      "store_code",
-      "item_code",
-      "sale_qty",
-      "gross_sale_value",
-      "discount_value",
-      "coupon_value",
-      "net_sale_value",
-      "gst_value",
-      "cogs_value",
-      "net_sale_incl_coupon",
-      "margin_value_incl_coupon",
-      "margin_pct_incl_coupon",
-      "created_at",
-      "updated_at",
-    ],
-    rows,
-    formatRow: (r: any) => {
-      const itemCodeEsc = escapeSqlLiteral(r.ITEM_CODE);
-      const saleQty = toFiniteNumber(r.SALE_QTY);
-      const grossVal = toFiniteNumber(r.GROSS_SALE_VALUE);
-      const discVal = toFiniteNumber(r.DISCOUNT_VALUE);
-      const cpnVal = toFiniteNumber(r.COUPON_VALUE);
-      const netVal = toFiniteNumber(r.NET_SALE_VALUE);
-      const gstVal = toFiniteNumber(r.GST_VALUE);
-      const cogsVal = toFiniteNumber(r.COGS_VALUE);
-      const netInclCpn = toFiniteNumber(r.NET_SALE_INCL_COUPON);
-      const marginVal = toFiniteNumber(r.MARGIN_VALUE_INCL_COUPON);
-      const marginPctNum =
-        r.MARGIN_PCT_INCL_COUPON != null ? Number(r.MARGIN_PCT_INCL_COUPON) : NaN;
-      const marginPct = Number.isFinite(marginPctNum) ? marginPctNum : "NULL";
-
-      return `(${toFiniteNumber(r.FIN_YEAR)}, ${toFiniteNumber(r.FIN_MONTH_NO)}, ${toFiniteNumber(r.FIN_YEAR_MONTH)}, ${toFiniteNumber(r.STORE_CODE)}, '${itemCodeEsc}', ${saleQty}, ${grossVal}, ${discVal}, ${cpnVal}, ${netVal}, ${gstVal}, ${cogsVal}, ${netInclCpn}, ${marginVal}, ${marginPct}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`;
-    },
-  });
-}
+const AGG_SALE_MONTH_BULK_COLUMNS: BulkColumnDef[] = [
+  { name: "fin_year", type: sql.Int },
+  { name: "fin_month_no", type: sql.Int },
+  { name: "fin_year_month", type: sql.Int },
+  { name: "store_code", type: sql.Int },
+  { name: "item_code", type: sql.NVarChar(1000) },
+  { name: "sale_qty", type: sql.Float },
+  { name: "gross_sale_value", type: sql.Float },
+  { name: "discount_value", type: sql.Float },
+  { name: "coupon_value", type: sql.Float },
+  { name: "net_sale_value", type: sql.Float },
+  { name: "gst_value", type: sql.Float },
+  { name: "cogs_value", type: sql.Float },
+  { name: "net_sale_incl_coupon", type: sql.Float },
+  { name: "margin_value_incl_coupon", type: sql.Float },
+  { name: "margin_pct_incl_coupon", type: sql.Float, nullable: true },
+  { name: "created_at", type: sql.DateTime2 },
+  { name: "updated_at", type: sql.DateTime2 },
+];
 
 function formatDate(d: Date): string {
   const y = d.getFullYear();
@@ -390,42 +366,46 @@ OPTION (RECOMPILE);
         const deleteWhere = options.branchCode
           ? `fin_year_month = ${finYearMonth} AND store_code = ${options.branchCode}`
           : `fin_year_month = ${finYearMonth}`;
-        const insertBatches = buildAggSaleMonthInsertBatches(dedupedRows);
 
-        await aggSaleMonthWriteMutex.runExclusive(async () => {
-          await withDbRetry(
+        await aggSaleMonthWriteMutex.runExclusive(() =>
+          withDbRetry(
             () =>
-              prisma.$executeRawUnsafe(`
-                DECLARE @deleted INT = 1;
-                WHILE @deleted > 0
-                BEGIN
-                  DELETE TOP (10000) FROM agg_sale_month WHERE ${deleteWhere};
-                  SET @deleted = @@ROWCOUNT;
-                END
-              `),
-            `[AggSaleMonthSync] Delete ${finYearMonth}`
-          );
+              bulkReplaceTableRows({
+                table: "agg_sale_month",
+                deleteWhere,
+                columns: AGG_SALE_MONTH_BULK_COLUMNS,
+                rows: dedupedRows,
+                mapRow: (r: any, now: Date) => {
+                  const marginPctNum =
+                    r.MARGIN_PCT_INCL_COUPON != null ? Number(r.MARGIN_PCT_INCL_COUPON) : NaN;
+                  const marginPct = Number.isFinite(marginPctNum) ? marginPctNum : null;
 
-          for (let bIdx = 0; bIdx < insertBatches.length; bIdx++) {
-            try {
-              await withDbRetry(
-                () => prisma.$executeRawUnsafe(insertBatches[bIdx]),
-                `[AggSaleMonthSync] Insert ${finYearMonth} batch ${bIdx + 1}/${insertBatches.length}`
-              );
-            } catch (batchErr: any) {
-              const detail =
-                batchErr?.meta?.message ||
-                batchErr?.cause?.message ||
-                String(batchErr?.message || batchErr).replace(/\s+/g, " ").trim();
-              console.error(
-                `[AggSaleMonthSync] Batch ${bIdx + 1}/${insertBatches.length} failed for ${finYearMonth}: ${detail}`
-              );
-              throw batchErr;
-            }
-          }
-        });
+                  return [
+                    toFiniteNumber(r.FIN_YEAR),
+                    toFiniteNumber(r.FIN_MONTH_NO),
+                    toFiniteNumber(r.FIN_YEAR_MONTH),
+                    toFiniteNumber(r.STORE_CODE),
+                    String(r.ITEM_CODE ?? ""),
+                    toFiniteNumber(r.SALE_QTY),
+                    toFiniteNumber(r.GROSS_SALE_VALUE),
+                    toFiniteNumber(r.DISCOUNT_VALUE),
+                    toFiniteNumber(r.COUPON_VALUE),
+                    toFiniteNumber(r.NET_SALE_VALUE),
+                    toFiniteNumber(r.GST_VALUE),
+                    toFiniteNumber(r.COGS_VALUE),
+                    toFiniteNumber(r.NET_SALE_INCL_COUPON),
+                    toFiniteNumber(r.MARGIN_VALUE_INCL_COUPON),
+                    marginPct,
+                    now,
+                    now,
+                  ];
+                },
+              }),
+            `[AggSaleMonthSync] Bulk replace ${finYearMonth}`
+          )
+        );
         console.log(
-          `[AggSaleMonthSync] Month ${finMonthNo} saved ${dedupedRows.length} rows in ${Date.now() - writeStartT}ms (${insertBatches.length} insert batches)`
+          `[AggSaleMonthSync] Month ${finMonthNo} saved ${dedupedRows.length} rows via bulk() in ${Date.now() - writeStartT}ms`
         );
       }
 

@@ -29,6 +29,10 @@ export default defineConfig(({ mode }) => {
       chunkSizeWarningLimit: 1000,
       rolldownOptions: {
         output: {
+          minify:
+            mode === "production"
+              ? { compress: { dropConsole: true, dropDebugger: true } }
+              : undefined,
           manualChunks(id) {
             if (id.includes("node_modules/exceljs") || id.includes("node_modules/file-saver")) {
               return "exceljs";

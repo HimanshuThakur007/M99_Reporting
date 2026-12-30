@@ -1,3 +1,4 @@
+import sql from "mssql";
 import { logicDb } from "../../../database/external";
 import prisma from "../../../database/prisma";
 import { ensureAllTablesExist } from "../../../database/init";
@@ -16,6 +17,9 @@ import {
   createAsyncMutex,
   withDbRetry,
   toFiniteNumber,
+  bulkReplaceTableRows,
+  parseUtcDateOnly,
+  BulkColumnDef,
 } from "../../../utils/syncDbHelpers";
 import {
   RawClosingStockRow,
@@ -23,7 +27,6 @@ import {
   formatDate,
   getMonthlyClosingDatesFromAprilToNow,
   buildClosingStockQuery,
-  buildClosingStockInsertBatches,
   fetchTargetBranches,
 } from "./stock-closing-sync.helpers";
 
@@ -36,38 +39,109 @@ export {
 const closingStockWriteMutex = createAsyncMutex();
 const monthlyClosingStockWriteMutex = createAsyncMutex();
 
+const CLOSING_STOCK_BASE_COLUMNS: BulkColumnDef[] = [
+  { name: "report_date", type: sql.Date },
+  { name: "branch_code", type: sql.Int },
+  { name: "item_det_code", type: sql.Int },
+  { name: "user_code", type: sql.NVarChar(1000) },
+  { name: "godown_code", type: sql.Int },
+  { name: "godown_name", type: sql.NVarChar(1000), nullable: true },
+  { name: "item_sp", type: sql.Float, nullable: true },
+  { name: "item_bcp", type: sql.Float, nullable: true },
+  { name: "cs_qty", type: sql.Float },
+  { name: "cs_val_bcp", type: sql.Float },
+  { name: "cs_val_sp", type: sql.Float },
+  { name: "created_at", type: sql.DateTime2 },
+  { name: "updated_at", type: sql.DateTime2 },
+];
+
+const MONTHLY_CLOSING_STOCK_COLUMNS: BulkColumnDef[] = [
+  { name: "month_year", type: sql.NVarChar(1000) },
+  ...CLOSING_STOCK_BASE_COLUMNS,
+];
+
 /**
  * Serializes internal SQL Server writes across concurrent branch workers and
- * retries on SQL Server deadlocks (1205) / transient lock errors.
+ * retries on SQL Server deadlocks (1205) / transient lock errors using native mssql bulk().
  */
 async function saveClosingStockBranchRows(params: {
   table: "closing_stock" | "monthly_closing_stock";
   mutex: ReturnType<typeof createAsyncMutex>;
   deleteWhere: string;
-  insertBatches: string[];
+  rows: RawClosingStockRow[];
+  fallbackBranchCode: number;
+  defaultReportDate: string;
+  monthYear?: string;
   label: string;
 }): Promise<void> {
-  const { table, mutex, deleteWhere, insertBatches, label } = params;
+  const {
+    table,
+    mutex,
+    deleteWhere,
+    rows,
+    fallbackBranchCode,
+    defaultReportDate,
+    monthYear,
+    label,
+  } = params;
+
+  const columns =
+    table === "monthly_closing_stock"
+      ? MONTHLY_CLOSING_STOCK_COLUMNS
+      : CLOSING_STOCK_BASE_COLUMNS;
+
   await mutex.runExclusive(() =>
     withDbRetry(
       () =>
-        prisma.$transaction(
-          async (tx) => {
-            await tx.$executeRawUnsafe(`
-              DECLARE @deleted INT = 1;
-              WHILE @deleted > 0
-              BEGIN
-                DELETE TOP (10000) FROM ${table} WHERE ${deleteWhere};
-                SET @deleted = @@ROWCOUNT;
-              END
-            `);
-
-            for (const batchSql of insertBatches) {
-              await tx.$executeRawUnsafe(batchSql);
+        bulkReplaceTableRows({
+          table,
+          deleteWhere,
+          columns,
+          rows,
+          mapRow: (r, now) => {
+            let dateStr = defaultReportDate;
+            if (table === "closing_stock") {
+              if (r.Report_End_Date instanceof Date) {
+                dateStr = formatDate(r.Report_End_Date);
+              } else if (typeof r.Report_End_Date === "string") {
+                dateStr = r.Report_End_Date.split("T")[0];
+              }
             }
+
+            const branchCode = toFiniteNumber(r.Branch_Code, fallbackBranchCode);
+            const itemDetCode = toFiniteNumber(r.Item_Det_Code);
+            const userCode = String(r.User_Code ?? "");
+            const godownCode = toFiniteNumber(r.Godown_Code);
+            const godownName = r.Godown_Name != null ? String(r.Godown_Name) : null;
+            const itemSpNum = r.Item_SP != null ? Number(r.Item_SP) : NaN;
+            const itemSp = Number.isFinite(itemSpNum) ? itemSpNum : null;
+            const itemBcpNum = r.Item_BCP != null ? Number(r.Item_BCP) : NaN;
+            const itemBcp = Number.isFinite(itemBcpNum) ? itemBcpNum : null;
+            const csQty = toFiniteNumber(r.CS_Qty);
+            const csValBcp = toFiniteNumber(r.CS_Val_BCP);
+            const csValSp = toFiniteNumber(r.CS_Val_SP);
+
+            const commonValues = [
+              parseUtcDateOnly(dateStr),
+              branchCode,
+              itemDetCode,
+              userCode,
+              godownCode,
+              godownName,
+              itemSp,
+              itemBcp,
+              csQty,
+              csValBcp,
+              csValSp,
+              now,
+              now,
+            ];
+
+            return table === "monthly_closing_stock"
+              ? [String(monthYear || ""), ...commonValues]
+              : commonValues;
           },
-          { timeout: 300000, maxWait: 60000 }
-        ),
+        }),
       label
     )
   );
@@ -363,18 +437,13 @@ export async function syncClosingStockToReportingDb(
               deleteWhere += ` AND item_det_code IN (${options.items.join(",")})`;
             }
 
-            const insertBatches = buildClosingStockInsertBatches({
-              table: "closing_stock",
-              rows,
-              fallbackBranchCode: b.code,
-              defaultReportDate: effectiveReportDate,
-            });
-
             await saveClosingStockBranchRows({
               table: "closing_stock",
               mutex: closingStockWriteMutex,
               deleteWhere,
-              insertBatches,
+              rows,
+              fallbackBranchCode: b.code,
+              defaultReportDate: effectiveReportDate,
               label: `[ClosingStockSync] Branch ${b.code}`,
             });
 
@@ -818,19 +887,14 @@ export async function syncMonthlyClosingStockToReportingDb(
               deleteWhere += ` AND item_det_code IN (${options.items.join(",")})`;
             }
 
-            const insertBatches = buildClosingStockInsertBatches({
-              table: "monthly_closing_stock",
-              rows,
-              fallbackBranchCode: b.code,
-              defaultReportDate: target.reportEndDate,
-              monthYear: target.monthYear,
-            });
-
             await saveClosingStockBranchRows({
               table: "monthly_closing_stock",
               mutex: monthlyClosingStockWriteMutex,
               deleteWhere,
-              insertBatches,
+              rows,
+              fallbackBranchCode: b.code,
+              defaultReportDate: target.reportEndDate,
+              monthYear: target.monthYear,
               label: `[MonthlyClosingStockSync] (${target.monthYear}) branch ${b.code}`,
             });
 

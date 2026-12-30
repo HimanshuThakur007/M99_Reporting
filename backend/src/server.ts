@@ -1,8 +1,9 @@
 import { env } from "./config/env";
 import app from "./app";
-import { startScheduler } from "./modules/sync/services/scheduler.service";
+import { startScheduler, stopScheduler } from "./modules/sync/services/scheduler.service";
+import prisma, { closeInternalMssqlPool } from "./database/prisma";
 import { ensureAllTablesExist } from "./database/init";
-import { cpdb, logicDb } from "./database/external";
+import { cpdb, logicDb, poolManager } from "./database/external";
 import {
   ensureAggSaleDayDeptSummaryPopulated,
   warmReportCaches,
@@ -43,9 +44,35 @@ async function bootstrap() {
   startScheduler();
 
   // ── 4. HTTP server ───────────────────────────────────────────────────────
-  app.listen(env.PORT, () => {
+  const server = app.listen(env.PORT, () => {
     console.log(`Server running on http://localhost:${env.PORT}`);
   });
+
+  // ── 5. Graceful shutdown ─────────────────────────────────────────────────
+  let isShuttingDown = false;
+  const shutdown = async (signal: string) => {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    console.log(`[Shutdown] Received ${signal}, closing server & DB pools...`);
+
+    stopScheduler();
+
+    await new Promise<void>((resolve) => {
+      server.close(() => resolve());
+      setTimeout(resolve, 10000).unref();
+    });
+
+    await Promise.allSettled([
+      poolManager.closeAllPools(),
+      closeInternalMssqlPool(),
+      prisma.$disconnect(),
+    ]);
+
+    process.exit(0);
+  };
+
+  process.once("SIGINT", () => void shutdown("SIGINT"));
+  process.once("SIGTERM", () => void shutdown("SIGTERM"));
 }
 
 bootstrap().catch((err) => {

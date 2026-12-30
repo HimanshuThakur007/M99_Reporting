@@ -21,6 +21,7 @@ import {
   FONT_SIZE_PRESETS,
   TABLE_FONT_SIZES,
   ACCENT_COLORS,
+  ERP_CLASSIC_PRESET,
 } from "../../../config/themeConfig";
 
 export default function SettingsPage() {
@@ -61,6 +62,15 @@ export default function SettingsPage() {
     showToast("Settings reset to factory defaults");
   };
 
+  const handleApplyErpPreset = () => {
+    setThemeMode(ERP_CLASSIC_PRESET.themeMode);
+    setFontFamily(ERP_CLASSIC_PRESET.fontFamily);
+    setFontScale(ERP_CLASSIC_PRESET.fontScale);
+    setTableFontSize(ERP_CLASSIC_PRESET.tableFontSize);
+    setAccentColor(ERP_CLASSIC_PRESET.accentColorId);
+    showToast("Applied ERP Classic theme (SAP Fiori Blue + Compact Density)");
+  };
+
   return (
     <div className="flex-1 overflow-y-auto bg-[#f1f5f9] dark:bg-[#070a13] p-3 space-y-2.5 select-none">
       {/* Toast Notification */}
@@ -85,14 +95,25 @@ export default function SettingsPage() {
           </span>
         </div>
 
-        <button
-          onClick={handleReset}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all cursor-pointer"
-          title="Restore factory typography & theme defaults"
-        >
-          <RotateCcw size={12} />
-          <span>Reset Defaults</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleApplyErpPreset}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] text-white text-xs font-bold transition-all cursor-pointer shadow-xs"
+            style={{ backgroundColor: activeAccent.primary }}
+            title="Apply high-density ERP theme (SAP Fiori Blue, Compact scale, 11px dense table rows)"
+          >
+            <Sparkles size={12} />
+            <span>ERP Classic Theme</span>
+          </button>
+          <button
+            onClick={handleReset}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all cursor-pointer"
+            title="Restore factory typography & theme defaults"
+          >
+            <RotateCcw size={12} />
+            <span>Reset Defaults</span>
+          </button>
+        </div>
       </div>
 
       {/* Typography & Appearance Grid */}

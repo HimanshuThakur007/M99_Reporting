@@ -81,20 +81,13 @@ export default function AppRoutes() {
           <Route element={<DashboardLayout />}>
             <Route path={ROUTES.DASHBOARD} element={<DashboardPage />} />
 
-            {/* Stock Direct Routes */}
+            {/* Stock & Inventory Direct Routes */}
             <Route path={ROUTES.STOCK_LEDGER} element={<StockPage view="ledger" />} />
-            <Route path={ROUTES.BRANCH_MASTER} element={<StockPage view="branch-master" />} />
-            <Route path={ROUTES.ORACLE_ITEM_MASTER} element={<OracleItemMasterPage />} />
-            <Route path={ROUTES.SCHEME_REPORT} element={<StockPage view="scheme-report" />} />
-            <Route path={ROUTES.MONTHLY_SALE} element={<MonthlySalePage />} />
-            <Route path={ROUTES.BRANCH_DAY_DATE_SALE} element={<BranchDayDateSalePage />} />
             <Route path={ROUTES.DAY_WISE_STOCK_SALE} element={<DayWiseStockSalePage />} />
-            <Route path={ROUTES.ITEM_WISE_MARGIN_COMPARISON} element={<ItemWiseMarginComparisonPage />} />
+            <Route path={ROUTES.DAY_WISE_OPENING_STOCK_SALE} element={<DayWiseOpeningStockSalePage />} />
             <Route path={ROUTES.IMPORT_LOCAL_SALE_STOCK} element={<ImportLocalSaleStockPage />} />
-            <Route path={ROUTES.DAILY_IMPORT_LOCAL_SALE_CONT} element={<DailyImportLocalSaleContPage />} />
             <Route path={ROUTES.HOLDING_INVENTORY_PO} element={<HoldingInventoryPoPage />} />
             <Route path={ROUTES.BRANCH_WISE_CONSOLIDATED_STOCK} element={<BranchWiseConsolidatedStockPage />} />
-            <Route path={ROUTES.BRANCH_MONTHLY_SALE} element={<BranchMonthlySalePage />} />
             <Route path={ROUTES.BRANCH_CLOSING_STOCK} element={<BranchClosingStockPage />} />
             <Route
               path={ROUTES.DEPARTMENT_CLOSING_STOCK}
@@ -109,30 +102,40 @@ export default function AppRoutes() {
               element={<ClosingStockDimensionPage dimension="scheme" />}
             />
             <Route path={ROUTES.MONTHLY_DCSI_ASON} element={<MonthlyDcsiAsonPage />} />
-            <Route path={ROUTES.PO_TRACKING} element={<PoTrackingPage />} />
             <Route path={ROUTES.WH_TO_STORES_PENDING_STO_ITEM_WISE} element={<WhToStoresPendingStoItemWisePage />} />
+            <Route path={ROUTES.STOCK} element={<Navigate to={ROUTES.STOCK_LEDGER} replace />} />
+
+            {/* Masters, Schemes & Suppliers Direct Routes */}
+            <Route path={ROUTES.BRANCH_MASTER} element={<StockPage view="branch-master" />} />
+            <Route path={ROUTES.ORACLE_ITEM_MASTER} element={<OracleItemMasterPage />} />
+            <Route path={ROUTES.SCHEME_REPORT} element={<StockPage view="scheme-report" />} />
+            <Route path={ROUTES.SUPPLIER_PERFORMANCE} element={<SupplierPerformancePage />} />
+
+            {/* Purchase & Procurement Direct Routes */}
+            <Route path={ROUTES.PO_TRACKING} element={<PoTrackingPage />} />
             <Route path={ROUTES.LAST_GRN} element={<LastGrnPage />} />
             <Route path={ROUTES.PURCHASE_GRN_SUMMARY} element={<PurchaseGrnSummaryPage />} />
-            <Route path={ROUTES.NEW_LAUNCH_ITEM_PERFORMANCE} element={<NewLaunchItemPerformancePage />} />
-            <Route path={ROUTES.SUPPLIER_PERFORMANCE} element={<SupplierPerformancePage />} />
-            <Route path="/supplier-performance" element={<SupplierPerformancePage />} />
             <Route path={ROUTES.OTP_FORMAT_LOCAL} element={<OtpFormatLocalPage />} />
             <Route path={ROUTES.OTB_FORMAT_LOCAL} element={<OtpFormatLocalPage />} />
-            <Route path="/stock/day-wise-opening-stock-sale" element={<DayWiseOpeningStockSalePage />} />
-            <Route path={ROUTES.INGESTION} element={<StockPage view="ingestion" />} />
-            <Route path={ROUTES.STOCK} element={<Navigate to={ROUTES.STOCK_LEDGER} replace />} />
 
             {/* Margin Direct Routes */}
             <Route path={ROUTES.DAILY_MARGIN} element={<DailyMarginReportPage />} />
             <Route path={ROUTES.MONTHLY_VENDOR_MARGIN} element={<MonthlyVendorMarginPage />} />
             <Route path={ROUTES.DEPT_MARGIN_GROWTH_MONTHLY} element={<DeptMarginMonthlyGrowthPage />} />
             <Route path={ROUTES.DEPT_MARGIN_GROWTH_YEARLY} element={<DeptMarginYearlyGrowthPage />} />
+            <Route path={ROUTES.ITEM_WISE_MARGIN_COMPARISON} element={<ItemWiseMarginComparisonPage />} />
 
             {/* Sales Direct Routes */}
+            <Route path={ROUTES.MONTHLY_SALE} element={<MonthlySalePage />} />
+            <Route path={ROUTES.BRANCH_DAY_DATE_SALE} element={<BranchDayDateSalePage />} />
+            <Route path={ROUTES.BRANCH_MONTHLY_SALE} element={<BranchMonthlySalePage />} />
+            <Route path={ROUTES.DAILY_IMPORT_LOCAL_SALE_CONT} element={<DailyImportLocalSaleContPage />} />
+            <Route path={ROUTES.NEW_LAUNCH_ITEM_PERFORMANCE} element={<NewLaunchItemPerformancePage />} />
             <Route path={ROUTES.LOCAL_IMP_DEPT_WISE_SALE} element={<DeptSaleComparisonPage />} />
             <Route path={ROUTES.LOCAL_IMP_SUBCAT_WISE_SALE} element={<SubcatSaleComparisonPage />} />
             <Route path={ROUTES.LOCAL_IMP_VENDOR_WISE_SALE} element={<VendorSaleComparisonPage />} />
             <Route path={ROUTES.VENDOR_SUBCAT_SALE} element={<VendorSubcatSalePage />} />
+            <Route path={ROUTES.AGG_SALE_MONTH} element={<AggSaleMonthPage />} />
 
             {/* Price Range Direct Routes */}
             <Route path={ROUTES.PRICE_RANGE} element={<PriceRangePage />} />
@@ -147,9 +150,33 @@ export default function AppRoutes() {
             <Route path={ROUTES.TARGET_STORE_SALE} element={<DayWiseStoreSalePage />} />
             <Route path={ROUTES.TARGET_ACHIEVEMENT} element={<Navigate to={ROUTES.TARGET_STORE_TARGETS} replace />} />
 
-            {/* AGG Sale Month Route */}
-            <Route path={ROUTES.AGG_SALE_MONTH} element={<AggSaleMonthPage />} />
-            <Route path="/agg-sale-month" element={<AggSaleMonthPage />} />
+            {/* Operations & Settings Routes */}
+            <Route path={ROUTES.INGESTION} element={<StockPage view="ingestion" />} />
+
+            {/* Legacy path redirects so old bookmarks continue to work */}
+            <Route path="/stock/day-wise-stock-sale" element={<Navigate to={ROUTES.DAY_WISE_STOCK_SALE} replace />} />
+            <Route path="/stock/day-wise-opening-stock-sale" element={<Navigate to={ROUTES.DAY_WISE_OPENING_STOCK_SALE} replace />} />
+            <Route path="/stock/import-local-sale-stock" element={<Navigate to={ROUTES.IMPORT_LOCAL_SALE_STOCK} replace />} />
+            <Route path="/stock/monthly-dcsi-ason" element={<Navigate to={ROUTES.MONTHLY_DCSI_ASON} replace />} />
+            <Route path="/stock/branch-day-date-sale" element={<Navigate to={ROUTES.BRANCH_DAY_DATE_SALE} replace />} />
+            <Route path="/stock/monthly-sale" element={<Navigate to={ROUTES.MONTHLY_SALE} replace />} />
+            <Route path="/stock/branch-monthly-sale" element={<Navigate to={ROUTES.BRANCH_MONTHLY_SALE} replace />} />
+            <Route path="/stock/daily-import-local-sale-cont" element={<Navigate to={ROUTES.DAILY_IMPORT_LOCAL_SALE_CONT} replace />} />
+            <Route path="/stock/new-launch-item-performance" element={<Navigate to={ROUTES.NEW_LAUNCH_ITEM_PERFORMANCE} replace />} />
+            <Route path="/reports/agg-sale-month" element={<Navigate to={ROUTES.AGG_SALE_MONTH} replace />} />
+            <Route path="/agg-sale-month" element={<Navigate to={ROUTES.AGG_SALE_MONTH} replace />} />
+            <Route path="/stock/margin-comparison" element={<Navigate to={ROUTES.ITEM_WISE_MARGIN_COMPARISON} replace />} />
+            <Route path="/stock/po-tracking" element={<Navigate to={ROUTES.PO_TRACKING} replace />} />
+            <Route path="/stock/purchase-grn-summary" element={<Navigate to={ROUTES.PURCHASE_GRN_SUMMARY} replace />} />
+            <Route path="/stock/last-grn" element={<Navigate to={ROUTES.LAST_GRN} replace />} />
+            <Route path="/stock/otb-format-local" element={<Navigate to={ROUTES.OTB_FORMAT_LOCAL} replace />} />
+            <Route path="/stock/otp-format-local" element={<Navigate to={ROUTES.OTP_FORMAT_LOCAL} replace />} />
+            <Route path="/stock/branch-master" element={<Navigate to={ROUTES.BRANCH_MASTER} replace />} />
+            <Route path="/stock/oracle-item-master" element={<Navigate to={ROUTES.ORACLE_ITEM_MASTER} replace />} />
+            <Route path="/stock/scheme-report" element={<Navigate to={ROUTES.SCHEME_REPORT} replace />} />
+            <Route path="/stock/supplier-performance" element={<Navigate to={ROUTES.SUPPLIER_PERFORMANCE} replace />} />
+            <Route path="/supplier-performance" element={<Navigate to={ROUTES.SUPPLIER_PERFORMANCE} replace />} />
+            <Route path="/stock/ingestion" element={<Navigate to={ROUTES.INGESTION} replace />} />
 
             {/* System & Typography Settings Route */}
             <Route path={ROUTES.PROFILE} element={<ProfilePage />} />

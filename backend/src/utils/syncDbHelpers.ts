@@ -1,8 +1,11 @@
+import sql from "mssql";
+import { getInternalMssqlPool } from "../database/prisma";
+
 /**
  * Shared database helpers for sync jobs:
  * - Async mutex to serialize concurrent worker writes to the same table (prevents SQL 1205 deadlocks)
  * - Automatic retry on SQL Server deadlocks (1205), lock timeouts (1222), and transient socket errors
- * - Batched multi-row SQL Server INSERT builder (1,000 rows/INSERT, multiple statements/round-trip)
+ * - Batched multi-row SQL Server INSERT builder and native `mssql` bulk() loader
  */
 
 export interface AsyncMutex {
@@ -162,4 +165,99 @@ export function buildSqlInsertBatches<T>(
     );
   }
   return batches;
+}
+
+export interface BulkColumnDef {
+  name: string;
+  type: sql.ISqlType | (() => sql.ISqlType);
+  nullable?: boolean;
+}
+
+export interface BulkReplaceTableOptions<T> {
+  table: string;
+  deleteWhere: string;
+  columns: BulkColumnDef[];
+  rows: T[];
+  mapRow: (row: T, now: Date) => any[];
+  bulkChunkSize?: number;
+}
+
+/**
+ * Parses a YYYY-MM-DD string into a UTC midnight Date for `sql.Date` columns
+ * without local-timezone date shifting.
+ */
+export function parseUtcDateOnly(dateStr: string): Date {
+  const clean = String(dateStr || "").split("T")[0].trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clean);
+  if (!match) {
+    return new Date();
+  }
+  return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+}
+
+/**
+ * Replaces matching rows in an internal SQL Server table inside a single transaction
+ * using chunked `DELETE TOP (10000)` followed by native `mssql` `request.bulk()`.
+ */
+export async function bulkReplaceTableRows<T>(
+  options: BulkReplaceTableOptions<T>
+): Promise<void> {
+  const {
+    table,
+    deleteWhere,
+    columns,
+    rows,
+    mapRow,
+    bulkChunkSize = 50000,
+  } = options;
+
+  const pool = await getInternalMssqlPool();
+  const transaction = new sql.Transaction(pool);
+  await transaction.begin();
+
+  try {
+    const deleteReq = new sql.Request(transaction);
+    await deleteReq.query(`
+      DECLARE @deleted INT = 1;
+      WHILE @deleted > 0
+      BEGIN
+        DELETE TOP (10000) FROM ${table} WHERE ${deleteWhere};
+        SET @deleted = @@ROWCOUNT;
+      END
+    `);
+
+    if (rows.length > 0) {
+      const now = new Date();
+      const safeChunkSize = Math.max(1000, bulkChunkSize);
+
+      for (let i = 0; i < rows.length; i += safeChunkSize) {
+        const slice = rows.slice(i, i + safeChunkSize);
+        const bulkTable = new sql.Table(table);
+        bulkTable.create = false;
+
+        for (const col of columns) {
+          const resolvedType = typeof col.type === "function" ? col.type() : col.type;
+          bulkTable.columns.add(col.name, resolvedType, {
+            nullable: col.nullable ?? false,
+          });
+        }
+
+        for (const row of slice) {
+          bulkTable.rows.add(...mapRow(row, now));
+        }
+
+        const bulkReq = new sql.Request(transaction);
+        await bulkReq.bulk(bulkTable);
+      }
+    }
+
+    await transaction.commit();
+  } catch (err) {
+    try {
+      await transaction.rollback();
+    } catch {
+      // ignore rollback errors if transaction already aborted
+    }
+    throw err;
+  }
 }

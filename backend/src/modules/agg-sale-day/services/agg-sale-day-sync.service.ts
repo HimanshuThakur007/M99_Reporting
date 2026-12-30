@@ -1,3 +1,4 @@
+import sql from "mssql";
 import { logicDb } from "../../../database/external";
 import prisma from "../../../database/prisma";
 import {
@@ -13,10 +14,34 @@ import {
 import {
   createAsyncMutex,
   withDbRetry,
-  buildSqlInsertBatches,
   toFiniteNumber,
-  escapeSqlLiteral,
+  bulkReplaceTableRows,
+  parseUtcDateOnly,
+  BulkColumnDef,
 } from "../../../utils/syncDbHelpers";
+
+const AGG_SALE_DAY_BULK_COLUMNS: BulkColumnDef[] = [
+  { name: "sale_date", type: sql.Date },
+  { name: "day_no", type: sql.Int },
+  { name: "week_no", type: sql.Int },
+  { name: "fin_month_no", type: sql.Int },
+  { name: "fin_year", type: sql.Int },
+  { name: "fin_year_month", type: sql.Int },
+  { name: "store_code", type: sql.Int },
+  { name: "item_code", type: sql.NVarChar(1000) },
+  { name: "sale_qty", type: sql.Float },
+  { name: "gross_sale_value", type: sql.Float },
+  { name: "discount_value", type: sql.Float },
+  { name: "coupon_value", type: sql.Float },
+  { name: "net_sale_value", type: sql.Float },
+  { name: "gst_value", type: sql.Float },
+  { name: "cogs_value", type: sql.Float },
+  { name: "net_sale_incl_coupon", type: sql.Float },
+  { name: "margin_value_incl_coupon", type: sql.Float },
+  { name: "margin_pct_incl_coupon", type: sql.Float, nullable: true },
+  { name: "created_at", type: sql.DateTime2 },
+  { name: "updated_at", type: sql.DateTime2 },
+];
 
 const aggSaleDayWriteMutex = createAsyncMutex();
 
@@ -287,81 +312,61 @@ OPTION (RECOMPILE);
           ? `sale_date >= '${chunkStart}' AND sale_date <= '${chunkEnd}' AND store_code = ${options.branchCode}`
           : `sale_date >= '${chunkStart}' AND sale_date <= '${chunkEnd}'`;
 
-        const insertBatches = buildSqlInsertBatches({
-          table: "agg_sale_day",
-          columns: [
-            "sale_date",
-            "day_no",
-            "week_no",
-            "fin_month_no",
-            "fin_year",
-            "fin_year_month",
-            "store_code",
-            "item_code",
-            "sale_qty",
-            "gross_sale_value",
-            "discount_value",
-            "coupon_value",
-            "net_sale_value",
-            "gst_value",
-            "cogs_value",
-            "net_sale_incl_coupon",
-            "margin_value_incl_coupon",
-            "margin_pct_incl_coupon",
-            "created_at",
-            "updated_at",
-          ],
-          rows,
-          formatRow: (r: any) => {
-            let dateStr = String(r.SALE_DATE || chunkStart);
-            if (dateStr.includes("T")) {
-              dateStr = dateStr.split("T")[0];
-            }
-            const itemCodeEsc = escapeSqlLiteral(r.ITEM_CODE);
-            const dayNo = toFiniteNumber(r.DAY_NO, 1);
-            const weekNo = toFiniteNumber(r.WEEK_NO, 1);
-            const finMonthNo = toFiniteNumber(r.FIN_MONTH_NO, 1);
-            const finYear = toFiniteNumber(r.FIN_YEAR, 2026);
-            const finYearMonth = toFiniteNumber(r.FIN_YEAR_MONTH, finYear * 100 + finMonthNo);
-            const storeCode = toFiniteNumber(r.STORE_CODE);
-
-            const saleQty = toFiniteNumber(r.SALE_QTY);
-            const grossVal = toFiniteNumber(r.GROSS_SALE_VALUE);
-            const discVal = toFiniteNumber(r.DISCOUNT_VALUE);
-            const cpnVal = toFiniteNumber(r.COUPON_VALUE);
-            const netVal = toFiniteNumber(r.NET_SALE_VALUE);
-            const gstVal = toFiniteNumber(r.GST_VALUE);
-            const cogsVal = toFiniteNumber(r.COGS_VALUE);
-            const netInclCpn = toFiniteNumber(r.NET_SALE_INCL_COUPON);
-            const marginVal = toFiniteNumber(r.MARGIN_VALUE_INCL_COUPON);
-            const marginPctNum =
-              r.MARGIN_PCT_INCL_COUPON != null ? Number(r.MARGIN_PCT_INCL_COUPON) : NaN;
-            const marginPct = Number.isFinite(marginPctNum) ? marginPctNum : "NULL";
-
-            return `('${dateStr}', ${dayNo}, ${weekNo}, ${finMonthNo}, ${finYear}, ${finYearMonth}, ${storeCode}, '${itemCodeEsc}', ${saleQty}, ${grossVal}, ${discVal}, ${cpnVal}, ${netVal}, ${gstVal}, ${cogsVal}, ${netInclCpn}, ${marginVal}, ${marginPct}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`;
-          },
-        });
-
         await aggSaleDayWriteMutex.runExclusive(() =>
           withDbRetry(
             () =>
-              prisma.$transaction(
-                async (tx) => {
-                  await tx.$executeRawUnsafe(`
-                    DECLARE @deleted INT = 1;
-                    WHILE @deleted > 0
-                    BEGIN
-                      DELETE TOP (10000) FROM agg_sale_day WHERE ${deleteWhere};
-                      SET @deleted = @@ROWCOUNT;
-                    END
-                  `);
+              bulkReplaceTableRows({
+                table: "agg_sale_day",
+                deleteWhere,
+                columns: AGG_SALE_DAY_BULK_COLUMNS,
+                rows,
+                mapRow: (r: any, now: Date) => {
+                  const dateObj = parseUtcDateOnly(String(r.SALE_DATE || chunkStart));
+                  const dayNo = toFiniteNumber(r.DAY_NO, 1);
+                  const weekNo = toFiniteNumber(r.WEEK_NO, 1);
+                  const finMonthNo = toFiniteNumber(r.FIN_MONTH_NO, 1);
+                  const finYear = toFiniteNumber(r.FIN_YEAR, 2026);
+                  const finYearMonth = toFiniteNumber(r.FIN_YEAR_MONTH, finYear * 100 + finMonthNo);
+                  const storeCode = toFiniteNumber(r.STORE_CODE);
+                  const itemCode = String(r.ITEM_CODE ?? "");
 
-                  for (const batchSql of insertBatches) {
-                    await tx.$executeRawUnsafe(batchSql);
-                  }
+                  const saleQty = toFiniteNumber(r.SALE_QTY);
+                  const grossVal = toFiniteNumber(r.GROSS_SALE_VALUE);
+                  const discVal = toFiniteNumber(r.DISCOUNT_VALUE);
+                  const cpnVal = toFiniteNumber(r.COUPON_VALUE);
+                  const netVal = toFiniteNumber(r.NET_SALE_VALUE);
+                  const gstVal = toFiniteNumber(r.GST_VALUE);
+                  const cogsVal = toFiniteNumber(r.COGS_VALUE);
+                  const netInclCpn = toFiniteNumber(r.NET_SALE_INCL_COUPON);
+                  const marginVal = toFiniteNumber(r.MARGIN_VALUE_INCL_COUPON);
+                  const marginPctNum =
+                    r.MARGIN_PCT_INCL_COUPON != null ? Number(r.MARGIN_PCT_INCL_COUPON) : NaN;
+                  const marginPct = Number.isFinite(marginPctNum) ? marginPctNum : null;
+
+                  return [
+                    dateObj,
+                    dayNo,
+                    weekNo,
+                    finMonthNo,
+                    finYear,
+                    finYearMonth,
+                    storeCode,
+                    itemCode,
+                    saleQty,
+                    grossVal,
+                    discVal,
+                    cpnVal,
+                    netVal,
+                    gstVal,
+                    cogsVal,
+                    netInclCpn,
+                    marginVal,
+                    marginPct,
+                    now,
+                    now,
+                  ];
                 },
-                { timeout: 600000, maxWait: 60000 }
-              ),
+              }),
             `[AggSaleDaySync] Chunk ${chunkStart}..${chunkEnd}`
           )
         );

@@ -191,6 +191,22 @@ export const ACCENT_COLORS: AccentColorOption[] = [
     border: "#ede9fe",
   },
   {
+    id: "sap-fiori",
+    name: "SAP Fiori Blue",
+    primary: "#0a6ed1",
+    hover: "#0854a0",
+    light: "#ebf5ff",
+    border: "#cde3fa",
+  },
+  {
+    id: "erp-teal",
+    name: "Enterprise ERP Teal",
+    primary: "#0d6b8b",
+    hover: "#09526b",
+    light: "#eef7fa",
+    border: "#cde6ef",
+  },
+  {
     id: "amber",
     name: "Warm Bronze",
     primary: "#b45309",
@@ -206,6 +222,14 @@ export const DEFAULT_THEME_SETTINGS: ThemeSettings = {
   fontScale: 100,
   tableFontSize: "medium",
   accentColorId: "corporate-blue",
+};
+
+export const ERP_CLASSIC_PRESET: ThemeSettings = {
+  themeMode: "light",
+  fontFamily: "system",
+  fontScale: 87.5,
+  tableFontSize: "small",
+  accentColorId: "sap-fiori",
 };
 
 export const THEME_STORAGE_KEY = "erp_theme_typography_config";

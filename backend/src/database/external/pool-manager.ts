@@ -33,10 +33,14 @@ export class ExternalMssqlPoolManager {
   public async getPool(targetDb?: ExternalDbTarget): Promise<sql.ConnectionPool> {
     const dbName = this.normalizeDbName(targetDb);
 
-    // 1. Check if an active, connected pool already exists
+    // 1. Check if an active, healthy pool already exists
     const existingPool = this.pools.get(dbName);
-    if (existingPool && existingPool.connected) {
+    if (existingPool && existingPool.connected && (existingPool as any).healthy !== false) {
       return existingPool;
+    }
+    if (existingPool) {
+      this.pools.delete(dbName);
+      existingPool.close().catch(() => {});
     }
 
     // 2. Check if a connection handshake is already in flight

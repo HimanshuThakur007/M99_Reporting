@@ -14,6 +14,7 @@ export interface RoleDefinition {
 export interface PermissionCatalogItem {
   key: string;
   label: string;
+  reportName?: string;
   group: string;
 }
 
@@ -80,11 +81,40 @@ export function getRoleBadgeStyle(badgeTone?: string): RoleBadgeStyle {
 
 const STORE_STOCK_PATHS = [
   "/stock/branch-closing-stock",
+  "/stock-sales/day-wise-stock-sale",
   "/stock/day-wise-stock-sale",
+  "/stock-sales/day-wise-opening-stock-sale",
   "/stock/day-wise-opening-stock-sale",
+  "/schemes/campaign-report",
   "/stock/scheme-report",
+  "/masters/branch-master",
   "/stock/branch-master",
 ];
+
+// Map between canonical domain paths and legacy /stock/* permission keys stored in DB roles
+const ROUTE_PERMISSION_ALIASES: Record<string, string[]> = {
+  "/stock-sales/day-wise-stock-sale": ["/stock/day-wise-stock-sale"],
+  "/stock-sales/day-wise-opening-stock-sale": ["/stock/day-wise-opening-stock-sale"],
+  "/stock-sales/import-local-sale-stock": ["/stock/import-local-sale-stock"],
+  "/stock-sales/monthly-dcsi-ason": ["/stock/monthly-dcsi-ason"],
+  "/sales/branch-day-date-sale": ["/stock/branch-day-date-sale"],
+  "/sales/monthly-sale": ["/stock/monthly-sale"],
+  "/sales/branch-monthly-sale": ["/stock/branch-monthly-sale"],
+  "/sales/daily-import-local-sale-cont": ["/stock/daily-import-local-sale-cont"],
+  "/sales/new-launch-item-performance": ["/stock/new-launch-item-performance"],
+  "/sales/agg-sale-month": ["/reports/agg-sale-month", "/stock-sales/monthly-dcsi-ason", "/stock/monthly-dcsi-ason"],
+  "/margin/item-comparison": ["/stock/margin-comparison"],
+  "/purchase/po-tracking": ["/stock/po-tracking"],
+  "/purchase/grn-summary": ["/stock/purchase-grn-summary"],
+  "/purchase/last-grn": ["/stock/last-grn"],
+  "/purchase/otb-format-local": ["/stock/otb-format-local"],
+  "/purchase/otp-format-local": ["/purchase/otb-format-local", "/stock/otb-format-local", "/stock/otp-format-local"],
+  "/suppliers/performance": ["/stock/supplier-performance", "/supplier-performance"],
+  "/schemes/campaign-report": ["/stock/scheme-report"],
+  "/masters/branch-master": ["/stock/branch-master"],
+  "/masters/oracle-item-master": ["/stock/oracle-item-master"],
+  "/operations/ingestion": ["/stock/ingestion"],
+};
 
 export function canPermissionsAccessPath(
   role: UserRole | undefined,
@@ -100,22 +130,22 @@ export function canPermissionsAccessPath(
     return true;
   }
 
-  // Handle route aliases
-  if (path === "/supplier-performance" && permissions.includes("/stock/supplier-performance")) {
+  // Handle route aliases (supports both new domain routes and legacy DB role permissions)
+  const aliases = ROUTE_PERMISSION_ALIASES[path];
+  if (aliases && aliases.some((alias) => permissions.includes(alias))) {
     return true;
   }
-  if (path === "/stock/otp-format-local" && permissions.includes("/stock/otb-format-local")) {
-    return true;
-  }
-  if (path === "/reports/agg-sale-month" && permissions.includes("/stock/monthly-dcsi-ason")) {
-    return true;
+  for (const [canonical, legacyList] of Object.entries(ROUTE_PERMISSION_ALIASES)) {
+    if (legacyList.includes(path) && permissions.includes(canonical)) {
+      return true;
+    }
   }
 
   // 2. Backward compatibility for legacy category-based permission keys
   if (path.startsWith("/admin")) {
     return permissions.includes("users:manage");
   }
-  if (path.startsWith("/stock/ingestion")) {
+  if (path.startsWith("/operations/ingestion") || path.startsWith("/stock/ingestion")) {
     return permissions.includes("operations:ingestion");
   }
   if (path.startsWith("/data-sync")) {
@@ -142,7 +172,16 @@ export function canPermissionsAccessPath(
   if (path.startsWith("/price-range")) {
     return permissions.includes("reports:price_range");
   }
-  if (path.startsWith("/stock") || path.startsWith("/supplier-performance") || path.startsWith("/reports")) {
+  if (
+    path.startsWith("/stock") ||
+    path.startsWith("/stock-sales") ||
+    path.startsWith("/purchase") ||
+    path.startsWith("/suppliers") ||
+    path.startsWith("/schemes") ||
+    path.startsWith("/masters") ||
+    path.startsWith("/supplier-performance") ||
+    path.startsWith("/reports")
+  ) {
     if (permissions.includes("reports:inventory")) return true;
     if (permissions.includes("reports:store_stock")) {
       return STORE_STOCK_PATHS.some((allowed) => path.startsWith(allowed));

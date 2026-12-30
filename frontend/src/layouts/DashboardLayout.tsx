@@ -48,30 +48,38 @@ const DashboardLayoutContent = () => {
     )
       return "Stock Ledger Report";
     if (
+      path === "/masters/branch-master" ||
       path === "/stock/branch-master" ||
       (path === "/stock" && currentTab === "branch-master")
     )
       return "Branch Master";
     if (
+      path === "/schemes/campaign-report" ||
       path === "/stock/scheme-report" ||
       (path === "/stock" && currentTab === "scheme-report")
     )
       return "SCHEME CAMPAIGN REPORT ITEM WISE";
     if (
+      path === "/sales/monthly-sale" ||
       path === "/stock/monthly-sale" ||
       (path === "/stock" && currentTab === "monthly-sale")
     )
       return "MONTHLY SALE REPORT";
-    if (path === "/reports/agg-sale-month")
+    if (path === "/sales/agg-sale-month" || path === "/reports/agg-sale-month")
       return "MONTHLY SALE REPORT WITH QTY & VALUE";
     if (
+      path === "/stock-sales/day-wise-stock-sale" ||
       path === "/stock/day-wise-stock-sale" ||
       (path === "/stock" && currentTab === "day-wise-stock-sale")
     )
       return "DAY-WISE STOCK AND SALE REPORT STORE WISE";
-    if (path === "/stock/day-wise-opening-stock-sale")
+    if (
+      path === "/stock-sales/day-wise-opening-stock-sale" ||
+      path === "/stock/day-wise-opening-stock-sale"
+    )
       return "ITEM-WISE DAILY OPENING STOCK, SALE & DISCOUNT";
     if (
+      path === "/sales/daily-import-local-sale-cont" ||
       path === "/stock/daily-import-local-sale-cont" ||
       (path === "/stock" && currentTab === "daily-import-local-sale-cont")
     )
@@ -91,8 +99,10 @@ const DashboardLayoutContent = () => {
       return "Subcategory Wise Monthly Closing Stock";
     if (path === "/stock/scheme-closing-stock")
       return "Scheme Wise Monthly Closing Stock";
-    if (path === "/stock/monthly-dcsi-ason") return "Monthly DCSI Ason";
+    if (path === "/stock-sales/monthly-dcsi-ason" || path === "/stock/monthly-dcsi-ason")
+      return "Monthly DCSI Ason";
     if (
+      path === "/purchase/po-tracking" ||
       path === "/stock/po-tracking" ||
       (path === "/stock" && currentTab === "po-tracking")
     )
@@ -103,27 +113,33 @@ const DashboardLayoutContent = () => {
     )
       return "PENDING GIT - WH TO STORES PENDING STO - ITEM WISE";
     if (
+      path === "/purchase/last-grn" ||
       path === "/stock/last-grn" ||
       (path === "/stock" && currentTab === "last-grn")
     )
       return "LAST GRN DATE";
     if (
+      path === "/purchase/grn-summary" ||
       path === "/stock/purchase-grn-summary" ||
       (path === "/stock" && currentTab === "purchase-grn-summary")
     )
       return "PURCHASE (GRN) (SUMMARY) FROM DATE RANGE";
     if (
+      path === "/sales/new-launch-item-performance" ||
       path === "/stock/new-launch-item-performance" ||
       (path === "/stock" && currentTab === "new-launch-item-performance")
     )
       return "NEW LAUNCH ITEM REPORT SALE PERFORMENCE";
     if (
+      path === "/suppliers/performance" ||
       path === "/stock/supplier-performance" ||
       path === "/supplier-performance" ||
       (path === "/stock" && currentTab === "supplier-performance")
     )
       return "Supplier Performance Report";
     if (
+      path === "/purchase/otb-format-local" ||
+      path === "/purchase/otp-format-local" ||
       path === "/stock/otb-format-local" ||
       path === "/stock/otp-format-local" ||
       (path === "/stock" &&
@@ -132,11 +148,13 @@ const DashboardLayoutContent = () => {
     )
       return "OTB FORMAT LOCAL";
     if (
+      path === "/margin/item-comparison" ||
       path === "/stock/margin-comparison" ||
       (path === "/stock" && currentTab === "margin-comparison")
     )
       return "ITEM WISE MONTHLY MARGIN REPORT COMPARISION";
     if (
+      path === "/stock-sales/import-local-sale-stock" ||
       path === "/stock/import-local-sale-stock" ||
       (path === "/stock" && currentTab === "import-local-sale-stock")
     )
@@ -163,6 +181,7 @@ const DashboardLayoutContent = () => {
     if (path === "/sales/local-imp-vendor-wise")
       return "Vendor Wise Same Month Last Year vs Current Year Month Sale Comparison";
     if (
+      path === "/operations/ingestion" ||
       path === "/stock/ingestion" ||
       (path === "/stock" && currentTab === "ingestion")
     )
@@ -184,11 +203,11 @@ const DashboardLayoutContent = () => {
       (path === "/target-achievement" && currentTab === "day-wise-store-sale")
     )
       return "Day-Wise Store Sale Performance";
-    if (path === "/stock/oracle-item-master")
+    if (path === "/masters/oracle-item-master" || path === "/stock/oracle-item-master")
       return "Oracle Item Master";
-    if (path === "/stock/branch-day-date-sale")
+    if (path === "/sales/branch-day-date-sale" || path === "/stock/branch-day-date-sale")
       return "BRANCH WISE DAY & DATE WISE SALE REPORT";
-    if (path === "/stock/branch-monthly-sale")
+    if (path === "/sales/branch-monthly-sale" || path === "/stock/branch-monthly-sale")
       return "Branch Wise Monthly Sale Report";
     if (path === "/sales/vendor-subcat-sale")
       return "LOCAL - ALL VENDOR & SUB CATEGORY WISE SALE VALUE";

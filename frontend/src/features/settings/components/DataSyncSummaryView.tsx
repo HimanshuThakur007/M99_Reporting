@@ -280,9 +280,19 @@ export default function DataSyncSummaryView() {
     };
 
     checkActive();
+    let idleTick = 0;
     timer = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
       if (wasActive || syncingKeys.size > 0) {
+        idleTick = 0;
         checkActive();
+      } else {
+        // Check every ~16s when idle so scheduled syncs starting in the background are picked up
+        idleTick += 1;
+        if (idleTick >= 4) {
+          idleTick = 0;
+          checkActive();
+        }
       }
     }, 4000);
 
